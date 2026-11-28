@@ -22,7 +22,7 @@
     { "key": "commandLua", "title": "Lua のコマンド（空なら自動）", "type": "string" },
     { "key": "inlayHints", "title": "インレイヒント（型・引数名）を行末に表示", "type": "bool", "default": "false" }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "ef48450e29680bfd56c9d3599a239e6895c6035a185d508b1719c0f3533e0d30",
     "plugin.dylib": "3e51ae4b6a1afb32e11d598b169ea858e51681fc33c0fd9386e4fbe5f404a3da"

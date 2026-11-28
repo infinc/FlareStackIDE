@@ -18,7 +18,7 @@
     { "key": "barMinimize", "title": "透明表示のとき最小化する", "type": "bool" },
     { "key": "barPosition", "title": "透明表示のボタンの位置", "type": "choice", "options": ["右下", "右上", "左下", "左上"], "default": "右下" }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "df084acc137b1154dd6387976099a9f10f33a254bb0e383e0431fe89609c78bf",
     "plugin.dylib": "e3c1962cd610570e4b110673cd4fa73d1899c19346f89e71b8733457bcb8cd6b"

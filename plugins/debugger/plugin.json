@@ -14,7 +14,7 @@
     { "key": "python", "title": "Python のコマンド（空なら python3）", "type": "string" },
     { "key": "lldbDap", "title": "lldb-dap のパス（空なら自動）", "type": "string" }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "887e0d3993ad5e66c15719d8635e04bb2f3fc18091ca716731081f39498e3b8d",
     "plugin.dylib": "03c51f0fd3dabee6f32f256a721d0a1a59774b473500b5168eb2bb4596beab14"

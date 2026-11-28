@@ -9,7 +9,7 @@
   "category": "ビューア",
   "loadOnOpen": true,
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "2e5983fb4ac320350faaa98b459d631514f63125d053b664100084b2ee533c96",
     "plugin.dylib": "bc933c5176312eda1bc8fad8693ba8f939793007202fbf2c5c34d98737e10c96"

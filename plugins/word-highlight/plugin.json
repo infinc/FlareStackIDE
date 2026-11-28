@@ -16,7 +16,7 @@
       "default": "#6E9EFF"
     }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "bcb28bf6365698ae89380449fe723b046175c58bc743824d2587573a6c79fb82",
     "plugin.dylib": "9a9df9c72856d2801f617a809e8b19706493938e51ec442239ad0c8bdd36a2cc"

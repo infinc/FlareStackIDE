@@ -14,3 +14,9 @@ venv/
 
 ARCHITECTURE.md
 graphify-out/
+
+plugins/*/plugin.dylib
+!plugins/word-count/plugin.dylib
+worker/.wrangler/
+
+.wrangler/

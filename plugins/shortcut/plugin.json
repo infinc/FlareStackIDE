@@ -8,7 +8,7 @@
   "fileExtensions": [],
   "category": "実行・ツール",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "998838e883a0b17e456e77c1a8b6d92f0fb0d3b04b0bde936489fae58f28a1fc",
     "plugin.dylib": "ddf394603b45c736918225df5689f61c33c026b719de3f451947d80c4b372e00"
