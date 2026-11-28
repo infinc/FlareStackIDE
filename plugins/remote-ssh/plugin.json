@@ -12,7 +12,7 @@
   "settings": [
     { "key": "exclude", "title": "取得しないもの（カンマ区切り、空なら node_modules, .venv, build など）", "type": "string" }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "a74eb69e6b809844f2c4ca9350618b4daa2ee975fded5249af78642ba473fac5",
     "plugin.dylib": "e30d60408443357c96cee2123573dc95dd0039429f136389cdb65d84deb3ecb0"

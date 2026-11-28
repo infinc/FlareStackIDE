@@ -9,7 +9,7 @@
   "category": "表示",
   "requires": ["lines"],
   "files": ["plugin.dylib", "main.js", "README.md"],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "d974bf2b59c448cebd31e35559c1c61c53c365dd53cf621d5fd405b047ee7cac",
     "main.js": "c70572cb554633b173b19f454dcae17ffeff0c08323b497e2f725fc9d24af912",

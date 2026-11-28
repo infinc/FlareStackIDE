@@ -103,7 +103,7 @@ protocol EditorExtension: AnyObject {
 
 enum PluginStore {
     private static let scheme = "flarestack-plugin"
-    private static let defaultSource = "https://raw.githubusercontent.com/infinc/FlareStackIDE/main/plugins/"
+    private static let defaultSource = "https://flarestackide.infinc.workers.dev/plugins/"
     private(set) static var remote: [PluginInfo] = loadCache()
     private(set) static var loading = false
     private(set) static var catalogError: Error?
@@ -184,14 +184,6 @@ enum PluginStore {
 
     private static func fetch(_ path: String, _ completion: @escaping (Result<Data, Error>) -> Void) {
         fetch(url: source.appendingPathComponent(path), completion)
-    }
-
-    static func releaseBinaryURL(_ id: String, version: String) -> URL {
-        let parts = source.path.split(separator: "/")
-        guard source.host == "raw.githubusercontent.com", parts.count >= 2 else {
-            return source.appendingPathComponent("\(id)/\(NativePlugins.binary)")
-        }
-        return URL(string: "https://github.com/\(parts[0])/\(parts[1])/releases/download/plugins-api\(NativePlugins.apiVersion)/\(id)-\(version).dylib")!
     }
 
     private static func fetch(url: URL, _ completion: @escaping (Result<Data, Error>) -> Void) {
@@ -509,12 +501,9 @@ enum PluginStore {
         let group = DispatchGroup()
         let queue = DispatchQueue(label: "\(appName).plugins.install.\(id)", qos: .userInitiated)
         var firstError: Error?
-        let fromRelease = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["binary"] as? String == "release"
         for file in files {
             group.enter()
-            let url = fromRelease && file == NativePlugins.binary ? releaseBinaryURL(id, version: info.version)
-                : source.appendingPathComponent("\(id)/\(file)")
-            fetch(url: url) { result in
+            fetch(url: source.appendingPathComponent("\(id)/\(file)")) { result in
                 queue.async {
                     defer { group.leave() }
                     do {

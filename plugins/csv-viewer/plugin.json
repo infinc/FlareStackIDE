@@ -13,7 +13,7 @@
   "permissions": ["files"],
   "loadOnOpen": true,
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "3106871f08df6ba67e6324ac0138d8bdde122386cc99b38635a2555bff660ce4",
     "plugin.dylib": "b13aaf12dce9f38e77e677b8588e1ec2d2c52e03f428a9744852a4bc7a90c14a"

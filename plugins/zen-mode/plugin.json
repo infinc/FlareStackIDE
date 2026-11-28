@@ -12,7 +12,7 @@
     { "key": "fullScreen", "title": "集中モードで全画面にする", "type": "bool", "default": "false" },
     { "key": "width", "title": "本文の幅（文字数。自動 = 中央に寄せない）", "type": "number", "min": 60, "max": 200 }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "c45488974d6f227e795deca36a99bb83e078da42babad59372d4c5c97888a9f6",
     "plugin.dylib": "a9c778e6cadcfa938125e28bb52a69ea8bf28ab77872bb91ea90e48445645f01"

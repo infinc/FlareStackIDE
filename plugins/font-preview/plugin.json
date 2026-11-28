@@ -12,7 +12,7 @@
   "settings": [
     { "key": "sample", "title": "見本の文字", "type": "string", "default": "The quick brown fox jumps over the lazy dog. 0123456789" }
   ],
-  "apiVersion": 4,
+  "apiVersion": 5,
   "hashes": {
     "README.md": "83a0d78de838f209bc8cbfc0e6288c8b5672b2c55b44262c5525bbff8d26d4d8",
     "plugin.dylib": "92f705b5b3c566cc91efe6e2bcb6ea90054d7057d0a83d7f3544b42b4a23a23c"
