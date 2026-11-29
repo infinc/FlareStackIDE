@@ -1,0 +1,1500 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlareStackIDE</title>
+<meta name="description" content="macOS 向けの軽量なテキストエディタ・IDE。必要な機能だけをプラグインで足せます。">
+<meta name="theme-color" content="#07070a">
+<meta property="og:title" content="FlareStackIDE">
+<meta property="og:description" content="macOS 向けの軽量なテキストエディタ・IDE。必要な機能だけをプラグインで足せます。">
+<meta property="og:image" content="/icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #07070a;
+  --bg-2: #0d0d12;
+  --panel: #111118;
+  --line: #1f1f2a;
+  --line-2: #2a2a38;
+  --text: #ececf1;
+  --muted: #8b8b9a;
+  --dim: #5a5a68;
+  --flare: #ff5a1f;
+  --flare-2: #ffb02e;
+  --ember: #ff2d55;
+  --grad: linear-gradient(110deg, var(--ember), var(--flare) 45%, var(--flare-2));
+  --radius: 14px;
+  --sans: "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  --display: "Space Grotesk", "Noto Sans JP", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+.wrap { width: min(1120px, 100% - 32px); margin-inline: auto; }
+
+.grain {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
+  background:
+    radial-gradient(800px 500px at 80% -10%, rgba(255,90,31,.16), transparent 60%),
+    radial-gradient(600px 400px at -10% 30%, rgba(255,45,85,.08), transparent 60%);
+}
+.gridbg {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
+  opacity: .55;
+}
+
+header.nav {
+  position: sticky; top: 0; z-index: 20;
+  backdrop-filter: blur(14px) saturate(140%);
+  background: rgba(7,7,10,.72);
+  border-bottom: 1px solid var(--line);
+}
+.nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; letter-spacing: .01em; }
+.brand img { width: 28px; height: 28px; border-radius: 7px; }
+.nav nav { display: flex; gap: 22px; margin-left: auto; font-size: 14px; color: var(--muted); }
+.nav nav a:hover { color: var(--text); }
+.nav .gh { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 13px; color: var(--text); transition: border-color .2s, background .2s; }
+.nav .gh:hover { border-color: var(--flare); background: rgba(255,90,31,.08); }
+@media (max-width: 720px) { .nav nav { display: none; } .nav .gh { margin-left: auto; } }
+
+.hero { position: relative; padding: 96px 0 72px; text-align: center; isolation: isolate; }
+.badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px 6px 8px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: rgba(17,17,24,.7);
+  font-family: var(--mono); font-size: 12px; color: var(--muted);
+}
+.badge b { padding: 2px 8px; border-radius: 999px; background: var(--grad); color: #0b0b0f; font-weight: 600; }
+.hero-icon { width: 112px; height: 112px; margin: 32px auto 28px; border-radius: 26px; box-shadow: 0 0 0 1px var(--line-2), 0 30px 80px -20px rgba(255,90,31,.55); animation: float 6s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-8px); } }
+h1 {
+  font-family: var(--display); font-weight: 700;
+  font-size: clamp(36px, 8.4vw, 92px); line-height: 1.08; word-break: keep-all; letter-spacing: -.035em; margin: 0;
+}
+h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { max-width: 640px; margin: 24px auto 0; color: var(--muted); font-size: clamp(15px, 2.2vw, 18px); }
+.lead strong { color: var(--text); font-weight: 500; }
+.cta { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 13px 22px; border-radius: 12px; font-weight: 500; font-size: 15px;
+  transition: transform .15s, box-shadow .2s, border-color .2s, background .2s;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--grad); color: #0b0b0f; box-shadow: 0 10px 40px -10px rgba(255,90,31,.7); font-weight: 700; }
+.btn-primary:hover { box-shadow: 0 14px 50px -8px rgba(255,90,31,.9); transform: translateY(-1px); }
+.btn-ghost { border: 1px solid var(--line-2); background: rgba(17,17,24,.6); }
+.btn-ghost:hover { border-color: var(--muted); }
+.btn svg { width: 18px; height: 18px; }
+.req { margin-top: 18px; font-size: 12px; color: var(--dim); font-family: var(--mono); }
+
+.shots { scroll-margin-top: 84px; margin: 72px auto 0; max-width: 1000px; text-align: left; }
+.shot-main {
+  position: relative; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--line-2); background: #0c0c11; aspect-ratio: 16 / 10;
+  box-shadow: 0 60px 120px -40px rgba(0,0,0,.9), 0 30px 80px -30px rgba(255,90,31,.35);
+}
+.shot-main img { width: 100%; height: 100%; object-fit: contain; transition: opacity .25s; }
+.shot-main img.fade { opacity: 0; }
+.shot-nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line-2);
+  background: rgba(7,7,10,.7); color: var(--text); font-size: 26px; line-height: 1; cursor: pointer;
+  backdrop-filter: blur(6px); opacity: 0; transition: opacity .2s, border-color .2s;
+}
+.shot-main:hover .shot-nav, .shot-nav:focus-visible { opacity: 1; }
+.shot-nav:hover { border-color: var(--flare); }
+.shot-nav.prev { left: 14px; } .shot-nav.next { right: 14px; }
+@media (hover: none) { .shot-nav { opacity: 1; width: 36px; height: 36px; font-size: 22px; } }
+.shots figcaption { display: flex; align-items: center; gap: 12px; margin: 16px 2px 0; font-size: 14px; color: var(--text); }
+.shot-label { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: var(--flare); border: 1px solid rgba(255,90,31,.35); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.shot-count { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--dim); white-space: nowrap; }
+.shot-thumbs { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.shot-thumbs button {
+  flex: 0 0 auto; width: 120px; aspect-ratio: 16 / 10; padding: 0; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--line-2); background: #0c0c11; cursor: pointer; opacity: .5; transition: opacity .2s, border-color .2s;
+}
+.shot-thumbs button:hover { opacity: .85; }
+.shot-thumbs button[aria-selected="true"] { opacity: 1; border-color: var(--flare); }
+.shot-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 600px) { .shots figcaption { flex-wrap: wrap; font-size: 13px; } .shot-thumbs button { width: 88px; } }
+.titlebar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #0c0c11; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: #2a2a35; }
+.dot:nth-child(1) { background: #ff5f57; } .dot:nth-child(2) { background: #febc2e; } .dot:nth-child(3) { background: #28c840; }
+
+section { position: relative; padding: 112px 0; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--flare); }
+h2 { font-family: var(--display); font-size: clamp(30px, 4.6vw, 48px); line-height: 1.12; letter-spacing: -.025em; margin: 12px 0 16px; }
+.sub { color: var(--muted); max-width: 620px; margin: 0; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-top: 8px; }
+.stat { padding: 28px 24px; background: var(--bg-2); }
+.stat + .stat { border-left: 1px solid var(--line); }
+.stat .v { font-family: var(--display); font-size: 40px; font-weight: 700; letter-spacing: -.03em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat .l { color: var(--muted); font-size: 13px; }
+@media (max-width: 720px) { .stats { grid-template-columns: 1fr 1fr; } .stat:nth-child(3) { border-left: 0; } .stat:nth-child(n+3) { border-top: 1px solid var(--line); } }
+
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
+.card {
+  position: relative; padding: 28px; border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel), var(--bg-2));
+  border: 1px solid var(--line); transition: border-color .25s, transform .25s;
+  overflow: hidden;
+}
+.card::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(400px 200px at var(--mx, 50%) var(--my, 0%), rgba(255,90,31,.12), transparent 60%);
+}
+.card:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.card:hover::after { opacity: 1; }
+.card .ic { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,90,31,.1); border: 1px solid rgba(255,90,31,.25); color: var(--flare); margin-bottom: 18px; }
+.card .ic svg { width: 20px; height: 20px; }
+.card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; }
+.card p { margin: 0; color: var(--muted); font-size: 14px; }
+.card kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); }
+@media (max-width: 900px) { .features { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+
+.plug-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 40px 0 24px; }
+.chip {
+  font: inherit; font-size: 13px; cursor: pointer;
+  padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: transparent; color: var(--muted); transition: all .2s;
+}
+.chip:hover { color: var(--text); border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.chip span { font-family: var(--mono); font-size: 11px; opacity: .6; margin-left: 4px; }
+.plugins { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.pl {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2);
+  transition: border-color .2s, background .2s;
+}
+.pl:hover { border-color: rgba(255,90,31,.45); background: #121219; }
+.pl .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl b { font-weight: 600; font-size: 14.5px; }
+.pl i { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--dim); border: 1px solid var(--line-2); padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.pl p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.pl[hidden] { display: none; }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+.flow { display: grid; gap: 10px; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); }
+.step .no { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; font-family: var(--mono); font-weight: 600; color: var(--flare); background: rgba(255,90,31,.08); border: 1px solid rgba(255,90,31,.2); }
+.step b { display: block; font-size: 15px; }
+.step span { color: var(--muted); font-size: 13.5px; }
+
+.term { border-radius: var(--radius); border: 1px solid var(--line-2); background: #0a0a0e; overflow: hidden; }
+.term .titlebar { background: #0c0c11; }
+.term pre { margin: 0; padding: 22px; font-family: var(--mono); font-size: 13px; line-height: 1.85; overflow-x: auto; color: #c8c8d4; }
+.term .pr { color: var(--flare); user-select: none; }
+.term .out { color: var(--dim); }
+
+.final { text-align: center; padding: 120px 0 132px; overflow: hidden; }
+.final .glow { position: absolute; left: 50%; top: 55%; width: 900px; height: 420px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255,90,31,.25), transparent); filter: blur(20px); z-index: -1; }
+.final h2 { font-size: clamp(34px, 6vw, 64px); }
+
+footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--dim); font-size: 13px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; }
+footer .links { display: flex; flex-wrap: wrap; gap: 20px; margin-left: auto; }
+footer a:hover { color: var(--text); }
+
+.demo-sec { padding: 96px 0 24px; scroll-margin-top: 40px; }
+.demo-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; font-size: 12.5px; color: var(--muted); }
+.demo-keys span { border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; background: rgba(17,17,24,.6); }
+.demo-keys kbd { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.ide-stage { position: relative; margin-top: 32px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px #2a2a2a, 0 60px 120px -40px rgba(0,0,0,.9), 0 30px 80px -30px rgba(255,90,31,.35); }
+.ide {
+  --ui: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Helvetica Neue", sans-serif;
+  --code: "Hiragino Sans", "Hiragino Kaku Gothic ProN", -apple-system, "Noto Sans JP", sans-serif;
+  --mono-ui: ui-monospace, "SF Mono", Menlo, Monaco, "JetBrains Mono", monospace;
+  --lh: 18px;
+  position: absolute; left: 0; top: 0; width: 1100px; height: 690px; transform-origin: 0 0;
+  display: flex; flex-direction: column; background: #000; color: #dedede;
+  font: 13px/1.3 var(--ui); text-align: left; -webkit-font-smoothing: antialiased; user-select: none;
+}
+.ide button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; }
+.ide svg { display: block; flex: none; }
+.ide .ic { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ide ::-webkit-scrollbar { width: 8px; height: 8px; }
+.ide ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.22); border-radius: 8px; }
+.ide ::-webkit-scrollbar-track, .ide ::-webkit-scrollbar-corner { background: transparent; }
+.ide-top { display: flex; align-items: center; height: 28px; flex: none; padding: 0 10px 0 6px; background: #1c1c1c; border-bottom: 1px solid #202020; white-space: nowrap; }
+.ide-back { width: 18px; height: 22px; display: grid; place-items: center; color: #a6a6a6; margin-right: 6px; }
+.ide-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ide-proj { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; color: #dcdcdc; }
+.ide-proj svg { color: #a0a0a0; }
+.ide-branch { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: #999; }
+.ide-path { color: #999; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.ide-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; color: #999; }
+.ide-tools button { width: 18px; height: 22px; display: grid; place-items: center; }
+.ide-tools button:active { color: #dcdcdc; }
+.ide-body { flex: 1; display: flex; min-height: 0; }
+.ide-strip { width: 40px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 8px 0 8px; background: #1c1c1c; border-right: 1px solid #3b3b3b; }
+.ide-strip > div { display: flex; flex-direction: column; gap: 4px; }
+.ide-strip button { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; color: #999; }
+.ide-strip button.on { background: #3c3c3c; color: #a7a7a7; }
+.ide-strip .run-more { position: absolute; right: -6px; top: -4px; color: #888; }
+.ide-side { width: 260px; flex: none; display: flex; flex-direction: column; background: #0a0a0a; border-right: 1px solid #3b3b3b; min-height: 0; }
+.ide-side[hidden], .ide-panel[hidden], .ide-empty[hidden] { display: none; }
+.ide-feedbar { display: flex; align-items: center; height: 30px; flex: none; padding: 0 6px 0 4px; background: #141414; border-bottom: 1px solid #262626; }
+.ide-feedbar .ttl { display: flex; align-items: center; height: 24px; padding: 0 10px; font-size: 11px; font-weight: 600; color: #dbdbdb; }
+.ide-feedbar .end { margin-left: auto; display: flex; gap: 2px; color: #a0a0a0; }
+.ide-feedbar .end button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; }
+.ide-feedbar .end button:hover { background: #2a2a2a; }
+.ide-tree { flex: 1; overflow: auto; padding: 4px 10px 10px; }
+.ide-tree .tr { gap: 3px; padding-left: 4px; }
+.ide-tree .tr .dis { width: 10px; margin-right: 1px; }
+.ide-tree .tr svg + .nm { margin-left: 3px; }
+.tr { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding-right: 8px; border-radius: 6px; white-space: nowrap; color: #fff; font-size: 13px; }
+.tr.on { background: #212121; font-weight: 600; }
+.tr .dis { width: 12px; flex: none; color: #9a9a9a; display: grid; place-items: center; }
+.tr .dis svg { transition: transform .12s; }
+.tr.open .dis svg { transform: rotate(90deg); }
+.tr .nm { overflow: hidden; text-overflow: ellipsis; }
+.tr.ign .nm { color: #f09748; }
+.tr.mod .nm { color: #6dd0f9; }
+.ide-hint { color: #777; font-size: 12px; margin: 8px 2px; }
+.hit { display: flex; gap: 8px; width: 100%; padding: 2px 6px; border-radius: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; color: #ccc; }
+.hit:hover { background: #1c1c1c; }
+.hit .ln { color: #75fb4c; font: 11px var(--mono-ui); min-width: 18px; text-align: right; padding-top: 1px; }
+.hit .kd { width: 14px; text-align: center; color: #d2a8ff; font-weight: 700; }
+.ide-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ide-tabs { display: flex; align-items: center; gap: 6px; height: 30px; flex: none; padding: 0 8px; background: #141414; border-bottom: 1px solid #303030; overflow: hidden; }
+.ide-tabs .closeall { width: 18px; height: 18px; display: grid; place-items: center; color: #a6a6a6; margin-right: 2px; }
+.tab { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 6px 0 9px; border-radius: 6px; background: #727272; color: #bfbfbf; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tab.on { background: #292929; color: #dedede; }
+.tab .x { width: 14px; height: 14px; display: grid; place-items: center; border-radius: 3px; color: inherit; opacity: .85; }
+.tab .x:hover { background: rgba(255,255,255,.12); }
+.tab .dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.tab.mod .dot { display: block; } .tab.mod .x svg { display: none; }
+.tab.mod .x:hover .dot { display: none; } .tab.mod .x:hover svg { display: block; }
+.ide-ed { flex: 1; position: relative; min-height: 0; display: flex; background: #000; }
+.ide-scroll { flex: 1; overflow: auto; position: relative; display: flex; align-items: flex-start; margin-right: 95px; }
+.ide-scroll::-webkit-scrollbar { display: none; }
+.ide-scroll { scrollbar-width: none; }
+.ide-gutter { position: sticky; left: 0; z-index: 3; flex: none; width: 52px; padding: 6px 0 80px; background: #000; border-right: 1px solid #4a4a4a; user-select: none; }
+.ide-gutter div { position: relative; height: var(--lh); padding-right: 16px; text-align: right; font: 12px/18px var(--mono-ui); font-variant-numeric: tabular-nums; color: #75fb4c; }
+.ide-gutter .fold { position: absolute; right: 2px; top: 4px; color: #408a29; }
+.ide-gutter .fold.shut svg { transform: rotate(-90deg); }
+.ide-code { position: relative; flex: 1 0 auto; min-height: 100%; font: 13px/18px var(--code); font-kerning: none; font-variant-ligatures: none; }
+.ide-code pre, .ide-code textarea { margin: 0; padding: 6px 60px 80px 11px; font: inherit; line-height: inherit; letter-spacing: 0; tab-size: 4; white-space: pre; word-wrap: normal; border: 0; font-kerning: none; font-variant-ligatures: none; }
+.ide-code pre { position: relative; z-index: 1; color: #d7d7d7; pointer-events: none; }
+.ide-code textarea { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: #f2f2f2; outline: none; user-select: text; }
+.ide-code textarea::selection { background: rgba(63,142,248,.45); }
+.ide-code .blame { color: #4d4d50; padding-left: 2.2em; }
+.ide-diag { position: absolute; top: 4px; right: 100px; z-index: 4; display: flex; align-items: center; gap: 9px; height: 17px; padding: 0 7px; border-radius: 5px; background: #191919; font-size: 12px; color: #d9d9d9; }
+.ide-diag span { display: flex; align-items: center; gap: 4px; }
+.ide-mini { position: absolute; top: 0; right: 0; bottom: 0; width: 95px; overflow: hidden; background: #000; }
+.ide-mini pre { position: absolute; top: 2px; left: 2px; margin: 0; font: 12px/15px var(--mono-ui); white-space: pre; transform-origin: 0 0; pointer-events: none; color: #d7d7d7; }
+.ide-mini .vp { position: absolute; left: 0; right: 0; background: rgba(255,255,255,.06); pointer-events: none; }
+.ide-empty { position: absolute; inset: 0; display: grid; place-content: center; color: #8a8a8a; font-size: 13px; background: #000; }
+.ide-panel { height: 200px; flex: none; display: flex; flex-direction: column; border-top: 1px solid #3b3b3b; background: #0a0a0a; }
+.ide-panel .ide-feedbar { border-bottom: 1px solid #262626; }
+.ide-panel .tab { background: #292929; color: #dedede; font-size: 11px; height: 22px; }
+.ide-panel .plus { width: 22px; height: 22px; display: grid; place-items: center; color: #a0a0a0; margin-left: 4px; }
+.ide-pbody { flex: 1; overflow: auto; min-height: 0; }
+.term { padding: 4px 6px 8px; font: 13px/17px var(--mono-ui); color: #f0f0f0; user-select: text; }
+.term div { white-space: pre-wrap; word-break: break-all; }
+.term .s { color: #ae47b6; }
+.term .e { color: #ae47b6; }
+.term-in { position: relative; display: flex; }
+.term-in input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; min-width: 0; background: none; border: 0; outline: none; color: #f0f0f0; font: inherit; padding: 0; caret-color: transparent; }
+.term-cur { display: inline-block; width: 8px; height: 15px; background: #8a8a8a; vertical-align: -3px; }
+.git { padding: 0 14px; font-size: 12px; color: #dadada; }
+.git-h { display: flex; align-items: center; gap: 8px; height: 44px; border-bottom: 1px solid #272727; margin: 0 -14px; padding: 0 14px; }
+.git-h .br { font-size: 16px; font-weight: 700; margin-left: 2px; }
+.git-h .up { color: #a8a8a8; font-size: 13px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 6px; background: #313131; color: #a2a2a2; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pill.blue { background: #1a2a30; color: #6dd0f9; }
+.pill.dim { color: #646464; }
+.git-h .counts { margin-left: auto; display: flex; gap: 6px; }
+.git-cols { display: grid; grid-template-columns: 150px 1fr; margin: 0 -14px; }
+.git-l { padding: 6px 12px 6px 14px; white-space: nowrap; border-right: 1px solid #272727; min-height: 120px; }
+.git-r { padding: 6px 14px; }
+.git .lbl { color: #909090; font-size: 11px; font-weight: 600; margin: 2px 0 4px; display: flex; gap: 10px; }
+.git-f { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 13px; }
+.git-f .m { font: 600 10px var(--ui); color: #6dd0f9; background: #1c2e35; border-radius: 3px; padding: 1px 4px; }
+.git-b { display: flex; align-items: center; gap: 7px; height: 18px; font-size: 13px; }
+.git-b.cur { font-weight: 700; }
+.cm { position: relative; display: grid; grid-template-columns: 34px 1fr; min-height: 42px; }
+.cm .gl { position: relative; }
+.cm .t { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #e4e4e4; height: 20px; }
+.cm .ref { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.cm .ref.b { background: #192919; color: #68ce67; } .cm .ref.tg { background: #302b14; color: #f8d849; } .cm .ref.o { background: #29132e; color: #ca43ea; }
+.cm .meta { display: flex; align-items: center; gap: 10px; color: #a0a0a0; font-size: 12px; height: 20px; }
+.cm .hash { font: 600 11px var(--mono-ui); background: #313131; color: #a2a2a2; border-radius: 6px; padding: 1px 6px; min-width: 190px; }
+.ide-toast { position: absolute; left: 50%; bottom: 24px; z-index: 10; transform: translate(-50%, 6px); padding: 8px 14px; border-radius: 10px; background: rgba(40,40,40,.96); border: 1px solid #3b3b3b; font-size: 12.5px; color: #eee; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
+.ide-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.ide-note { display: none; margin-top: 10px; font-size: 12px; color: var(--dim); }
+@media (max-width: 760px) { .ide-note { display: block; } }
+.plg-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.plg-search { flex: 1; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 13px; background: #1a1a1a; border: 1px solid #2a2a2a; color: #8a8a8a; font-size: 12.5px; }
+.plg-reload { color: #a0a0a0; }
+.plg-cat { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: #262626; font-size: 11.5px; font-weight: 600; color: #dedede; }
+.plg-sec { margin: 8px 4px 2px; font-size: 11px; font-weight: 600; color: #909090; }
+.plg { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
+.plg-ic { width: 26px; display: grid; place-items: center; color: #a6a6a6; }
+.plg-tx { flex: 1; min-width: 0; }
+.plg-tx div { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+.plg-tx b { font-size: 13px; color: #e8e8e8; }
+.plg-tx i { font-style: normal; font-size: 10.5px; color: #6f6f6f; }
+.plg-tx p { margin: 0; font-size: 11.5px; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plg-del { height: 22px; padding: 0 10px !important; border-radius: 6px; background: #262626 !important; color: #dedede !important; font-size: 11.5px !important; font-weight: 600 !important; }
+
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .hero-icon { animation: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="/icon.png" alt="" width="28" height="28">FlareStackIDE</a>
+    <nav>
+      <a href="#demo">デモ</a>
+      <a href="#preview">画面</a>
+      <a href="#features">機能</a>
+      <a href="#plugins">プラグイン</a>
+      <a href="#security">安全性</a>
+      <a href="#build">ビルド</a>
+    </nav>
+    <a class="gh" href="https://github.com/infinc/FlareStackIDE" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      GitHub
+    </a>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="gridbg"></div>
+    <div class="wrap">
+      <span class="badge"><b data-version>v1.4.0</b> macOS 13+ / Apple シリコン</span>
+      <img class="hero-icon" src="/icon.png" alt="FlareStackIDE のアイコン" width="112" height="112">
+      <h1>軽く、速く。<br><span class="g">必要なぶんだけ。</span></h1>
+      <p class="lead">FlareStackIDE は macOS 向けの軽量なテキストエディタ・IDE です。<br><strong>本体は骨格だけ</strong>。行番号も色付けも LSP も、使いたいものをプラグインで取り寄せます。</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+          ダウンロード (.dmg)
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/infinc/FlareStackIDE" target="_blank" rel="noopener">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          ソースを見る
+        </a>
+      </div>
+      <p class="req">MIT License · 無料 · オープンソース</p>
+
+      <figure class="shots reveal" id="preview" aria-label="実際の画面">
+        <div class="shot-main">
+          <img id="shot-img" src="https://github.com/user-attachments/assets/8fbda9f1-0b9d-4a5a-9d72-d97f944c6309" alt="初期画面" width="1440" height="900">
+          <button class="shot-nav prev" type="button" aria-label="前の画面">‹</button>
+          <button class="shot-nav next" type="button" aria-label="次の画面">›</button>
+        </div>
+        <figcaption><span class="shot-label">実際の画面</span><span id="shot-cap">初期画面</span><span class="shot-count" id="shot-count">1 / 9</span></figcaption>
+        <div class="shot-thumbs" id="shot-thumbs" role="tablist" aria-label="画面を選ぶ"></div>
+      </figure>
+    </div>
+  </div>
+
+  <section id="demo" class="demo-sec">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="eyebrow">Live Demo</div>
+        <h2>ブラウザで、<br>さわってみる。</h2>
+        <p class="sub">実際の画面をそのまま再現したデモです。ツリーからファイルを開いて文字を打ったり、フィードを切り替えたりできます。保存やコマンドの実行はしません。</p>
+        <div class="demo-keys">
+          <span>ツリーからファイルを開く</span>
+          <span><kbd>Tab</kbd> でインデント</span>
+          <span><kbd>⌘S</kbd> で保存（の真似）</span>
+          <span>左下でターミナル・Git</span>
+        </div>
+      </div>
+      <div class="ide-stage reveal" id="ide-stage">
+        <div class="ide" id="ide">
+          <div class="ide-top">
+            <button type="button" class="ide-back" aria-label="初期画面に戻る" data-icon="chevL" data-size="15"></button>
+            <div class="ide-title">
+              <span class="ide-proj">flare-demo<span data-icon="chevD" data-size="9" data-w="2.6"></span></span>
+              <span class="ide-branch"><span data-icon="branch" data-size="14"></span>main</span>
+              <span class="ide-path" id="ide-path"></span>
+            </div>
+            <div class="ide-tools">
+              <button type="button" data-tool="brush" aria-label="Color Preview" data-icon="brush" data-size="18"></button>
+              <button type="button" data-tool="clip" aria-label="Copy Manager" data-icon="clip" data-size="18"></button>
+              <button type="button" data-tool="undo" aria-label="元に戻す" data-icon="undo" data-size="18"></button>
+              <button type="button" data-tool="redo" aria-label="やり直す" data-icon="redo" data-size="18"></button>
+              <button type="button" data-tool="cursor" aria-label="Multi Cursor" data-icon="ibeam" data-size="18"></button>
+              <button type="button" data-tool="cloud" aria-label="自動保存" data-icon="cloud" data-size="20"></button>
+              <button type="button" data-tool="search" aria-label="プロジェクト内を検索" data-icon="search" data-size="18"></button>
+              <button type="button" data-tool="gear" aria-label="エディタ設定" data-icon="gear" data-size="18"></button>
+            </div>
+          </div>
+          <div class="ide-body">
+            <nav class="ide-strip" aria-label="フィード">
+              <div>
+                <button type="button" data-feed="files" aria-label="ディレクトリ" data-icon="folder" data-size="20"></button>
+                <button type="button" data-feed="plugins" aria-label="プラグイン" data-icon="puzzle" data-size="20"></button>
+                <button type="button" data-feed="outline" aria-label="Bookmarks" data-icon="bookmark" data-size="19"></button>
+              </div>
+              <div>
+                <button type="button" data-tool="run" aria-label="Runner" data-icon="play" data-size="18"><span class="run-more" data-icon="chevD" data-size="8" data-w="2.4"></span></button>
+                <button type="button" data-panel="git" aria-label="Git" data-icon="branch" data-size="19"></button>
+                <button type="button" data-panel="term" aria-label="ターミナル" data-icon="term" data-size="20"></button>
+                <button type="button" data-tool="pull" aria-label="Git Actions" data-icon="pull" data-size="19"></button>
+                <button type="button" data-tool="web" aria-label="Web Feed" data-icon="search" data-size="19"></button>
+              </div>
+            </nav>
+            <aside class="ide-side" id="ide-side">
+              <div class="ide-feedbar"><span class="ttl" id="ide-side-title">ディレクトリ</span><div class="end"><button type="button" id="ide-side-close" aria-label="フィードを閉じる" data-icon="minus" data-size="14"></button></div></div>
+              <div class="ide-tree" id="ide-side-body"></div>
+            </aside>
+            <div class="ide-main">
+              <div class="ide-tabs" id="ide-tabs" role="tablist"></div>
+              <div class="ide-ed">
+                <div class="ide-scroll" id="ide-scroll">
+                  <div class="ide-gutter" id="ide-gutter"></div>
+                  <div class="ide-code">
+                    <pre id="ide-hl" aria-hidden="true"></pre>
+                    <textarea id="ide-ta" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="エディタ"></textarea>
+                  </div>
+                </div>
+                <div class="ide-diag" aria-label="エラー 0 件、警告 0 件"><span><span data-icon="errDot" data-size="12"></span>0</span><span><span data-icon="warnTri" data-size="13"></span>0</span></div>
+                <div class="ide-mini" id="ide-mini"><pre id="ide-mini-pre"></pre><div class="vp" id="ide-mini-vp"></div></div>
+                <div class="ide-empty" id="ide-empty" hidden>左のディレクトリからファイルを選択してください</div>
+              </div>
+              <div class="ide-panel" id="ide-panel" hidden>
+                <div class="ide-feedbar" id="ide-panel-bar"></div>
+                <div class="ide-pbody" id="ide-panel-body"></div>
+              </div>
+            </div>
+          </div>
+          <div class="ide-toast" id="ide-toast" role="status"></div>
+        </div>
+      </div>
+      <p class="ide-note">スマートフォンでは縮小して表示しています。大きな画面だと実寸で操作できます。</p>
+    </div>
+  </section>
+
+<script type="text/x-demo" data-path="main.py">
+"""
+flare-demo のエントリポイント。
+設定を読み込んで、小さな HTTP サーバーを起動する。
+"""
+
+import json
+import sys
+from pathlib import Path
+
+CONFIG = Path(__file__).with_name("package.json")
+DEFAULT_PORT = 8080  # 設定がないときのポート
+
+
+class Server:
+    def __init__(self, port: int = DEFAULT_PORT):
+        self.port = port
+        self.routes = {}
+
+    def route(self, path):
+        def wrap(fn):
+            self.routes[path] = fn
+            return fn
+        return wrap
+
+    def handle(self, path: str) -> str:
+        fn = self.routes.get(path)
+        if fn is None:
+            return "404 Not Found"
+        return fn()
+
+
+def load_config() -> dict:
+    if not CONFIG.exists():
+        return {}
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
+
+
+app = Server(load_config().get("port", DEFAULT_PORT))
+
+
+@app.route("/")
+def index():
+    return "FlareStackIDE へようこそ"
+
+
+if __name__ == "__main__":
+    print(f"http://localhost:{app.port} で待機中")
+    if "--once" in sys.argv:
+        print(app.handle("/"))
+</script>
+<script type="text/x-demo" data-path="src/app.js">
+import { debounce, formatBytes } from "./utils.js";
+
+const input = document.querySelector("#search");
+const list = document.querySelector("#results");
+
+// 入力が止まってから 200ms 後に検索する
+const run = debounce(async (query) => {
+  if (!query) {
+    list.replaceChildren();
+    return;
+  }
+  const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+  const items = await res.json();
+  list.replaceChildren(...items.map(render));
+}, 200);
+
+function render(item) {
+  const li = document.createElement("li");
+  li.textContent = `${item.name} (${formatBytes(item.size)})`;
+  return li;
+}
+
+input.addEventListener("input", (e) => run(e.target.value.trim()));
+</script>
+<script type="text/x-demo" data-path="src/utils.js">
+export function debounce(fn, wait = 100) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
+
+const UNITS = ["B", "KB", "MB", "GB"];
+
+export function formatBytes(n) {
+  let i = 0;
+  while (n >= 1024 && i < UNITS.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(i ? 1 : 0)} ${UNITS[i]}`;
+}
+</script>
+<script type="text/x-demo" data-path="styles/main.css">
+/* ベースの配色 */
+:root {
+  --bg: #0f0f12;
+  --text: #dcdce3;
+  --accent: #ff5a1f;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.7 system-ui, sans-serif;
+}
+
+#results li {
+  padding: 8px 12px;
+  border-radius: 6px;
+  transition: background 0.2s;
+}
+
+#results li:hover {
+  background: rgba(255, 90, 31, 0.12);
+}
+
+@media (max-width: 600px) {
+  body { font-size: 14px; }
+}
+</script>
+<script type="text/x-demo" data-path="tests/test_main.py">
+import unittest
+
+from main import Server
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.app = Server(port=0)
+
+        @self.app.route("/ping")
+        def ping():
+            return "pong"
+
+    def test_route(self):
+        self.assertEqual(self.app.handle("/ping"), "pong")
+
+    def test_not_found(self):
+        self.assertEqual(self.app.handle("/nope"), "404 Not Found")
+
+
+if __name__ == "__main__":
+    unittest.main()
+</script>
+<script type="text/x-demo" data-path="package.json">
+{
+  "name": "flare-demo",
+  "version": "0.3.1",
+  "private": true,
+  "port": 8080,
+  "scripts": {
+    "start": "python3 main.py",
+    "test": "python3 -m unittest"
+  },
+  "devDependencies": {}
+}
+</script>
+<script type="text/x-demo" data-path="README.md">
+# flare-demo
+
+FlareStackIDE の**デモ用プロジェクト**です。
+
+## 使い方
+
+1. 依存関係はありません
+2. サーバーを起動します
+
+```bash
+python3 main.py
+```
+
+3. ブラウザで `http://localhost:8080` を開きます
+
+## テスト
+
+```bash
+python3 -m unittest
+```
+
+詳しくは [FlareStackIDE](https://github.com/infinc/FlareStackIDE) を見てください。
+</script>
+<script type="text/x-demo" data-path="LICENSE">
+MIT License
+
+Copyright (c) 2026 flare-demo contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction.
+</script>
+<script type="text/x-demo" data-path=".gitignore">
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.DS_Store
+</script>
+
+  <section>
+    <div class="wrap reveal">
+      <div class="stats">
+        <div class="stat"><div class="v">47</div><div class="l">公開中のプラグイン</div></div>
+        <div class="stat"><div class="v">7</div><div class="l">カテゴリ</div></div>
+        <div class="stat"><div class="v">Ed25519</div><div class="l">プラグインと本体の署名</div></div>
+        <div class="stat"><div class="v">AppKit</div><div class="l">ネイティブの単一実行ファイル</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" style="padding-top:24px">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="eyebrow">Features</div>
+        <h2>骨格は本体に。<br>あとは自由に。</h2>
+        <p class="sub">エディタ・ツリー・タブ・ターミナル・Git・検索。毎日使う土台だけを、軽いネイティブアプリにまとめました。</p>
+      </div>
+      <div class="features">
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></div>
+          <h3>タブと分割画面</h3>
+          <p>タブはドラッグで並べ替え。「右に開く」で2つ目の編集画面を並べられます。ほかのアプリでの書き換えもすぐに反映します。</p>
+        </div>
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7M3 12h4M3 18h7M14 6h7M18 12h3M14 18h7"/><circle cx="11" cy="12" r="2"/></svg></div>
+          <h3>Git で色分けするツリー</h3>
+          <p>作成・削除をほぼリアルタイムで反映し、変更の状態で色分け。ドラッグで移動するときはリファクタリングも選べます。</p>
+        </div>
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+          <h3>検索とコマンドパレット</h3>
+          <p><kbd>⇧</kbd> を2回でプロジェクト内検索。<kbd>⌘⇧P</kbd> でメニューやプラグインの操作を名前から実行できます。</p>
+        </div>
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5M12 19h8"/></svg></div>
+          <h3>内蔵ターミナル</h3>
+          <p>複数タブに対応。エラーやトレースバックの <code style="font-family:var(--mono);font-size:12px">ファイル:行:列</code> を ⌘クリックすると、その場所を開きます。</p>
+        </div>
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 3-3 4-9.5 5"/></svg></div>
+          <h3>Git と GitHub</h3>
+          <p>ブランチ・変更ファイル・全ブランチのコミット履歴をツリーで表示。GitHub からのクローンにも対応しています。</p>
+        </div>
+        <div class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+          <h3>大きなファイルも軽く</h3>
+          <p>15万文字を超えるファイルは、見えている範囲だけに色を付けてスクロールに合わせて更新。重くなりません。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="plugins" style="background:linear-gradient(180deg,transparent,var(--bg-2) 20%,var(--bg-2) 80%,transparent)">
+    <div class="wrap">
+      <div class="plug-head reveal">
+        <div>
+          <div class="eyebrow">Plugin Catalog</div>
+          <h2>47 のプラグインから、<br>選んで足す。</h2>
+          <p class="sub">IDE の中のカタログから入れるだけ。プラグインは Cloudflare R2 から配布し、入れる前に署名を確認します。</p>
+        </div>
+      </div>
+      <div class="filters reveal" id="filters" role="group" aria-label="カテゴリで絞り込む"></div>
+      <div class="plugins" id="plugin-grid"></div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap split">
+      <div class="reveal">
+        <div class="eyebrow">Security</div>
+        <h2>入れる前に、<br>必ず確かめる。</h2>
+        <p class="sub">プラグインも本体のアップデートも Ed25519 で署名しています。ハッシュと署名が合わないものは読み込みません。落ちやすいプラグインは自動で止め、処理の一部は別プロセス（XPC）で動かします。</p>
+      </div>
+      <div class="flow reveal">
+        <div class="step"><div class="no">01</div><div><b>カタログを取得</b><span>Workers 経由で R2 の index.json と index.sig を読みます</span></div></div>
+        <div class="step"><div class="no">02</div><div><b>署名とハッシュを確認</b><span>埋め込みの公開鍵で plugin.sig を検証し、各ファイルの SHA-256 を照合します</span></div></div>
+        <div class="step"><div class="no">03</div><div><b>権限を確認して読み込み</b><span>process・files・network などの権限を確かめてから有効にします</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="build" style="padding-top:24px">
+    <div class="wrap split">
+      <div class="term reveal">
+        <div class="titlebar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+<pre><span class="pr">$ </span>git clone https://github.com/infinc/FlareStackIDE.git
+<span class="pr">$ </span>cd FlareStackIDE
+<span class="pr">$ </span>./build.sh
+<span class="out">→ build/FlareStackIDE.app
+→ FlareStackIDE-<span data-version>v1.4.0</span>.dmg</span></pre>
+      </div>
+      <div class="reveal">
+        <div class="eyebrow">Build from source</div>
+        <h2>ソースから、<br>自分でビルド。</h2>
+        <p class="sub">Xcode のコマンドラインツールがあれば、<code style="font-family:var(--mono);font-size:13px;color:var(--text)">build.sh</code> ひとつで本体・全プラグイン・dmg まで作れます。Swift と JavaScript でプラグインを書くこともできます。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="glow"></div>
+    <div class="wrap reveal">
+      <h2>エディタを、<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">自分の形に。</span></h2>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+          <span>FlareStackIDE <span data-version>v1.4.0</span> をダウンロード</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/infinc/FlareStackIDE/issues" target="_blank" rel="noopener">不具合・要望を送る</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="/favicon.png" alt="" width="22" height="22" style="width:22px;height:22px">FlareStackIDE</a>
+    <span>MIT License</span>
+    <div class="links">
+      <a href="https://github.com/infinc/FlareStackIDE" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/infinc/FlareStackIDE/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/infinc/FlareStackIDE/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/infinc/FlareStackIDE/issues" target="_blank" rel="noopener">Issues</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const SHOTS = [
+  ["8fbda9f1-0b9d-4a5a-9d72-d97f944c6309", "初期画面"],
+  ["cf1a92e7-252e-4ee8-af33-dca0800cdfab", "GitHub からクローン中の画面"],
+  ["84850640-24e3-4fd7-9e04-54d7486eed55", "ディレクトリ・Git フィードを開いた画面"],
+  ["199f8a1d-7208-40e3-b58a-46947b6567d5", "ディレクトリ・ターミナル・リアルタイムプレビュー（MD Viewer）を開いた画面"],
+  ["352daf02-eb1e-4219-a4c4-ab9f27a3db04", "テーマ「ダーク」で、プラグイン・Git Actions フィードを開いた画面"],
+  ["cbad1453-0d75-4e71-93b0-1811adb19628", "プロジェクト内検索の画面"],
+  ["c2283ba0-83ac-4096-a7f1-269141108b2e", "Color Preview・Outline フィードと設定画面"],
+  ["44015ffe-6af9-4954-900b-b69d9a781244", "設定画面"],
+  ["90a98335-70f6-4996-b1ac-a54a21d08e73", "テーマ「ミッドナイト」の画面"],
+].map(([id, cap]) => ({ src: `https://github.com/user-attachments/assets/${id}`, cap }));
+
+const shotImg = document.getElementById("shot-img");
+const shotCap = document.getElementById("shot-cap");
+const shotCount = document.getElementById("shot-count");
+const shotThumbs = document.getElementById("shot-thumbs");
+let shotIndex = 0;
+
+shotThumbs.innerHTML = SHOTS.map((s, i) =>
+  `<button type="button" role="tab" aria-selected="${i === 0}" aria-label="${s.cap}" data-i="${i}"><img src="${s.src}" alt="" loading="lazy"></button>`
+).join("");
+
+function showShot(i) {
+  shotIndex = (i + SHOTS.length) % SHOTS.length;
+  const s = SHOTS[shotIndex];
+  shotImg.classList.add("fade");
+  const next = new Image();
+  next.onload = next.onerror = () => {
+    shotImg.src = s.src; shotImg.alt = s.cap; shotImg.classList.remove("fade");
+  };
+  next.src = s.src;
+  shotCap.textContent = s.cap;
+  shotCount.textContent = `${shotIndex + 1} / ${SHOTS.length}`;
+  shotThumbs.querySelectorAll("button").forEach((b, j) => {
+    b.setAttribute("aria-selected", j === shotIndex);
+    if (j === shotIndex) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  });
+}
+shotThumbs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) showShot(+b.dataset.i); });
+document.querySelector(".shot-nav.prev").addEventListener("click", () => showShot(shotIndex - 1));
+document.querySelector(".shot-nav.next").addEventListener("click", () => showShot(shotIndex + 1));
+document.getElementById("preview").addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") showShot(shotIndex - 1);
+  if (e.key === "ArrowRight") showShot(shotIndex + 1);
+});
+
+const PLUGINS = [
+  ["表示", "Code Colors", "主要な言語のシンタックスハイライト"],
+  ["表示", "Lines", "行番号。ブックマークや折りたたみの印も表示"],
+  ["表示", "Code Folding", "関数やブロックを折りたたむ"],
+  ["表示", "Bracket Colorizer", "括弧を深さごとに色分け"],
+  ["表示", "Color Preview", "色の図・RGB・16進数で色を作ってコピー"],
+  ["表示", "Indent Guides", "インデントの縦線とカーソル位置のブロック強調"],
+  ["表示", "Scroll Assistant", "エラーやブックマークを塗るミニマップ"],
+  ["表示", "Sticky Scroll", "今いる関数やクラスの行を上端に固定"],
+  ["表示", "Word Highlight", "クリックした語と同じ語を強調"],
+  ["表示", "Outline", "クラス・関数・見出しの一覧"],
+  ["編集", "Bookmarks", "行に印を付けて一覧から移動"],
+  ["編集", "Copy Manager", "クリップボードの履歴"],
+  ["編集", "Emmet", "略記を Tab で HTML / CSS に展開"],
+  ["編集", "Help Me", "上のバーに元に戻す / やり直すボタン"],
+  ["編集", "Interpolate Code", "カッコ・引用符の補完、リストの継続、インデント"],
+  ["編集", "Light Editor", "ファイルだけを開く軽量なウィンドウ"],
+  ["編集", "Multi Cursor", "文字列の一括検索・置換"],
+  ["編集", "Scratch Pad", "保存しない一時メモ"],
+  ["編集", "Snippets", "トリガーと Tab で定型文を展開"],
+  ["編集", "Word Count", "文字数・語数・行数を数える"],
+  ["編集", "Comment Toggle", "⌘/ でコメントの付け外し"],
+  ["言語・補完", "Code Scanner", "外部ツールでコードを検査し、問題を波線で表示"],
+  ["言語・補完", "LSP Client", "言語サーバーで診断・定義・補完・名前変更"],
+  ["言語・補完", "Interpolate Variable", "識別子と LSP の候補で補完"],
+  ["Git", "Git Actions", "ステージ・コミット・push・ブランチなどを GUI で"],
+  ["Git", "Git Blame", "カーソル行の作者・日付・コミットを表示"],
+  ["Git", "Merge Resolver", "マージ競合をボタンで解決"],
+  ["実行・ツール", "Runner", "起動構成を作って実行"],
+  ["実行・ツール", "Debugger", "DAP でデバッグ。Python・Swift・C・Rust など"],
+  ["実行・ツール", "Remote SSH", "リモートのフォルダを rsync で同期して編集"],
+  ["実行・ツール", "HTTP Client", ".http / .rest のリクエストを送信"],
+  ["実行・ツール", "Shortcut", "好きなキーに操作を割り当てる"],
+  ["実行・ツール", "Terminal Copy", "ドラッグで選択して離すだけでコピー"],
+  ["実行・ツール", "Web Feed", "フィードで Web ページをタブで開く"],
+  ["ビューア", "MD Viewer", "Markdown のリアルタイムプレビュー"],
+  ["ビューア", "HTML Preview", "HTML をコードの横にリアルタイム表示"],
+  ["ビューア", "Diagram Preview", "Mermaid の図をリアルタイムで表示"],
+  ["ビューア", "CSV Viewer", "CSV / TSV を表で表示して編集"],
+  ["ビューア", "SQLite Viewer", "SQLite のテーブルを表示し、SQL を実行"],
+  ["ビューア", "PDF Viewer", "PDF を表示"],
+  ["ビューア", "Picture & Video Viewer", "写真と動画をサイズ・解像度つきで表示"],
+  ["ビューア", "Font Preview", "フォントの見本と全グリフを表示"],
+  ["ビューア", "Hex Viewer", "バイナリを16進数と ASCII で表示"],
+  ["ビューア", "Env Editor", ".env を表で編集し、値は伏せ字で表示"],
+  ["ウィンドウ・タブ", "Session Restore", "タブとカーソル位置を次回も復元"],
+  ["ウィンドウ・タブ", "File Tab Cleaner", "固定していないタブをまとめて閉じる"],
+  ["ウィンドウ・タブ", "Zen Mode", "⌥⌘Z で編集画面だけを表示"],
+];
+
+const grid = document.getElementById("plugin-grid");
+const filters = document.getElementById("filters");
+const cats = ["すべて", ...new Set(PLUGINS.map(p => p[0]))];
+
+grid.innerHTML = PLUGINS.map(([cat, name, desc]) =>
+  `<div class="pl" data-cat="${cat}"><div class="top"><b>${name}</b><i>${cat}</i></div><p>${desc}</p></div>`
+).join("");
+
+filters.innerHTML = cats.map((c, i) => {
+  const n = i === 0 ? PLUGINS.length : PLUGINS.filter(p => p[0] === c).length;
+  return `<button class="chip" type="button" data-cat="${c}" aria-pressed="${i === 0}">${c}<span>${n}</span></button>`;
+}).join("");
+
+filters.addEventListener("click", e => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  filters.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === b));
+  const c = b.dataset.cat;
+  grid.querySelectorAll(".pl").forEach(el => { el.hidden = c !== "すべて" && el.dataset.cat !== c; });
+});
+
+document.querySelectorAll(".card").forEach(card => {
+  card.addEventListener("pointermove", e => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    card.style.setProperty("--my", `${e.clientY - r.top}px`);
+  });
+});
+
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
+}, { threshold: 0.12 });
+document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+
+(() => {
+  const ide = document.getElementById("ide");
+  if (!ide) return;
+  const stage = document.getElementById("ide-stage");
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  const gear = (() => {
+    let d = "";
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pt = (r, t) => `${(12 + r * Math.cos(t)).toFixed(2)} ${(12 + r * Math.sin(t)).toFixed(2)}`;
+      d += `${i ? "L" : "M"}${pt(8.6, a - 0.2)}L${pt(10, a - 0.13)}L${pt(10, a + 0.13)}L${pt(8.6, a + 0.2)}`;
+      d += `A8.6 8.6 0 0 1 ${pt(8.6, a + Math.PI / 4 - 0.2)}`;
+    }
+    return `<path d="${d}Z"/><circle cx="12" cy="12" r="3.2"/>`;
+  })();
+  const ICONS = {
+    chevL: '<path d="M15 4.5L7.5 12l7.5 7.5"/>',
+    chevD: '<path d="M5 9l7 7 7-7"/>',
+    chevR: '<path d="M9 5l7 7-7 7"/>',
+    branch: '<path d="M12 21v-7.5C12 10 6 9 6 4.5M12 13.5C12 10 18 9 18 4.5M3.6 6.6L6 4.2l2.4 2.4M15.6 6.6L18 4.2l2.4 2.4"/>',
+    brush: '<path d="M20.5 3.5c-2.5 1.2-7.6 6.4-9.7 9.1l1.6 1.6c2.7-2.1 7.9-7.2 9.1-9.7z"/><path d="M10.2 13.3c-2.2-.3-4 1.3-4.2 3.3-.1 1.4-.9 2.2-2.5 2.7 3.6 1.6 8.1.5 8.3-3.6"/>',
+    clip: '<path d="M17.2 7.2l-7.6 7.6a1.9 1.9 0 0 0 2.7 2.7l7.9-7.9a3.8 3.8 0 0 0-5.4-5.4l-8.2 8.2a5.8 5.8 0 0 0 8.2 8.2l6.6-6.6"/>',
+    undo: '<path d="M8.5 13.5L4 9l4.5-4.5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/>',
+    redo: '<path d="M15.5 13.5L20 9l-4.5-4.5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H14"/>',
+    ibeam: '<path d="M2.5 19L8 5l5.5 14M4.6 14h6.8M16 3.5h4.5M18.25 3.5v17M16 20.5h4.5"/>',
+    cloud: '<path d="M7.2 18.5h10.3a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.4 1.3 3.6 3.6 0 0 0 .6 7.1z"/><path d="M9.6 13.6l2 2 3.8-4.1"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L21 21"/>',
+    gear,
+    folder: '<path d="M3 7a1.8 1.8 0 0 1 1.8-1.8h4.4l2 2.1h8a1.8 1.8 0 0 1 1.8 1.8v8.6a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 17.7z"/><path d="M3 10.2h18"/>',
+    puzzle: '<path d="M4 8.5h4.2a2.3 2.3 0 1 1 4.4 0h4.4v4.4a2.3 2.3 0 1 1 0 4.4V20H4v-3.4a2.3 2.3 0 1 0 0-4.4z"/>',
+    bookmark: '<path d="M7 3.5h10a.8.8 0 0 1 .8.8V20.5L12 16.6l-5.8 3.9V4.3a.8.8 0 0 1 .8-.8z"/>',
+    play: '<path d="M7 4.6v14.8c0 .6.6.9 1.1.6l11.5-7.4c.5-.3.5-.9 0-1.2L8.1 4c-.5-.3-1.1 0-1.1.6z" fill="currentColor" stroke="none"/>',
+    term: '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M6.8 9.2l3 2.5-3 2.5M11.5 14.6h4.5"/>',
+    pull: '<path d="M9 21V4.5M5.6 7.9L9 4.5l3.4 3.4M9 13.5c3.5 0 6.5 2 7.5 6.5"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    xcircle: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4h-4"/>',
+    download: '<rect x="4" y="9" width="16" height="12" rx="2"/><path d="M12 3v10M8.5 9.6L12 13l3.5-3.4"/>',
+    trash: '<path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13.5h9l1-13.5M10 10v7M14 10v7"/>',
+    updown: '<path d="M8 9.5L12 5.5l4 4M8 14.5l4 4 4-4"/>',
+    errDot: '<circle cx="12" cy="12" r="10" fill="#ff453a" stroke="none"/><path d="M12 6.5v7" stroke="#fff" stroke-width="2.4"/><circle cx="12" cy="17.2" r="1.4" fill="#fff" stroke="none"/>',
+    warnTri: '<path d="M12 2.8L1.8 20.5h20.4z" fill="#ffd60a" stroke="#ffd60a" stroke-width="1.5"/><path d="M12 9v6" stroke="#1a1a1a" stroke-width="2.4"/><circle cx="12" cy="17.8" r="1.3" fill="#1a1a1a" stroke="none"/>',
+    check: '<circle cx="12" cy="12" r="9.5" fill="#30d158" stroke="none"/><path d="M7.5 12.3l3 3 6-6.3" stroke="#0a0a0a" stroke-width="2.4"/>',
+    ring: '<circle cx="12" cy="12" r="8.5"/>',
+    arrowR: '<path d="M4 12h15M14 7l5 5-5 5"/>',
+    arrowU: '<path d="M12 20V5M6.5 10.5L12 5l5.5 5.5"/>',
+    arrowD: '<path d="M12 4v15M6.5 13.5L12 19l5.5-5.5"/>',
+    tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z"/><circle cx="8" cy="8" r="1.4"/>',
+    remote: '<path d="M7 18.5h10.5a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.4 1.3A3.6 3.6 0 0 0 7 18.5z"/>',
+    "doc.richtext": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M8.5 11h7M8.5 14h3M13 17.5l1.5-2 1.5 2"/>',
+    "play.circle": '<circle cx="12" cy="12" r="9"/><path d="M10 8.3v7.4l5.8-3.7z"/>',
+    "exclamationmark.triangle": '<path d="M12 3.5L2.5 20h19z"/><path d="M12 9.5v5M12 17.3v.2"/>',
+    "list.number": '<path d="M10 6h10M10 12h10M10 18h10M4.2 4.5L5.4 4v4M4 13.5c0-1.5 2.3-1.5 2.3 0 0 1-2.3 1.6-2.3 2.5h2.4M4 19h1.3a1 1 0 0 0 0-2H4.6"/>',
+    "doc.text": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15h6M9 18h4"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/>',
+    curlybraces: '<path d="M9 4c-2 0-2.5 1-2.5 3v2.5C6.5 11 5.5 12 4 12c1.5 0 2.5 1 2.5 2.5V17c0 2 .5 3 2.5 3M15 4c2 0 2.5 1 2.5 3v2.5c0 1.5 1 2.5 2.5 2.5-1.5 0-2.5 1-2.5 2.5V17c0 2-.5 3-2.5 3"/>',
+    "text.badge.plus": '<circle cx="6.5" cy="7" r="3.5"/><path d="M6.5 5.2v3.6M4.7 7h3.6M12.5 7H20M4 13h16M4 18h16"/>',
+    "xmark.circle": '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    command: '<path d="M9 9h6v6H9zM9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zM15 9V6.5A2.5 2.5 0 1 1 17.5 9H15zM9 15v2.5A2.5 2.5 0 1 1 6.5 15H9zM15 15v2.5a2.5 2.5 0 1 0 2.5-2.5H15z"/>',
+    "doc.on.clipboard": '<path d="M8 5h-2v16h12v-3"/><path d="M10 3h8l3 3v12H10z"/>',
+    "chevron.down.square": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5l4 4 4-4"/>',
+    "text.bubble": '<path d="M4 5h16v11H10l-4 3.5V16H4z"/><path d="M8 9h8M8 12h5"/>',
+    tablecells: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/>',
+    ladybug: '<ellipse cx="12" cy="14" rx="5.5" ry="6.5"/><path d="M12 7.5V20.5M9 6.5a3 3 0 0 1 6 0M6.5 12H3.5M20.5 12h-3M6.8 17l-2.6 1.8M17.2 17l2.6 1.8M7.5 8.5L5 6.5M16.5 8.5L19 6.5"/>',
+    "point.3.connected.trianglepath.dotted": '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M11 7l-5 9M13 7l5 9M7 18h10" stroke-dasharray="1.5 2"/>',
+    "chevron.left.forwardslash.chevron.right": '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4.5l-4 15"/>',
+    "key.horizontal": '<circle cx="7" cy="12" r="3.5"/><path d="M10.5 12H21M17 12v3M20 12v2.5"/>',
+    textformat: '<path d="M3 19l4.5-12L12 19M4.6 15h5.8M14 12.5c.5-1.5 1.7-2 3-2 1.8 0 3 1 3 3V19M20 15c-3.5-.5-6 .2-6 2 0 2.2 3.6 2.3 6-.5"/>',
+    "person.text.rectangle": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 16c.5-2 5.5-2 6 0M14 10h4M14 13.5h4"/>',
+    "arrow.uturn.backward.circle": '<circle cx="12" cy="12" r="9"/><path d="M10 14l-3-3 3-3M7 11h6a3 3 0 0 1 0 6h-1.5"/>',
+    "number.square": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M10.5 7l-1.5 10M15 7l-1.5 10M7.5 10h9.5M7 14h9.5"/>',
+    network: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18M5 7h14M5 17h14"/>',
+    "text.alignleft": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+    brain: '<path d="M12 5.5c-1-2-4.5-2-5.5.5-2 .2-3 2.5-2 4-1.5 1.5-1 4 1 4.5 0 2.5 3 3.5 4.5 2 .5 1 1.2 1.5 2 1.5M12 5.5c1-2 4.5-2 5.5.5 2 .2 3 2.5 2 4 1.5 1.5 1 4-1 4.5 0 2.5-3 3.5-4.5 2-.5 1-1.2 1.5-2 1.5M12 5.5v12.5"/>',
+    "arrow.triangle.merge": '<path d="M12 21v-7.5L6 6M12 13.5L18 6M3.6 8.4L6 6l.1 3.4M18 6l-.1 3.4M18 6l2.4 2.4"/>',
+    "list.bullet.indent": '<path d="M9 6h11M13 12h7M13 18h7M4.5 6h.1M8.5 12h.1M8.5 18h.1"/>',
+    "doc.text.image": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M8.5 18l2.5-3 2 2 1.5-1.5 1.5 2.5"/><circle cx="10" cy="11" r="1.2"/>',
+    "photo.on.rectangle": '<rect x="6" y="3.5" width="15" height="12" rx="2"/><path d="M3 8v10.5a2 2 0 0 0 2 2h13M8 13l3.5-3.5 3 3 2-2 3 3"/>',
+    "note.text": '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 8.5h16M8 12.5h8M8 16h5"/>',
+    "sidebar.right": '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M15 4.5v15M17 8h2M17 11h2"/>',
+    "clock.arrow.circlepath": '<path d="M4.5 12A7.5 7.5 0 1 0 7 6.4"/><path d="M4 4v4h4M12 8v4.5l3 2"/>',
+    "text.insert": '<path d="M4 6h16M4 10h6M4 14h6M4 18h16M14 9.5l4 2.5-4 2.5z"/>',
+    "cylinder.split.1x2": '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+    pin: '<path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5zM12 13v8"/>',
+    "textformat.123": '<path d="M3 9.5l1.5-1V16M7.5 10c0-2 3.5-2 3.5 0 0 1.5-3.5 3-3.5 6H11M13.5 9h3.5l-2 2.5c2 0 2.5 1 2.5 2.2 0 2.3-3 3-4 1.3"/>',
+    highlighter: '<path d="M14.5 4l5.5 5.5-8 8H7.5V13z"/><path d="M5 20.5h6M7.5 17.5L5 20"/>',
+    "rectangle.center.inset.filled": '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><rect x="7.5" y="8.5" width="9" height="7" rx="1" fill="currentColor"/>',
+    "paintbrush.pointed": null, bookmarkSym: null,
+  };
+  ICONS["paintbrush.pointed"] = ICONS.brush;
+  ICONS.paperclip = ICONS.clip;
+  ICONS["character.cursor.ibeam"] = ICONS.ibeam;
+  ICONS["arrow.triangle.pull"] = ICONS.pull;
+  const svg = (k, size = 16, w) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24"${w ? ` style="stroke-width:${w}"` : ""} aria-hidden="true">${ICONS[k] || ICONS.puzzle}</svg>`;
+  ide.querySelectorAll("[data-icon]").forEach(el => el.insertAdjacentHTML("afterbegin", svg(el.dataset.icon, +el.dataset.size || 16, el.dataset.w)));
+
+  const page = (emblem, fold = true) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 .8h6.6L13.5 4.7v10.5H3z" fill="#f4f4f4"/>${fold ? '<path d="M9.6.8v3.9h3.9z" fill="#c9c9c9"/>' : ""}${emblem}</svg>`;
+  const FILE_ICONS = {
+    py: page('<path d="M8.2 5.2c-1.6 0-1.5.7-1.5.7v.8h1.6v.3H6.1s-1 0-1 1.5.9 1.4.9 1.4h.5v-.7s0-.9.9-.9h1.6s.8 0 .8-.8V6s.1-.8-1.6-.8z" fill="#3a74b3"/><path d="M8.3 13.1c1.6 0 1.5-.7 1.5-.7v-.8H8.2v-.3h2.2s1 0 1-1.5-.9-1.4-.9-1.4H10v.7s0 .9-.9.9H7.5s-.8 0-.8.8v1.4s-.1.9 1.6.9z" fill="#f4c540"/>'),
+    js: page('<rect x="5" y="7" width="7" height="6" rx="1" fill="#e9c53c"/><text x="8.5" y="11.9" font-size="4.2" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#222">JS</text>'),
+    css: page('<rect x="4.6" y="7" width="7.8" height="6" rx="1" fill="#3d8be8"/><text x="8.5" y="11.8" font-size="3.6" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">CSS</text>'),
+    json: page('<text x="8.3" y="12.4" font-size="5.6" font-family="Menlo,monospace" font-weight="700" text-anchor="middle" fill="#8a8a8a">{}</text>'),
+    md: page('<path d="M5.3 7.5h6.4M5.3 9.3h6.4M5.3 11.1h6.4M5.3 12.9h4" stroke="#9a9a9a" stroke-width=".8"/>'),
+    txt: page('<path d="M5.3 6.5h6.4M5.3 8h6.4M5.3 9.5h6.4M5.3 11h6.4M5.3 12.5h5" stroke="#a6a6a6" stroke-width=".7"/>'),
+    gitignore: page('<g fill="#707070"><circle cx="8.3" cy="10" r="2.6"/></g><circle cx="8.3" cy="10" r="1" fill="#f4f4f4"/><path d="M8.3 6.6v1M8.3 12.4v1M5 10h1M10.6 10h1M6 7.7l.7.7M10 11.6l.7.7M6 12.3l.7-.7M10 8.4l.7-.7" stroke="#707070" stroke-width="1.1"/>'),
+    license: page("", false),
+  };
+  const FOLDER_ICON = '<svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M1 3.6c0-.6.4-1 1-1h4.2l1.4 1.5H15c.6 0 1 .4 1 1v8.3c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#6f6f6f"/><path d="M1 5.6c0-.6.4-1 1-1h13c.6 0 1 .4 1 1v7.8c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#8c8c8c"/></svg>';
+  const fileIcon = p => {
+    const n = p.split("/").pop().toLowerCase();
+    if (n === ".gitignore") return FILE_ICONS.gitignore;
+    if (n === "license") return FILE_ICONS.license;
+    return FILE_ICONS[ext(p)] || FILE_ICONS.txt;
+  };
+
+  const FILES = {};
+  document.querySelectorAll('script[type="text/x-demo"]').forEach(el => {
+    const t = el.textContent.replace(/^\n/, "").replace(/\s+$/, "") + "\n";
+    FILES[el.dataset.path] = { orig: t, text: t, scroll: 0, sel: [0, 0] };
+  });
+  if (FILES[".gitignore"]) FILES[".gitignore"].orig = FILES[".gitignore"].orig.replace(/\.DS_Store\n$/, "");
+  const dir = (name, open, files) => ({ name, path: name, open, children: files.map(n => ({ name: n, path: `${name}/${n}` })) });
+  const ROOT = { name: "flare-demo", path: "/", open: true, children: [
+    { name: ".venv", path: ".venv", open: false, ignored: true, children: [] },
+    dir("src", false, ["app.js", "utils.js"]), dir("styles", false, ["main.css"]), dir("tests", false, ["test_main.py"]),
+    ...[".gitignore", "LICENSE", "main.py", "package.json", "README.md"].map(n => ({ name: n, path: n })),
+  ] };
+  function ext(p) { const n = p.split("/").pop(); const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; }
+  const isMod = p => FILES[p] && FILES[p].text !== FILES[p].orig;
+
+  const PALETTE = ["#8B949E", "#A5D6FF", "#79C0FF", "#FF7B72", "#FFA657", "#D2A8FF", "#7EE787", "#79C0FF", "#79C0FF",
+    "#FFA657", "#58A6FF", "#A5D6FF", "#D2A8FF", "#FFA657", "#79C0FF", "#79C0FF", "#FF7B72"];
+  let highlightFn = null;
+  fetch("/plugins/code-colors/main.js").then(r => r.ok ? r.text() : null).then(src => {
+    if (!src) return;
+    highlightFn = new Function(`${src}\n;return highlight;`)();
+    if (active) renderCode();
+  }).catch(() => {});
+
+  function colorize(text, path, extra) {
+    if (!highlightFn) return esc(text);
+    let spans;
+    try { spans = highlightFn(text, ext(path), path.split("/").pop().toLowerCase()); } catch { return esc(text); }
+    const kind = new Int8Array(text.length).fill(-1);
+    for (let i = 0; i + 2 < spans.length; i += 3) {
+      const end = Math.min(text.length, spans[i] + spans[i + 1]);
+      for (let j = Math.max(0, spans[i]); j < end; j++) kind[j] = spans[i + 2];
+    }
+    let out = "", i = 0;
+    while (i < text.length) {
+      const k = kind[i];
+      let j = i + 1;
+      while (j < text.length && kind[j] === k && text[j] !== "\n") j++;
+      const chunk = esc(text.slice(i, j));
+      out += k >= 0 ? `<span style="color:${PALETTE[k]}${k === 8 ? ";font-weight:700" : ""}">${chunk}</span>` : chunk;
+      i = j;
+    }
+    return out;
+  }
+
+  const ta = $("ide-ta"), pre = $("ide-hl"), gutter = $("ide-gutter"), scroller = $("ide-scroll");
+  const mini = $("ide-mini"), miniPre = $("ide-mini-pre"), miniVp = $("ide-mini-vp");
+  const side = $("ide-side"), sideBody = $("ide-side-body"), sideTitle = $("ide-side-title");
+  const panelEl = $("ide-panel"), panelBar = $("ide-panel-bar"), panelBody = $("ide-panel-body");
+  const tabsEl = $("ide-tabs"), pathEl = $("ide-path"), empty = $("ide-empty"), toastEl = $("ide-toast");
+  const touch = matchMedia("(hover: none)").matches;
+  const LH = 18, PAD = 6, MS = 0.2;
+  let tabs = [], active = null, feed = "files", panel = "git", gutterN = -1, curLine = -1, toastTimer;
+
+  function fit() {
+    const w = stage.clientWidth;
+    const s = Math.min(1, w / 1100);
+    ide.style.transform = `scale(${s})`;
+    stage.style.height = `${690 * s}px`;
+    ide.style.left = `${Math.max(0, (w - 1100 * s) / 2)}px`;
+  }
+  new ResizeObserver(fit).observe(stage);
+  for (const el of [stage, ide]) el.addEventListener("scroll", () => { el.scrollTop = 0; el.scrollLeft = 0; });
+  fit();
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("on"), 1800);
+  }
+
+  function renderTabs() {
+    tabsEl.innerHTML = `<button type="button" class="closeall" data-closeall aria-label="固定していないタブを閉じる">${svg("xcircle", 17)}</button>` +
+      tabs.map(p => `<div class="tab${p === active ? " on" : ""}${isMod(p) ? " mod" : ""}" role="tab" aria-selected="${p === active}" data-tab="${p}"><span>${esc(p.split("/").pop())}</span><button type="button" class="x" data-close="${p}" aria-label="閉じる"><i class="dot"></i>${svg("x", 11, 2)}</button></div>`).join("");
+  }
+
+  const BLAME = { "main.py": "you, 2 日前 • 検索フィードを追加", "src/app.js": "you, 3 日前 • formatBytes の単位を修正", "src/utils.js": "you, 3 日前 • formatBytes の単位を修正" };
+  function blameText(line) {
+    if (!active) return "";
+    if (isMod(active)) {
+      const a = FILES[active].orig.split("\n"), b = FILES[active].text.split("\n");
+      if (a[line] !== b[line]) return "まだコミットしていない変更";
+    }
+    return BLAME[active] || "you, 5 日前 • 最初のコミット";
+  }
+
+  function foldable(lines) {
+    const res = new Set();
+    const ind = s => s.match(/^[ \t]*/)[0].length;
+    let inDoc = false, inFence = false;
+    for (let i = 0; i < lines.length - 1; i++) {
+      const l = lines[i];
+      if ((l.match(/"""|'''/g) || []).length === 1) { if (!inDoc) res.add(i); inDoc = !inDoc; continue; }
+      if (/^```/.test(l.trim())) { if (!inFence) res.add(i); inFence = !inFence; continue; }
+      if (inDoc || inFence || !l.trim()) continue;
+      if (/^#{1,6} /.test(l)) { res.add(i); continue; }
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && ind(lines[j]) > ind(l)) res.add(i);
+    }
+    return res;
+  }
+
+  function renderCode() {
+    if (!active) return;
+    const t = ta.value;
+    FILES[active].text = t;
+    const lines = t.split("\n");
+    curLine = t.slice(0, ta.selectionStart).split("\n").length - 1;
+    const html = colorize(t, active);
+    const parts = html.split("\n");
+    if (parts[curLine] !== undefined) parts[curLine] += `<span class="blame">${esc(blameText(curLine))}</span>`;
+    pre.innerHTML = parts.join("\n") + "\n";
+    miniPre.innerHTML = html;
+    const folds = foldable(lines);
+    gutter.innerHTML = lines.map((_, i) => `<div>${i + 1}${folds.has(i) ? `<span class="fold">${svg("chevD", 11, 2.4)}</span>` : ""}</div>`).join("");
+    syncMod();
+    updateMini();
+  }
+
+  function updateCur() {
+    const line = ta.value.slice(0, ta.selectionStart).split("\n").length - 1;
+    if (line !== curLine) renderCode();
+  }
+
+  const modState = {};
+  function syncMod() {
+    const m = isMod(active);
+    if (modState[active] === m) return;
+    modState[active] = m;
+    renderTabs();
+    if (feed === "files") renderSide();
+    if (panel === "git") renderPanel();
+  }
+
+  function updateMini() {
+    const contentH = miniPre.scrollHeight * MS;
+    const miniH = mini.clientHeight;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    const ratio = max > 0 ? scroller.scrollTop / max : 0;
+    const off = Math.max(0, contentH - miniH) * ratio;
+    const k = MS * 15 / LH;
+    miniPre.style.transform = `translateY(${-off}px) scale(${MS})`;
+    miniVp.style.top = `${2 + scroller.scrollTop * k - off}px`;
+    miniVp.style.height = `${scroller.clientHeight * k}px`;
+  }
+
+  function stash() {
+    if (!active || !FILES[active]) return;
+    FILES[active].scroll = scroller.scrollTop;
+    FILES[active].sel = [ta.selectionStart, ta.selectionEnd];
+  }
+
+  function open(path, a, b) {
+    if (!FILES[path]) return;
+    stash();
+    if (!tabs.includes(path)) tabs.push(path);
+    active = path;
+    const f = FILES[path];
+    empty.hidden = true;
+    pathEl.textContent = path;
+    ta.value = f.text;
+    if (a != null) ta.setSelectionRange(a, b); else ta.setSelectionRange(f.sel[0], f.sel[1]);
+    renderCode();
+    renderTabs();
+    if (a != null) {
+      const line = ta.value.slice(0, a).split("\n").length - 1;
+      scroller.scrollTop = Math.max(0, line * LH - scroller.clientHeight / 3);
+    } else scroller.scrollTop = f.scroll;
+    updateMini();
+    if (feed === "files" || feed === "outline") renderSide();
+    if (!touch) ta.focus({ preventScroll: true });
+  }
+
+  function close(path) {
+    const i = tabs.indexOf(path);
+    if (i < 0) return;
+    if (path === active) stash();
+    tabs.splice(i, 1);
+    if (path !== active) { renderTabs(); return; }
+    active = null;
+    if (tabs.length) { open(tabs[Math.min(i, tabs.length - 1)]); return; }
+    showEmpty();
+  }
+
+  function showEmpty() {
+    empty.hidden = false;
+    pathEl.textContent = "";
+    renderTabs();
+    if (feed === "files") renderSide();
+  }
+
+  function findDir(node, path) {
+    if (node.path === path) return node;
+    for (const c of node.children || []) {
+      const r = c.children && findDir(c, path);
+      if (r) return r;
+    }
+    return null;
+  }
+
+  function treeHTML(nodes, d) {
+    return nodes.map(c => {
+      const pad = `style="padding-left:${4 + d * 12}px"`;
+      if (c.children) {
+        return `<button type="button" class="tr${c.open ? " open" : ""}${c.ignored ? " ign" : ""}" data-dir="${c.path}" ${pad}><span class="dis">${svg("chevR", 11, 2.2)}</span>${FOLDER_ICON}<span class="nm">${esc(c.name)}</span></button>` + (c.open ? treeHTML(c.children, d + 1) : "");
+      }
+      return `<button type="button" class="tr${c.path === active ? " on" : ""}${isMod(c.path) ? " mod" : ""}" data-file="${c.path}" ${pad}><span class="dis"></span>${fileIcon(c.path)}<span class="nm">${esc(c.name)}</span></button>`;
+    }).join("");
+  }
+
+  function bookmarksHTML() {
+    if (!active) return '<p class="ide-hint">ファイルを開くと、行に付けた印がここに並びます。</p>';
+    const marks = [];
+    FILES[active].text.split("\n").forEach((l, i) => { if (/^(class|def|function|export function|## |# )/.test(l.trim())) marks.push([i, l.trim()]); });
+    let pos = 0;
+    const starts = FILES[active].text.split("\n").map(l => { const s = pos; pos += l.length + 1; return s; });
+    return marks.length ? marks.map(([i, l]) => `<button type="button" class="hit" data-jump="${active}" data-a="${starts[i]}" data-b="${starts[i]}"><span class="ln">${i + 1}</span><span>${esc(l)}</span></button>`).join("") : '<p class="ide-hint">印はまだありません。</p>';
+  }
+
+  let pluginList = null;
+  function pluginsHTML() {
+    if (!pluginList) {
+      fetch("/plugins/index.json").then(r => r.json()).then(list => { pluginList = list; if (feed === "plugins") renderSide(); }).catch(() => { pluginList = []; });
+      return '<p class="ide-hint">カタログを読み込んでいます…</p>';
+    }
+    return `<div class="plg-head"><div class="plg-search">${svg("search", 14)}<span>プラグインを検索</span></div><button type="button" class="plg-reload" aria-label="再読み込み">${svg("refresh", 15)}</button></div>
+      <div class="plg-cat">すべてのカテゴリ ${svg("updown", 11, 2)}</div><div class="plg-sec">インストール済み</div>` +
+      pluginList.map(p => `<div class="plg"><span class="plg-ic">${svg(p.symbol, 20)}</span><div class="plg-tx"><div><b>${esc(p.name)}</b><i>v${esc(p.version)}</i></div><p>${esc(p.summary)}</p></div><button type="button" class="plg-del" data-plugin="${esc(p.name)}">削除</button></div>`).join("");
+  }
+
+  const FEEDS = { files: "ディレクトリ", outline: "Bookmarks", plugins: "プラグイン" };
+  function renderSide() {
+    side.hidden = !feed;
+    ide.querySelectorAll("[data-feed]").forEach(b => b.classList.toggle("on", b.dataset.feed === feed));
+    if (!feed) return;
+    sideTitle.textContent = FEEDS[feed];
+    side.querySelector(".end").innerHTML = (feed === "plugins" ? `<button type="button" aria-label="ファイルから入れる">${svg("download", 16)}</button><button type="button" aria-label="まとめて削除">${svg("trash", 16)}</button>` : "") +
+      `<button type="button" id="ide-side-close" aria-label="フィードを閉じる">${svg("minus", 14)}</button>`;
+    if (feed === "files") sideBody.innerHTML = treeHTML([ROOT], 0);
+    else if (feed === "outline") sideBody.innerHTML = bookmarksHTML();
+    else if (feed === "plugins") sideBody.innerHTML = pluginsHTML();
+  }
+
+  function showFeed(f, toggle) {
+    feed = toggle && feed === f ? null : f;
+    renderSide();
+  }
+
+  const COMMITS = [
+    ["検索フィードを追加", "a3f9c1e", "2026-11-28 18:20", [["b", "main"], ["tg", "tag: v0.3.1"], ["o", "origin/main"], ["o", "origin/HEAD"]], 0],
+    ["formatBytes の単位を修正", "7b21d04", "2026-11-27 22:05", [["o", "origin/feature/outline"]], 1],
+    ["テストを追加", "e90c5aa", "2026-11-26 14:41", [], 0],
+    ["スタイルを調整", "41d8f27", "2026-11-25 10:12", [], 0],
+    ["最初のコミット", "0c3e9b1", "2026-11-24 09:30", [], 0],
+  ];
+  const termLines = [["p", "ls"], ["o", "LICENSE         README.md       package.json    styles\nmain.py         __pycache__     src             tests"], ["p", "python3 main.py --once"], ["o", "http://localhost:8080 で待機中\nFlareStackIDE へようこそ"]];
+  const PROMPT = "you@mac flare-demo % ";
+
+  function graphSVG(i, n) {
+    const top = i === 0 ? 9 : 0, bot = i === n - 1 ? 9 : 42;
+    let s = `<svg width="34" height="42" viewBox="0 0 34 42" style="position:absolute;left:0;top:0">`;
+    s += `<path d="M9 ${top}V${bot}" stroke="#3f8ef8" stroke-width="2.2"/>`;
+    if (i === 0) s += `<path d="M9 14c0 6 12 6 12 14V42" stroke="#68ce66" stroke-width="2.2" fill="none"/>`;
+    if (i === 1) s += `<path d="M21 0v8" stroke="#68ce66" stroke-width="2.2"/><circle cx="21" cy="10" r="3.6" fill="#68ce66"/>`;
+    s += i === 1 ? "" : `<circle cx="9" cy="9" r="${i === 0 ? 4.6 : 3.6}" fill="${i === 0 ? "#0a0a0a" : "#3f8ef8"}" stroke="#3f8ef8" stroke-width="2.2"/>`;
+    return s + "</svg>";
+  }
+
+  function renderPanel() {
+    panelEl.hidden = !panel;
+    ide.querySelectorAll("[data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === panel));
+    if (!panel) return;
+    if (panel === "term") {
+      panelBar.innerHTML = `<div class="tab on" style="margin-left:4px"><span>ターミナル</span><button type="button" class="x" data-pclose aria-label="閉じる">${svg("x", 11, 2)}</button></div><button type="button" class="plus" aria-label="新しいターミナル">${svg("plus", 15)}</button><div class="end"><button type="button" data-pclose aria-label="フィードを閉じる">${svg("minus", 14)}</button></div>`;
+      const fmt = t => esc(t).replace(/(&quot;[^\n]*?&quot;)/g, '<span class="s">$1</span>');
+      panelBody.innerHTML = `<div class="term">` + termLines.map(([k, t]) => k === "p" ? `<div>${esc(PROMPT + t)}</div>` : `<div class="${k === "e" ? "e" : ""}">${fmt(t)}</div>`).join("") +
+        `<div class="term-in"><span>${esc(PROMPT)}</span><span id="ide-term-echo"></span><span class="term-cur"></span><input id="ide-term" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="ターミナルの入力"></div></div>`;
+      const input = $("ide-term");
+      input.addEventListener("input", () => { $("ide-term-echo").textContent = input.value; });
+      panelBody.scrollTop = panelBody.scrollHeight;
+      return;
+    }
+    const mods = Object.keys(FILES).filter(isMod);
+    panelBar.innerHTML = `<span class="ttl">Git</span><div class="end"><button type="button" aria-label="更新" data-gitrefresh>${svg("refresh", 15)}</button><button type="button" data-pclose aria-label="フィードを閉じる">${svg("minus", 14)}</button></div>`;
+    panelBody.innerHTML = `<div class="git"><div class="git-h"><span style="color:#a8a8a8">${svg("branch", 17)}</span><span class="br">main</span><span class="up">→ origin/main</span><span class="pill">${svg("arrowU", 11, 2.4)}0 件 push 待ち</span><span class="pill">${svg("arrowD", 11, 2.4)}0 件 pull 待ち</span>
+      <span class="counts"><span class="pill dim">未追跡 0</span><span class="pill dim">追加 0</span><span class="pill${mods.length ? " blue" : " dim"}">変更 ${mods.length}</span><span class="pill dim">削除 0</span></span></div>
+      <div class="git-cols"><div class="git-l"><div class="lbl">変更されたファイル<span>${mods.length}</span></div>${mods.map(p => `<button type="button" class="git-f" data-file="${p}"><span class="m">M</span>${esc(p.split("/").pop())}</button>`).join("")}
+      <div class="lbl" style="margin-top:6px">ローカルブランチ<span>2</span></div><div class="git-b cur">${svg("check", 14)}main</div><div class="git-b"><span style="color:#777">${svg("ring", 14, 1.6)}</span>feature/outline</div></div>
+      <div class="git-r"><div class="lbl">コミット履歴（全ブランチ）<span>${COMMITS.length}</span></div>${COMMITS.map(([msg, h, date, refs], i) => `<div class="cm"><span class="gl">${graphSVG(i, COMMITS.length)}</span><div><div class="t">${esc(msg)}${refs.map(([k, r]) => `<span class="ref ${k}">${svg(k === "b" ? "branch" : k === "tg" ? "tag" : "remote", 11, 2)}${esc(r)}</span>`).join("")}</div><div class="meta"><span class="hash">${h}</span>you<span>·</span>${date}</div></div></div>`).join("")}</div></div></div>`;
+  }
+
+  function showPanel(p) {
+    panel = panel === p ? null : p;
+    renderPanel();
+    if (panel === "term") focusTerm();
+    updateMini();
+  }
+
+  function focusTerm() {
+    $("ide-term")?.focus({ preventScroll: true });
+    panelBody.scrollTop = panelBody.scrollHeight;
+  }
+
+  function runCmd(cmd) {
+    termLines.push(["p", cmd]);
+    const name = cmd.trim().split(/\s+/)[0];
+    if (name) termLines.push(["e", `zsh: デモではコマンドを実行できません: ${name}`]);
+  }
+
+  ta.addEventListener("input", renderCode);
+  ta.addEventListener("keydown", e => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === "Tab" && !mod && !e.altKey) {
+      e.preventDefault();
+      insert("    ");
+    } else if (e.key === "Enter" && !mod && !e.isComposing) {
+      e.preventDefault();
+      const v = ta.value, s = ta.selectionStart;
+      const line = v.slice(v.lastIndexOf("\n", s - 1) + 1, s);
+      let indent = line.match(/^[ \t]*/)[0];
+      if (/[:{[(]\s*$/.test(line)) indent += "    ";
+      insert("\n" + indent);
+    } else if (mod && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      FILES[active].orig = FILES[active].text;
+      syncMod();
+      renderCode();
+      toast("保存しました（デモなので、ブラウザの中だけです）");
+    }
+  });
+  function insert(s) {
+    ta.focus();
+    if (!document.execCommand("insertText", false, s)) {
+      ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, "end");
+      renderCode();
+    }
+  }
+  document.addEventListener("selectionchange", () => { if (document.activeElement === ta) updateCur(); });
+  scroller.addEventListener("scroll", updateMini, { passive: true });
+  mini.addEventListener("click", e => {
+    const r = mini.getBoundingClientRect();
+    scroller.scrollTop = ((e.clientY - r.top) / r.height) * (scroller.scrollHeight - scroller.clientHeight);
+  });
+
+  side.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "ide-side-close") { feed = null; renderSide(); }
+    else if (b.dataset.dir) {
+      const d = findDir(ROOT, b.dataset.dir);
+      d.open = !d.open;
+      renderSide();
+    } else if (b.dataset.file) open(b.dataset.file);
+    else if (b.dataset.jump) open(b.dataset.jump, +b.dataset.a, +b.dataset.b);
+    else if (b.dataset.plugin) toast(`デモでは ${b.dataset.plugin} を削除できません`);
+  });
+  tabsEl.addEventListener("click", e => {
+    if (e.target.closest("[data-closeall]")) { [...tabs].forEach(close); return; }
+    const x = e.target.closest("[data-close]");
+    if (x) { close(x.dataset.close); return; }
+    const t = e.target.closest("[data-tab]");
+    if (t && t.dataset.tab !== active) open(t.dataset.tab);
+  });
+  ide.querySelectorAll("[data-feed]").forEach(b => b.addEventListener("click", () => showFeed(b.dataset.feed, true)));
+  ide.querySelectorAll("[data-panel]").forEach(b => b.addEventListener("click", () => showPanel(b.dataset.panel)));
+  const TOOL_MSG = { brush: "Color Preview：色の図から色を作ってコピーします", clip: "Copy Manager：コピーした履歴から選んで貼り付けます", undo: "Help Me：編集を1つ前に戻します", redo: "Help Me：戻した編集をやり直します", cursor: "Multi Cursor：同じ文字列をまとめて置き換えます", cloud: "自動保存：オン・オフと保存の間隔を切り替えます", search: "プロジェクト内検索：全てのファイルから文字列を探します（⇧ を2回でも開けます）", gear: "エディタ設定：テーマ・フォント・行間などを変えます", run: "Runner：起動構成を作ってプログラムを実行します", pull: "Git Actions：ステージ・コミット・push を GUI で行います", web: "Web Feed：下のフィードで Google などの Web ページを開きます" };
+  ide.querySelectorAll("[data-tool]").forEach(b => b.addEventListener("click", () => {
+    toast(TOOL_MSG[b.dataset.tool] || "");
+  }));
+  ide.querySelector(".ide-back").addEventListener("click", () => toast("初期画面（プロジェクト一覧）に戻ります"));
+  panelEl.addEventListener("click", e => {
+    if (e.target.closest("[data-pclose]")) { showPanel(panel); return; }
+    if (e.target.closest("[data-gitrefresh]")) { renderPanel(); return; }
+    const f = e.target.closest("[data-file]");
+    if (f) { open(f.dataset.file); return; }
+    if (panel === "term" && !getSelection().toString()) focusTerm();
+  });
+  panelEl.addEventListener("keydown", e => {
+    if (e.target.id !== "ide-term" || e.key !== "Enter" || e.isComposing) return;
+    runCmd(e.target.value);
+    renderPanel();
+    focusTerm();
+  });
+  let lastShift = 0;
+  ide.addEventListener("keydown", e => {
+    if (e.key !== "Shift") { lastShift = 0; return; }
+    if (e.repeat) return;
+    const now = performance.now();
+    if (now - lastShift < 400) { lastShift = 0; toast(TOOL_MSG.search); }
+    else lastShift = now;
+  });
+
+  tabs = ["README.md", "src/app.js"];
+  renderSide();
+  renderPanel();
+  open("main.py");
+  if (!touch) ta.blur();
+})();
+
+fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+    const v = d && d.tag_name && d.tag_name.match(/v\d+(?:\.\d+)+/);
+    if (v) document.querySelectorAll("[data-version]").forEach(el => { el.textContent = v[0]; });
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

@@ -3,6 +3,10 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "none"
+  },
   "r2_buckets": [
     { "binding": "BUCKET", "bucket_name": "flarestackide" }
   ]
