@@ -1,10 +1,10 @@
 {
   "id": "debugger",
   "name": "Debugger",
-  "version": "1.0",
+  "version": "1.2",
   "author": "FlareStackIDE",
   "symbol": "ladybug",
-  "summary": "ブレークポイント・ステップ実行・変数の表示でデバッグ（Python は debugpy、Swift / C / Rust などは lldb-dap）",
+  "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript は js-debug、Swift / C / Rust などは lldb-dap）",
   "fileExtensions": [],
   "category": "実行・ツール",
   "permissions": ["process", "files"],
@@ -12,11 +12,13 @@
   "files": ["plugin.dylib", "README.md"],
   "settings": [
     { "key": "python", "title": "Python のコマンド（空なら python3）", "type": "string" },
-    { "key": "lldbDap", "title": "lldb-dap のパス（空なら自動）", "type": "string" }
+    { "key": "lldbDap", "title": "lldb-dap のパス（空なら自動）", "type": "string" },
+    { "key": "dlv", "title": "dlv のパス（空なら dlv）", "type": "string" },
+    { "key": "jsDebug", "title": "js-debug（dapDebugServer.js）のパス", "type": "string" }
   ],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "887e0d3993ad5e66c15719d8635e04bb2f3fc18091ca716731081f39498e3b8d",
-    "plugin.dylib": "03c51f0fd3dabee6f32f256a721d0a1a59774b473500b5168eb2bb4596beab14"
+    "README.md": "cbf5d5afc9ef886da77bfa853920f6bd8a22802d696bd3213e5da4a3c2a5d2f3",
+    "plugin.dylib": "fa0e1e6cfa6d72afe8f55dcb747f2a9f606ea557d412e78685ccb64bdecbd1fe"
   }
 }

@@ -1669,6 +1669,7 @@ final class PluginSettingsView: NSView {
         for setting in items {
             let label = NSTextField(labelWithString: setting.title)
             label.alignment = .right
+            label.identifier = SettingsIndex.identifier("plugin.\(id).\(setting.key)")
             switch setting.type {
             case "color":
                 let well = NSColorWell()
@@ -1710,6 +1711,7 @@ final class PluginSettingsView: NSView {
                 rows.append([label, NSStackView(views: [slider, value, reset])])
             case "bool":
                 let check = NSButton(checkboxWithTitle: setting.title, target: self, action: #selector(changed))
+                check.identifier = SettingsIndex.identifier("plugin.\(id).\(setting.key)")
                 checks.append((setting, check))
                 rows.append([NSGridCell.emptyContentView, check])
             default:

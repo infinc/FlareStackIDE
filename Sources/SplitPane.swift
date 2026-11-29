@@ -335,7 +335,10 @@ final class SplitPane: NSView, NSTextViewDelegate {
     }
 
     private func syncAddons() {
-        if let current, LargeFile.isLimited(current.url) { addons.detachAll() } else { addons.sync() }
+        guard let current else { return addons.sync() }
+        if LargeFile.isLimited(current.url) { return addons.detachAll() }
+        NativePlugins.request(for: current.url)
+        addons.sync()
     }
 
     @objc private func largeFileAllowed(_ notification: Notification) {

@@ -48,7 +48,7 @@ final class FoldChip: NSButton {
     }
 }
 
-final class CodeFoldingAddon: NSObject, TextAddon {
+final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
     static let pluginID = "code-folding"
     private static let marks = PluginEvent.foldMarks
     private static let marksRequest = PluginEvent.foldMarksRequest
@@ -204,6 +204,15 @@ final class CodeFoldingAddon: NSObject, TextAddon {
         guard let found = regions.first(where: { $0.start == line }) else { return }
         fold(found)
         apply()
+    }
+
+    var commands: [PaletteCommand] {
+        [
+            PaletteCommand(id: "code-folding.fold", title: "カーソル位置を折りたたむ", detail: "⌥⌘←") { [weak self] in self?.foldAtCaret() },
+            PaletteCommand(id: "code-folding.unfold", title: "カーソル位置を展開", detail: "⌥⌘→") { [weak self] in self?.unfoldAtCaret() },
+            PaletteCommand(id: "code-folding.foldAll", title: "すべて折りたたむ", detail: "⇧⌥⌘←") { [weak self] in self?.foldAll() },
+            PaletteCommand(id: "code-folding.unfoldAll", title: "すべて展開", detail: "⇧⌥⌘→") { [weak self] in self?.unfoldAll() },
+        ]
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {

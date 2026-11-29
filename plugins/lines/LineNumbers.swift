@@ -6,6 +6,7 @@ final class LineNumberRuler: NSRulerView {
     private weak var textView: NSTextView?
     private var bookmarks: Set<Int> = []
     private var breakpoints: Set<Int> = []
+    private var breakpointKinds: [Int: String] = [:]
     private var debugLine: Int?
     private var foldActive = false
     private var foldOpen: Set<Int> = []
@@ -51,6 +52,7 @@ final class LineNumberRuler: NSRulerView {
 
     @objc private func breakpointsUpdated(_ note: Notification) {
         breakpoints = note.userInfo?["lines"] as? Set<Int> ?? []
+        breakpointKinds = note.userInfo?["kinds"] as? [Int: String] ?? [:]
         needsDisplay = true
     }
 
@@ -74,6 +76,14 @@ final class LineNumberRuler: NSRulerView {
                                         userInfo: ["line": line, "zone": zone, "option": event.modifierFlags.contains(.option)])
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let row = drawn.last(where: { $0.top <= point.y }) else { return super.rightMouseDown(with: event) }
+        let rect = NSRect(x: 0, y: row.top, width: ruleThickness, height: Settings.lineHeight)
+        NotificationCenter.default.post(name: Self.rulerClicked, object: textView,
+                                        userInfo: ["line": row.line, "zone": "menu", "option": false, "view": self, "rect": NSValue(rect: rect)])
+    }
+
     private func drawBookmark(top: CGFloat) {
         NSColor.systemBlue.setFill()
         NSBezierPath(ovalIn: NSRect(x: 3, y: top + (Settings.lineHeight - 6) / 2, width: 6, height: 6)).fill()
@@ -86,8 +96,24 @@ final class LineNumberRuler: NSRulerView {
             NSRect(x: 0, y: top, width: ruleThickness, height: height).fill()
         }
         guard breakpoints.contains(line) else { return }
+        let box = NSRect(x: 2, y: top + (height - 9) / 2, width: 9, height: 9)
         NSColor.systemRed.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 2, y: top + (height - 9) / 2, width: 9, height: 9)).fill()
+        switch breakpointKinds[line] {
+        case "log":
+            let diamond = NSBezierPath()
+            diamond.move(to: NSPoint(x: box.midX, y: box.minY - 0.5))
+            diamond.line(to: NSPoint(x: box.maxX + 0.5, y: box.midY))
+            diamond.line(to: NSPoint(x: box.midX, y: box.maxY + 0.5))
+            diamond.line(to: NSPoint(x: box.minX - 0.5, y: box.midY))
+            diamond.close()
+            diamond.fill()
+        case "condition":
+            NSBezierPath(ovalIn: box).fill()
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: box.insetBy(dx: 3, dy: 3)).fill()
+        default:
+            NSBezierPath(ovalIn: box).fill()
+        }
     }
 
     private func drawFoldMark(top: CGFloat, closed: Bool) {

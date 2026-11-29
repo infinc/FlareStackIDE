@@ -1,7 +1,7 @@
 {
   "id": "lines",
   "name": "Lines",
-  "version": "1.9",
+  "version": "1.10",
   "author": "FlareStackIDE",
   "symbol": "list.number",
   "summary": "ファイル編集画面の左側に行数を表示",
@@ -16,7 +16,7 @@
   ],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "fe58db710b64d419eb2039e069707f6faf0d8d0fbd36e86058c6fc4c1b17ca76",
-    "plugin.dylib": "d857a0913e979b688d9d298058c57a0ce8f1c921c3e91d4fcba84f606b32e2cf"
+    "README.md": "e2e5dd1d7dc59dc053f5d6e94edeff543e77690f70e0bc3b73a581f6e3b252d9",
+    "plugin.dylib": "e2507a4791e9aa7fc4041dd51e457f68f834b4308f119f08d75b99fed36a006b"
   }
 }

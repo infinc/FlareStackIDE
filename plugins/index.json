@@ -34,7 +34,7 @@
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
@@ -46,7 +46,7 @@
   {
     "id": "lines",
     "name": "Lines",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "list.number",
     "summary": "ファイル編集画面の左側に行数を表示",
@@ -82,7 +82,7 @@
   {
     "id": "interpolate-code",
     "name": "Interpolate Code",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
@@ -93,7 +93,7 @@
   {
     "id": "interpolate-variable",
     "name": "Interpolate Variable",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "text.badge.plus",
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
@@ -172,7 +172,7 @@
   {
     "id": "code-folding",
     "name": "Code Folding",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "chevron.down.square",
     "summary": "関数やブロックを折りたたんで隠す",
@@ -184,7 +184,7 @@
   {
     "id": "bookmarks",
     "name": "Bookmarks",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "bookmark",
     "summary": "行に印を付けて、一覧やキーで移動",
@@ -354,7 +354,7 @@
   {
     "id": "merge-resolver",
     "name": "Merge Resolver",
-    "version": "1.3",
+    "version": "1.4",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.merge",
     "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
@@ -366,11 +366,11 @@
   {
     "id": "http-client",
     "name": "HTTP Client",
-    "version": "1.3",
+    "version": "1.4",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": ".http ファイルに書いたリクエストを送信して応答を表示",
-    "fileExtensions": [],
+    "fileExtensions": ["http", "rest"],
     "category": "実行・ツール",
     "permissions": ["network"],
     "apiVersion": 5
@@ -457,7 +457,7 @@
   {
     "id": "outline",
     "name": "Outline",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "list.bullet.indent",
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
@@ -503,10 +503,10 @@
   {
     "id": "debugger",
     "name": "Debugger",
-    "version": "1.0",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "ladybug",
-    "summary": "ブレークポイント・ステップ実行・変数の表示でデバッグ（Python は debugpy、Swift / C / Rust などは lldb-dap）",
+    "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript は js-debug、Swift / C / Rust などは lldb-dap）",
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "実行・ツール",
@@ -516,7 +516,7 @@
   {
     "id": "remote-ssh",
     "name": "Remote SSH",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
@@ -528,7 +528,7 @@
   {
     "id": "word-count",
     "name": "Word Count",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "textformat.123",
     "summary": "今のファイルや選択範囲の文字数・語数・行数を数える（安定した C の API と別プロセスのワーカーで動く見本）",

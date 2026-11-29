@@ -57,7 +57,7 @@ final class BookmarkStore {
     }
 }
 
-final class BookmarksAddon: NSObject, TextAddon {
+final class BookmarksAddon: NSObject, TextAddon, CommandProviding {
     static let marks = PluginEvent.bookmarks
     static let marksRequest = PluginEvent.bookmarksRequest
     static let rulerClicked = PluginEvent.rulerClicked
@@ -165,6 +165,17 @@ final class BookmarksAddon: NSObject, TextAddon {
         guard let firstLine = lines.first, let lastLine = lines.last else { return }
         let here = lineIndex(textView.selectedRange().location) + 1
         jump(to: forward ? lines.first { $0 > here } ?? firstLine : lines.last { $0 < here } ?? lastLine)
+    }
+
+    var commands: [PaletteCommand] {
+        [
+            PaletteCommand(id: "bookmarks.toggle", title: "ブックマークの付け外し", detail: "⌥⌘K") { [weak self] in
+                guard let self, let textView = self.code?.textView else { return }
+                self.toggle(self.lineIndex(textView.selectedRange().location) + 1)
+            },
+            PaletteCommand(id: "bookmarks.next", title: "次のブックマーク", detail: "⌥⌘↓") { [weak self] in self?.step(true) },
+            PaletteCommand(id: "bookmarks.previous", title: "前のブックマーク", detail: "⌥⌘↑") { [weak self] in self?.step(false) },
+        ]
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {

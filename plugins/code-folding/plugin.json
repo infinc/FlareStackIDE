@@ -1,7 +1,7 @@
 {
   "id": "code-folding",
   "name": "Code Folding",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "chevron.down.square",
   "summary": "関数やブロックを折りたたんで隠す",
@@ -11,8 +11,8 @@
   "files": ["plugin.dylib", "main.js", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "d974bf2b59c448cebd31e35559c1c61c53c365dd53cf621d5fd405b047ee7cac",
+    "README.md": "97aaa35401f61862ca5ef98c24e7dee138dfc7fb734c404412a81da8d0379ea8",
     "main.js": "c70572cb554633b173b19f454dcae17ffeff0c08323b497e2f725fc9d24af912",
-    "plugin.dylib": "0d64bea49af9c08157572c67233db3e5d87f1a3a2f244c75d1d258e1dfd76625"
+    "plugin.dylib": "f78640d841922e0cfd6a8ddc07eb66f5eae4c8d49adc0917049cdb057643fbc8"
   }
 }

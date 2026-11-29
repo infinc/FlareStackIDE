@@ -6,6 +6,18 @@
 <title>FlareStackIDE</title>
 <meta name="description" content="macOS 向けの軽量なテキストエディタ・IDE。必要な機能だけをプラグインで足せます。">
 <meta name="theme-color" content="#07070a">
+<script>
+(function () {
+  var theme = null;
+  try { theme = localStorage.getItem("theme"); } catch (e) {}
+  if (theme !== "light" && theme !== "dark") {
+    theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  document.documentElement.setAttribute("data-theme", theme);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "light" ? "#fbfaf8" : "#07070a");
+})();
+</script>
 <meta property="og:title" content="FlareStackIDE">
 <meta property="og:description" content="macOS 向けの軽量なテキストエディタ・IDE。必要な機能だけをプラグインで足せます。">
 <meta property="og:image" content="/icon.png">
@@ -31,6 +43,31 @@
   --sans: "Noto Sans JP", system-ui, -apple-system, sans-serif;
   --display: "Space Grotesk", "Noto Sans JP", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --nav-bg: rgba(7,7,10,.72);
+  --glass: rgba(17,17,24,.7);
+  --hover-bg: #121219;
+  --glow: rgba(255,90,31,.16);
+  --glow-2: rgba(255,45,85,.08);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #fbfaf8;
+  --bg-2: #f3f1ed;
+  --panel: #ffffff;
+  --line: #e5e1dc;
+  --line-2: #d3cec7;
+  --text: #17171d;
+  --muted: #55555f;
+  --dim: #7c7c88;
+  --flare: #c93d07;
+  --flare-2: #b86f00;
+  --ember: #d0163f;
+  --nav-bg: rgba(251,250,248,.8);
+  --glass: rgba(255,255,255,.75);
+  --hover-bg: #ffffff;
+  --glow: rgba(255,90,31,.12);
+  --glow-2: rgba(255,45,85,.06);
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -50,8 +87,8 @@ img { display: block; max-width: 100%; }
 .grain {
   position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
   background:
-    radial-gradient(800px 500px at 80% -10%, rgba(255,90,31,.16), transparent 60%),
-    radial-gradient(600px 400px at -10% 30%, rgba(255,45,85,.08), transparent 60%);
+    radial-gradient(800px 500px at 80% -10%, var(--glow), transparent 60%),
+    radial-gradient(600px 400px at -10% 30%, var(--glow-2), transparent 60%);
 }
 .gridbg {
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -66,7 +103,7 @@ img { display: block; max-width: 100%; }
 header.nav {
   position: sticky; top: 0; z-index: 20;
   backdrop-filter: blur(14px) saturate(140%);
-  background: rgba(7,7,10,.72);
+  background: var(--nav-bg);
   border-bottom: 1px solid var(--line);
 }
 .nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
@@ -76,13 +113,21 @@ header.nav {
 .nav nav a:hover { color: var(--text); }
 .nav .gh { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 13px; color: var(--text); transition: border-color .2s, background .2s; }
 .nav .gh:hover { border-color: var(--flare); background: rgba(255,90,31,.08); }
-@media (max-width: 720px) { .nav nav { display: none; } .nav .gh { margin-left: auto; } }
+.theme-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--text); cursor: pointer; transition: border-color .2s, background .2s; }
+.theme-btn:hover { border-color: var(--flare); background: rgba(255,90,31,.08); }
+.theme-btn:focus-visible { outline: 2px solid var(--flare); outline-offset: 2px; }
+.theme-btn .sun { display: none; }
+:root[data-theme="light"] .theme-btn .sun { display: block; }
+:root[data-theme="light"] .theme-btn .moon { display: none; }
+:root[data-theme="light"] .badge b, :root[data-theme="light"] .btn-primary { color: #fff; }
+:root[data-theme="light"] .ide-stage { box-shadow: 0 0 0 1px #2a2a2a, 0 40px 90px -40px rgba(0,0,0,.45), 0 30px 80px -30px rgba(255,90,31,.25); }
+@media (max-width: 720px) { .nav nav { display: none; } .theme-btn { margin-left: auto; } }
 
 .hero { position: relative; padding: 96px 0 72px; text-align: center; isolation: isolate; }
 .badge {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 14px 6px 8px; border-radius: 999px;
-  border: 1px solid var(--line-2); background: rgba(17,17,24,.7);
+  border: 1px solid var(--line-2); background: var(--glass);
   font-family: var(--mono); font-size: 12px; color: var(--muted);
 }
 .badge b { padding: 2px 8px; border-radius: 999px; background: var(--grad); color: #0b0b0f; font-weight: 600; }
@@ -104,7 +149,7 @@ h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip:
 .btn:active { transform: translateY(1px); }
 .btn-primary { background: var(--grad); color: #0b0b0f; box-shadow: 0 10px 40px -10px rgba(255,90,31,.7); font-weight: 700; }
 .btn-primary:hover { box-shadow: 0 14px 50px -8px rgba(255,90,31,.9); transform: translateY(-1px); }
-.btn-ghost { border: 1px solid var(--line-2); background: rgba(17,17,24,.6); }
+.btn-ghost { border: 1px solid var(--line-2); background: var(--glass); }
 .btn-ghost:hover { border-color: var(--muted); }
 .btn svg { width: 18px; height: 18px; }
 .req { margin-top: 18px; font-size: 12px; color: var(--dim); font-family: var(--mono); }
@@ -192,7 +237,7 @@ h2 { font-family: var(--display); font-size: clamp(30px, 4.6vw, 48px); line-heig
   padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2);
   transition: border-color .2s, background .2s;
 }
-.pl:hover { border-color: rgba(255,90,31,.45); background: #121219; }
+.pl:hover { border-color: rgba(255,90,31,.45); background: var(--hover-bg); }
 .pl .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pl b { font-weight: 600; font-size: 14.5px; }
 .pl i { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--dim); border: 1px solid var(--line-2); padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
@@ -224,7 +269,7 @@ footer a:hover { color: var(--text); }
 
 .demo-sec { padding: 96px 0 24px; scroll-margin-top: 40px; }
 .demo-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; font-size: 12.5px; color: var(--muted); }
-.demo-keys span { border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; background: rgba(17,17,24,.6); }
+.demo-keys span { border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; background: var(--glass); }
 .demo-keys kbd { font-family: var(--mono); font-size: 11px; color: var(--text); }
 .ide-stage { position: relative; margin-top: 32px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px #2a2a2a, 0 60px 120px -40px rgba(0,0,0,.9), 0 30px 80px -30px rgba(255,90,31,.35); }
 .ide {
@@ -265,105 +310,141 @@ footer a:hover { color: var(--text); }
 .ide-feedbar .end { margin-left: auto; display: flex; gap: 2px; color: #a0a0a0; }
 .ide-feedbar .end button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; }
 .ide-feedbar .end button:hover { background: #2a2a2a; }
+.ide-fmt { flex: none; color: #999; font-size: 11px; font-weight: 500; }
+.ide-fmt[hidden], .ide-page[hidden], .ide-scroll[hidden], .ide-mini[hidden], .ide-diag[hidden] { display: none; }
 .ide-tree { flex: 1; overflow: auto; padding: 4px 10px 10px; }
-.ide-tree .tr { gap: 3px; padding-left: 4px; }
-.ide-tree .tr .dis { width: 10px; margin-right: 1px; }
-.ide-tree .tr svg + .nm { margin-left: 3px; }
-.tr { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding-right: 8px; border-radius: 6px; white-space: nowrap; color: #fff; font-size: 13px; }
-.tr.on { background: #212121; font-weight: 600; }
-.tr .dis { width: 12px; flex: none; color: #9a9a9a; display: grid; place-items: center; }
+.tr { display: flex; align-items: center; gap: 0; width: 100%; height: 24px; padding-right: 8px; border-radius: 6px; white-space: nowrap; color: #fff; font-size: 13px; }
+.tr.on { background: #212121; }
+.tr .dis { width: 16px; height: 16px; flex: none; color: #9a9a9a; display: grid; place-items: center; }
 .tr .dis svg { transition: transform .12s; }
 .tr.open .dis svg { transform: rotate(90deg); }
-.tr .nm { overflow: hidden; text-overflow: ellipsis; }
-.tr.ign .nm { color: #f09748; }
-.tr.mod .nm { color: #6dd0f9; }
-.ide-hint { color: #777; font-size: 12px; margin: 8px 2px; }
-.hit { display: flex; gap: 8px; width: 100%; padding: 2px 6px; border-radius: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; color: #ccc; }
-.hit:hover { background: #1c1c1c; }
-.hit .ln { color: #75fb4c; font: 11px var(--mono-ui); min-width: 18px; text-align: right; padding-top: 1px; }
-.hit .kd { width: 14px; text-align: center; color: #d2a8ff; font-weight: 700; }
+.tr .nm { margin-left: 5px; overflow: hidden; text-overflow: ellipsis; }
+.ide-bm { flex: 1; position: relative; overflow: auto; font-size: 11px; }
+.bm-table { min-width: 100%; width: max-content; }
+.bm-h, .bm-r { display: grid; grid-template-columns: 120px 40px minmax(140px, 1fr); align-items: center; width: 100%; text-align: left; }
+.bm-h { height: 24px; border-bottom: 1px solid #262626; color: #a0a0a0; }
+.bm-h span { padding: 0 6px; border-right: 1px solid #262626; height: 16px; line-height: 16px; }
+.bm-r { height: 22px; color: #a0a0a0; }
+.bm-r:nth-child(odd) { background: #111; }
+.bm-r span { padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bm-r span:first-child { color: #e6e6e6; }
+.bm-r span:last-child { font: 11px var(--mono-ui); }
+.bm-empty { position: absolute; inset: 24px 0 0; display: grid; place-content: center; color: #5a5a5a; font-size: 13px; }
+.ide-plg { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.plg-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0; }
+.ide .plg-search { flex: 1; min-width: 0; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid #333; background: #1a1a1a; color: #e6e6e6; font: 13px var(--ui); outline: none; }
+.ide .plg-search:focus { border-color: #3f8ef8; box-shadow: 0 0 0 2px rgba(63,142,248,.35); }
+.plg-reload { width: 18px; height: 18px; display: grid; place-items: center; color: #a0a0a0; }
+.ide .plg-cat { align-self: flex-start; margin: 6px 8px 4px; height: 20px; padding: 0 6px; border-radius: 5px; border: 0; background: #2c2c2c; color: #dedede; font: 11px var(--ui); outline: none; }
+.plg-list { flex: 1; overflow: auto; min-height: 0; }
+.plg-sec { padding: 8px 12px 2px; font-size: 11px; font-weight: 600; color: #a0a0a0; }
+.plg { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 10px; }
+.plg-ic { width: 20px; display: grid; place-items: center; color: #a6a6a6; }
+.plg-tx { flex: 1; min-width: 0; }
+.plg-tx div { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; overflow: hidden; }
+.plg-tx b { font-size: 12px; font-weight: 600; color: #e8e8e8; }
+.plg-tx i { font-style: normal; font-size: 10px; color: #5a5a5a; overflow: hidden; text-overflow: ellipsis; }
+.plg-tx p { margin: 2px 0 0; font-size: 11px; color: #a0a0a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ide .plg-act { flex: none; height: 18px; padding: 0 8px; border-radius: 5px; background: #4a4a4a; color: #e6e6e6; font-size: 11px; box-shadow: 0 .5px 0 rgba(255,255,255,.15) inset; }
 .ide-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ide-tabs { display: flex; align-items: center; gap: 6px; height: 30px; flex: none; padding: 0 8px; background: #141414; border-bottom: 1px solid #303030; overflow: hidden; }
-.ide-tabs .closeall { width: 18px; height: 18px; display: grid; place-items: center; color: #a6a6a6; margin-right: 2px; }
-.tab { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 6px 0 9px; border-radius: 6px; background: #727272; color: #bfbfbf; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ide-tabs { display: flex; align-items: center; gap: 2px; height: 30px; flex: none; padding: 0 4px; background: #141414; border-bottom: 1px solid #303030; overflow: hidden; }
+.ide-tabs .closeall { width: 22px; height: 18px; flex: none; display: grid; place-items: center; color: #a6a6a6; }
+.tab { position: relative; display: flex; align-items: center; height: 24px; padding: 0 6px 0 10px; border-radius: 6px; background: #727272; color: #bfbfbf; font-size: 11px; font-weight: 500; white-space: nowrap; flex: none; }
 .tab.on { background: #292929; color: #dedede; }
-.tab .x { width: 14px; height: 14px; display: grid; place-items: center; border-radius: 3px; color: inherit; opacity: .85; }
+.tab.pin { padding-left: 22px; }
+.tab .pn { display: none; position: absolute; left: 8px; top: 7px; color: #a0a0a0; }
+.tab.pin .pn { display: block; }
+.tab .x { width: 16px; height: 16px; margin-left: 6px; display: grid; place-items: center; border-radius: 3px; color: #dedede; }
 .tab .x:hover { background: rgba(255,255,255,.12); }
-.tab .dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.tab.mod .dot { display: block; } .tab.mod .x svg { display: none; }
-.tab.mod .x:hover .dot { display: none; } .tab.mod .x:hover svg { display: block; }
+.tab.drag { z-index: 2; box-shadow: 0 6px 14px rgba(0,0,0,.5); }
 .ide-ed { flex: 1; position: relative; min-height: 0; display: flex; background: #000; }
-.ide-scroll { flex: 1; overflow: auto; position: relative; display: flex; align-items: flex-start; margin-right: 95px; }
+.ide-scroll { flex: 1; overflow: auto; position: relative; display: flex; align-items: flex-start; margin-right: 96px; }
 .ide-scroll::-webkit-scrollbar { display: none; }
 .ide-scroll { scrollbar-width: none; }
-.ide-gutter { position: sticky; left: 0; z-index: 3; flex: none; width: 52px; padding: 6px 0 80px; background: #000; border-right: 1px solid #4a4a4a; user-select: none; }
-.ide-gutter div { position: relative; height: var(--lh); padding-right: 16px; text-align: right; font: 12px/18px var(--mono-ui); font-variant-numeric: tabular-nums; color: #75fb4c; }
-.ide-gutter .fold { position: absolute; right: 2px; top: 4px; color: #408a29; }
-.ide-gutter .fold.shut svg { transform: rotate(-90deg); }
+.ide-gutter { position: sticky; left: 0; z-index: 4; flex: none; width: 53px; padding: 6px 0 80px; background: #000; border-right: 1px solid #4a4a4a; user-select: none; }
+.ide-gutter div { position: relative; height: var(--lh); padding-right: var(--trail, 18px); text-align: right; font: 11px/18px var(--mono-ui); font-variant-numeric: tabular-nums; color: #75fb4c; }
+.ide-gutter .fold { position: absolute; right: 5px; top: 4px; color: #408a29; }
+.ide-gutter .fold.shut { color: #75fb4c; }
+.ide-gutter .bm { position: absolute; left: 3px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: #3f8ef8; }
 .ide-code { position: relative; flex: 1 0 auto; min-height: 100%; font: 13px/18px var(--code); font-kerning: none; font-variant-ligatures: none; }
-.ide-code pre, .ide-code textarea { margin: 0; padding: 6px 60px 80px 11px; font: inherit; line-height: inherit; letter-spacing: 0; tab-size: 4; white-space: pre; word-wrap: normal; border: 0; font-kerning: none; font-variant-ligatures: none; }
+.ide-code pre, .ide-code textarea { margin: 0; padding: 6px 60px 80px 11px; font: inherit; line-height: inherit; letter-spacing: 0; tab-size: 28px; white-space: pre; word-wrap: normal; border: 0; font-kerning: none; font-variant-ligatures: none; }
 .ide-code pre { position: relative; z-index: 1; color: #d7d7d7; pointer-events: none; }
 .ide-code textarea { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: #f2f2f2; outline: none; user-select: text; }
 .ide-code textarea::selection { background: rgba(63,142,248,.45); }
-.ide-code .blame { color: #4d4d50; padding-left: 2.2em; }
+.ide-code .blame { margin-left: 24px; font: 12px var(--ui); color: #4d4d50; }
+.ide-code .fchip { position: absolute; z-index: 3; width: 26px; height: 16px; display: grid; place-items: center; border-radius: 4px; background: #2a2a2a; color: #b0b0b0; }
+.ide-code .fchip:hover { background: #363636; }
 .ide-diag { position: absolute; top: 4px; right: 100px; z-index: 4; display: flex; align-items: center; gap: 9px; height: 17px; padding: 0 7px; border-radius: 5px; background: #191919; font-size: 12px; color: #d9d9d9; }
 .ide-diag span { display: flex; align-items: center; gap: 4px; }
-.ide-mini { position: absolute; top: 0; right: 0; bottom: 0; width: 95px; overflow: hidden; background: #000; }
-.ide-mini pre { position: absolute; top: 2px; left: 2px; margin: 0; font: 12px/15px var(--mono-ui); white-space: pre; transform-origin: 0 0; pointer-events: none; color: #d7d7d7; }
-.ide-mini .vp { position: absolute; left: 0; right: 0; background: rgba(255,255,255,.06); pointer-events: none; }
-.ide-empty { position: absolute; inset: 0; display: grid; place-content: center; color: #8a8a8a; font-size: 13px; background: #000; }
+.ide-mini { position: absolute; top: 0; right: 0; bottom: 0; width: 96px; overflow: hidden; background: #000; }
+.ide-mini.hot { background: rgba(255,255,255,.06); }
+.ide-mini pre { position: absolute; top: 0; left: 4px; margin: 0; font: 12px/15px Menlo, var(--mono-ui); white-space: pre; transform-origin: 0 0; pointer-events: none; color: #d7d7d7; }
+.ide-mini .mk { position: absolute; left: 0; right: 0; height: 3px; background: rgba(63,142,248,.6); pointer-events: none; }
+.ide-mini .vp { position: absolute; left: 0; right: 0; background: rgba(255,255,255,.18); pointer-events: none; display: none; }
+.ide-mini.hot .vp { display: block; }
+.ide-empty { position: absolute; inset: 0; display: grid; place-content: center; color: #5a5a5a; font-size: 13px; background: #000; }
+.ide-page { position: absolute; inset: 0; overflow: auto; padding: 24px 20px 24px 28px; background: #000; color: #dedede; user-select: text; }
+.pg-head { display: flex; align-items: flex-start; gap: 16px; }
+.pg-ic { color: #3f8ef8; }
+.pg-head h3 { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: #ececec; }
+.pg-meta { margin: 0 0 6px; color: #a0a0a0; font-size: 13px; }
+.pg-acc { margin: 0 0 8px; color: #a0a0a0; font-size: 11px; max-width: 460px; }
+.ide .pg-btn { height: 24px; padding: 0 12px; border-radius: 6px; background: #4a4a4a; color: #ececec; font-size: 13px; }
+.pg-line { height: 1px; margin: 18px 0 12px; background: #303030; }
+.pg-body { font-size: 13px; line-height: 1.55; color: #d0d0d0; }
+.pg-body h4, .pg-body h5, .pg-body h6 { margin: 14px 0 6px; color: #ececec; }
+.pg-body h4 { font-size: 20px; } .pg-body h5 { font-size: 16px; } .pg-body h6 { font-size: 14px; }
+.pg-body p { margin: 0 0 8px; }
+.pg-body ul { margin: 0 0 8px; padding-left: 20px; }
+.pg-body code { font: 12px var(--mono-ui); background: #1c1c1c; padding: 1px 4px; border-radius: 4px; }
+.pg-body table { border-collapse: collapse; margin: 0 0 10px; font-size: 12px; }
+.pg-body th, .pg-body td { border: 1px solid #333; padding: 3px 8px; text-align: left; }
 .ide-panel { height: 200px; flex: none; display: flex; flex-direction: column; border-top: 1px solid #3b3b3b; background: #0a0a0a; }
-.ide-panel .ide-feedbar { border-bottom: 1px solid #262626; }
-.ide-panel .tab { background: #292929; color: #dedede; font-size: 11px; height: 22px; }
-.ide-panel .plus { width: 22px; height: 22px; display: grid; place-items: center; color: #a0a0a0; margin-left: 4px; }
-.ide-pbody { flex: 1; overflow: auto; min-height: 0; }
-.term { padding: 4px 6px 8px; font: 13px/17px var(--mono-ui); color: #f0f0f0; user-select: text; }
-.term div { white-space: pre-wrap; word-break: break-all; }
-.term .s { color: #ae47b6; }
-.term .e { color: #ae47b6; }
+.ide-panel .ptabs { display: flex; align-items: center; gap: 2px; padding-left: 0; min-width: 0; overflow: hidden; }
+.ide-panel .tab { background: #727272; color: #bfbfbf; }
+.ide-panel .tab.on { background: #292929; color: #dedede; }
+.ide-panel .pbtn { width: 24px; height: 24px; display: grid; place-items: center; color: #a0a0a0; border-radius: 5px; flex: none; }
+.ide-pbody { flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.term-split { flex: 1; display: flex; min-height: 0; }
+.tpane { flex: 1; min-width: 0; overflow: auto; padding: 4px 6px 8px; font: 13px/17px var(--mono-ui); color: #f0f0f0; user-select: text; }
+.tpane + .tpane { border-left: 1px solid #303030; }
+.tpane div { white-space: pre-wrap; word-break: break-all; }
 .term-in { position: relative; display: flex; }
 .term-in input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; min-width: 0; background: none; border: 0; outline: none; color: #f0f0f0; font: inherit; padding: 0; caret-color: transparent; }
 .term-cur { display: inline-block; width: 8px; height: 15px; background: #8a8a8a; vertical-align: -3px; }
-.git { padding: 0 14px; font-size: 12px; color: #dadada; }
-.git-h { display: flex; align-items: center; gap: 8px; height: 44px; border-bottom: 1px solid #272727; margin: 0 -14px; padding: 0 14px; }
-.git-h .br { font-size: 16px; font-weight: 700; margin-left: 2px; }
-.git-h .up { color: #a8a8a8; font-size: 13px; }
-.pill { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 6px; background: #313131; color: #a2a2a2; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.pill.blue { background: #1a2a30; color: #6dd0f9; }
-.pill.dim { color: #646464; }
-.git-h .counts { margin-left: auto; display: flex; gap: 6px; }
-.git-cols { display: grid; grid-template-columns: 150px 1fr; margin: 0 -14px; }
-.git-l { padding: 6px 12px 6px 14px; white-space: nowrap; border-right: 1px solid #272727; min-height: 120px; }
-.git-r { padding: 6px 14px; }
-.git .lbl { color: #909090; font-size: 11px; font-weight: 600; margin: 2px 0 4px; display: flex; gap: 10px; }
-.git-f { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 13px; }
-.git-f .m { font: 600 10px var(--ui); color: #6dd0f9; background: #1c2e35; border-radius: 3px; padding: 1px 4px; }
-.git-b { display: flex; align-items: center; gap: 7px; height: 18px; font-size: 13px; }
-.git-b.cur { font-weight: 700; }
-.cm { position: relative; display: grid; grid-template-columns: 34px 1fr; min-height: 42px; }
-.cm .gl { position: relative; }
-.cm .t { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #e4e4e4; height: 20px; }
-.cm .ref { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
-.cm .ref.b { background: #192919; color: #68ce67; } .cm .ref.tg { background: #302b14; color: #f8d849; } .cm .ref.o { background: #29132e; color: #ca43ea; }
-.cm .meta { display: flex; align-items: center; gap: 10px; color: #a0a0a0; font-size: 12px; height: 20px; }
-.cm .hash { font: 600 11px var(--mono-ui); background: #313131; color: #a2a2a2; border-radius: 6px; padding: 1px 6px; min-width: 190px; }
+.term-cur.off { background: none; box-shadow: inset 0 0 0 1px #8a8a8a; }
+.git { flex: 1; display: flex; flex-direction: column; min-height: 0; font-size: 12px; color: #dadada; }
+.git-h { display: flex; align-items: center; gap: 8px; height: 44px; flex: none; padding: 0 14px; border-bottom: 1px solid #272727; white-space: nowrap; }
+.git-h .br { font-size: 15px; font-weight: 700; }
+.git-h .up { color: #a0a0a0; font-size: 12px; }
+.git-h .counts { margin-left: auto; display: flex; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 11px; font-weight: 600; white-space: nowrap; flex: none; }
+.pill.mono { font: 500 10.5px var(--mono-ui); }
+.git-cols { flex: 1; display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
+.git-l { overflow: auto; padding: 0 0 12px; border-right: 1px solid #272727; white-space: nowrap; }
+.git-r { overflow: auto; min-width: 0; }
+.git-sec { padding: 10px 10px 4px 14px; font-size: 11px; font-weight: 600; color: #a0a0a0; }
+.git-r > .git-sec { padding: 0 14px; }
+.git-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 20px; padding: 0 10px 0 16px; font-size: 12px; text-align: left; overflow: hidden; }
+.git-row .fn { font-weight: 500; }
+.git-row .dir { font-size: 10.5px; color: #5a5a5a; overflow: hidden; text-overflow: ellipsis; }
+.gbadge { width: 16px; flex: none; text-align: center; border-radius: 3px; font-size: 10px; font-weight: 700; line-height: 15px; }
+.cm { position: relative; height: 42px; }
+.cm .gl { position: absolute; left: 0; top: 0; }
+.cm .tx { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; height: 42px; padding-right: 10px; }
+.cm .t { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.cm .s { font-size: 12.5px; font-weight: 500; color: #e4e4e4; overflow: hidden; text-overflow: ellipsis; }
+.cm .meta { display: flex; align-items: center; gap: 6px; color: #a0a0a0; font-size: 11px; white-space: nowrap; }
 .ide-toast { position: absolute; left: 50%; bottom: 24px; z-index: 10; transform: translate(-50%, 6px); padding: 8px 14px; border-radius: 10px; background: rgba(40,40,40,.96); border: 1px solid #3b3b3b; font-size: 12.5px; color: #eee; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
 .ide-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.ide-alert { position: absolute; inset: 0; z-index: 12; display: grid; place-items: start center; padding-top: 80px; background: rgba(0,0,0,.25); }
+.ide-alert .box { width: 260px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 16px 16px; border-radius: 12px; background: #2a2a2a; border: 1px solid #3b3b3b; box-shadow: 0 20px 50px rgba(0,0,0,.6); text-align: center; }
+.ide-alert b { font-size: 13px; color: #eee; }
+.ide-alert .btns { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
+.ide-alert .btns button { height: 24px; border-radius: 6px; background: #4a4a4a; color: #eee; font-size: 13px; }
+.ide-alert .btns .pri { background: #3f8ef8; }
 .ide-note { display: none; margin-top: 10px; font-size: 12px; color: var(--dim); }
 @media (max-width: 760px) { .ide-note { display: block; } }
-.plg-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
-.plg-search { flex: 1; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 13px; background: #1a1a1a; border: 1px solid #2a2a2a; color: #8a8a8a; font-size: 12.5px; }
-.plg-reload { color: #a0a0a0; }
-.plg-cat { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: #262626; font-size: 11.5px; font-weight: 600; color: #dedede; }
-.plg-sec { margin: 8px 4px 2px; font-size: 11px; font-weight: 600; color: #909090; }
-.plg { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
-.plg-ic { width: 26px; display: grid; place-items: center; color: #a6a6a6; }
-.plg-tx { flex: 1; min-width: 0; }
-.plg-tx div { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
-.plg-tx b { font-size: 13px; color: #e8e8e8; }
-.plg-tx i { font-style: normal; font-size: 10.5px; color: #6f6f6f; }
-.plg-tx p { margin: 0; font-size: 11.5px; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plg-del { height: 22px; padding: 0 10px !important; border-radius: 6px; background: #262626 !important; color: #dedede !important; font-size: 11.5px !important; font-weight: 600 !important; }
 
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
@@ -388,6 +469,10 @@ footer a:hover { color: var(--text); }
       <a href="#security">安全性</a>
       <a href="#build">ビルド</a>
     </nav>
+    <button class="theme-btn" id="theme-btn" type="button" aria-label="ライトテーマに切り替え" aria-pressed="false">
+      <svg class="moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
     <a class="gh" href="https://github.com/infinc/FlareStackIDE" target="_blank" rel="noopener">
       <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       GitHub
@@ -448,12 +533,13 @@ footer a:hover { color: var(--text); }
               <span class="ide-proj">flare-demo<span data-icon="chevD" data-size="9" data-w="2.6"></span></span>
               <span class="ide-branch"><span data-icon="branch" data-size="14"></span>main</span>
               <span class="ide-path" id="ide-path"></span>
+              <span class="ide-fmt" id="ide-fmt" title="文字コードと改行コード" hidden>UTF-8 · LF</span>
             </div>
             <div class="ide-tools">
               <button type="button" data-tool="brush" aria-label="Color Preview" data-icon="brush" data-size="18"></button>
               <button type="button" data-tool="clip" aria-label="Copy Manager" data-icon="clip" data-size="18"></button>
-              <button type="button" data-tool="undo" aria-label="元に戻す" data-icon="undo" data-size="18"></button>
-              <button type="button" data-tool="redo" aria-label="やり直す" data-icon="redo" data-size="18"></button>
+              <button type="button" data-tool="undo" aria-label="巻き戻す" title="巻き戻す" data-icon="undo" data-size="18"></button>
+              <button type="button" data-tool="redo" aria-label="やり直す" title="やり直す" data-icon="redo" data-size="18"></button>
               <button type="button" data-tool="cursor" aria-label="Multi Cursor" data-icon="ibeam" data-size="18"></button>
               <button type="button" data-tool="cloud" aria-label="自動保存" data-icon="cloud" data-size="20"></button>
               <button type="button" data-tool="search" aria-label="プロジェクト内を検索" data-icon="search" data-size="18"></button>
@@ -465,7 +551,7 @@ footer a:hover { color: var(--text); }
               <div>
                 <button type="button" data-feed="files" aria-label="ディレクトリ" data-icon="folder" data-size="20"></button>
                 <button type="button" data-feed="plugins" aria-label="プラグイン" data-icon="puzzle" data-size="20"></button>
-                <button type="button" data-feed="outline" aria-label="Bookmarks" data-icon="bookmark" data-size="19"></button>
+                <button type="button" data-feed="outline" aria-label="ブックマーク" title="ブックマーク" data-icon="bookmark" data-size="19"></button>
               </div>
               <div>
                 <button type="button" data-tool="run" aria-label="Runner" data-icon="play" data-size="18"><span class="run-more" data-icon="chevD" data-size="8" data-w="2.4"></span></button>
@@ -491,6 +577,7 @@ footer a:hover { color: var(--text); }
                 </div>
                 <div class="ide-diag" aria-label="エラー 0 件、警告 0 件"><span><span data-icon="errDot" data-size="12"></span>0</span><span><span data-icon="warnTri" data-size="13"></span>0</span></div>
                 <div class="ide-mini" id="ide-mini"><pre id="ide-mini-pre"></pre><div class="vp" id="ide-mini-vp"></div></div>
+                <div class="ide-page" id="ide-page" hidden></div>
                 <div class="ide-empty" id="ide-empty" hidden>左のディレクトリからファイルを選択してください</div>
               </div>
               <div class="ide-panel" id="ide-panel" hidden>
@@ -913,7 +1000,7 @@ const PLUGINS = [
   ["Git", "Git Blame", "カーソル行の作者・日付・コミットを表示"],
   ["Git", "Merge Resolver", "マージ競合をボタンで解決"],
   ["実行・ツール", "Runner", "起動構成を作って実行"],
-  ["実行・ツール", "Debugger", "DAP でデバッグ。Python・Swift・C・Rust など"],
+  ["実行・ツール", "Debugger", "DAP でデバッグ。条件付きブレークポイント・ログポイント。Python・Go・JavaScript・Swift・C・Rust など"],
   ["実行・ツール", "Remote SSH", "リモートのフォルダを rsync で同期して編集"],
   ["実行・ツール", "HTTP Client", ".http / .rest のリクエストを送信"],
   ["実行・ツール", "Shortcut", "好きなキーに操作を割り当てる"],
@@ -989,6 +1076,7 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     chevL: '<path d="M15 4.5L7.5 12l7.5 7.5"/>',
     chevD: '<path d="M5 9l7 7 7-7"/>',
     chevR: '<path d="M9 5l7 7-7 7"/>',
+    chevU: '<path d="M5 15l7-7 7 7"/>',
     branch: '<path d="M12 21v-7.5C12 10 6 9 6 4.5M12 13.5C12 10 18 9 18 4.5M3.6 6.6L6 4.2l2.4 2.4M15.6 6.6L18 4.2l2.4 2.4"/>',
     brush: '<path d="M20.5 3.5c-2.5 1.2-7.6 6.4-9.7 9.1l1.6 1.6c2.7-2.1 7.9-7.2 9.1-9.7z"/><path d="M10.2 13.3c-2.2-.3-4 1.3-4.2 3.3-.1 1.4-.9 2.2-2.5 2.7 3.6 1.6 8.1.5 8.3-3.6"/>',
     clip: '<path d="M17.2 7.2l-7.6 7.6a1.9 1.9 0 0 0 2.7 2.7l7.9-7.9a3.8 3.8 0 0 0-5.4-5.4l-8.2 8.2a5.8 5.8 0 0 0 8.2 8.2l6.6-6.6"/>',
@@ -996,6 +1084,7 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     redo: '<path d="M15.5 13.5L20 9l-4.5-4.5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H14"/>',
     ibeam: '<path d="M2.5 19L8 5l5.5 14M4.6 14h6.8M16 3.5h4.5M18.25 3.5v17M16 20.5h4.5"/>',
     cloud: '<path d="M7.2 18.5h10.3a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.4 1.3 3.6 3.6 0 0 0 .6 7.1z"/><path d="M9.6 13.6l2 2 3.8-4.1"/>',
+    cloudUp: '<path d="M7.2 18.5h10.3a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.4 1.3 3.6 3.6 0 0 0 .6 7.1z"/><path d="M12 16.2v-5.4M9.6 13l2.4-2.4 2.4 2.4"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L21 21"/>',
     gear,
     folder: '<path d="M3 7a1.8 1.8 0 0 1 1.8-1.8h4.4l2 2.1h8a1.8 1.8 0 0 1 1.8 1.8v8.6a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 17.7z"/><path d="M3 10.2h18"/>',
@@ -1006,15 +1095,18 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     pull: '<path d="M9 21V4.5M5.6 7.9L9 4.5l3.4 3.4M9 13.5c3.5 0 6.5 2 7.5 6.5"/>',
     minus: '<path d="M5 12h14"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    split: '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M12 4.5v15"/>',
     x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     xcircle: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
     refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4h-4"/>',
-    download: '<rect x="4" y="9" width="16" height="12" rx="2"/><path d="M12 3v10M8.5 9.6L12 13l3.5-3.4"/>',
+    installAll: '<rect x="3" y="8" width="13" height="12" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v10M9.5 5v8.5M6.5 10.5l3 3 3-3"/>',
     trash: '<path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13.5h9l1-13.5M10 10v7M14 10v7"/>',
     updown: '<path d="M8 9.5L12 5.5l4 4M8 14.5l4 4 4-4"/>',
+    ellipsis: '<circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    pinFill: '<path d="M9 2.5h6l-1 6.5 3.8 3.8H6.2L10 9z" fill="currentColor"/><path d="M12 12.8V21"/>',
     errDot: '<circle cx="12" cy="12" r="10" fill="#ff453a" stroke="none"/><path d="M12 6.5v7" stroke="#fff" stroke-width="2.4"/><circle cx="12" cy="17.2" r="1.4" fill="#fff" stroke="none"/>',
     warnTri: '<path d="M12 2.8L1.8 20.5h20.4z" fill="#ffd60a" stroke="#ffd60a" stroke-width="1.5"/><path d="M12 9v6" stroke="#1a1a1a" stroke-width="2.4"/><circle cx="12" cy="17.8" r="1.3" fill="#1a1a1a" stroke="none"/>',
-    check: '<circle cx="12" cy="12" r="9.5" fill="#30d158" stroke="none"/><path d="M7.5 12.3l3 3 6-6.3" stroke="#0a0a0a" stroke-width="2.4"/>',
+    check: '<circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none"/><path d="M7.5 12.3l3 3 6-6.3" stroke="#0a0a0a" stroke-width="2.4"/>',
     ring: '<circle cx="12" cy="12" r="8.5"/>',
     arrowR: '<path d="M4 12h15M14 7l5 5-5 5"/>',
     arrowU: '<path d="M12 20V5M6.5 10.5L12 5l5.5 5.5"/>',
@@ -1059,7 +1151,6 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     "textformat.123": '<path d="M3 9.5l1.5-1V16M7.5 10c0-2 3.5-2 3.5 0 0 1.5-3.5 3-3.5 6H11M13.5 9h3.5l-2 2.5c2 0 2.5 1 2.5 2.2 0 2.3-3 3-4 1.3"/>',
     highlighter: '<path d="M14.5 4l5.5 5.5-8 8H7.5V13z"/><path d="M5 20.5h6M7.5 17.5L5 20"/>',
     "rectangle.center.inset.filled": '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><rect x="7.5" y="8.5" width="9" height="7" rx="1" fill="currentColor"/>',
-    "paintbrush.pointed": null, bookmarkSym: null,
   };
   ICONS["paintbrush.pointed"] = ICONS.brush;
   ICONS.paperclip = ICONS.clip;
@@ -1071,6 +1162,7 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
   const page = (emblem, fold = true) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 .8h6.6L13.5 4.7v10.5H3z" fill="#f4f4f4"/>${fold ? '<path d="M9.6.8v3.9h3.9z" fill="#c9c9c9"/>' : ""}${emblem}</svg>`;
   const FILE_ICONS = {
     py: page('<path d="M8.2 5.2c-1.6 0-1.5.7-1.5.7v.8h1.6v.3H6.1s-1 0-1 1.5.9 1.4.9 1.4h.5v-.7s0-.9.9-.9h1.6s.8 0 .8-.8V6s.1-.8-1.6-.8z" fill="#3a74b3"/><path d="M8.3 13.1c1.6 0 1.5-.7 1.5-.7v-.8H8.2v-.3h2.2s1 0 1-1.5-.9-1.4-.9-1.4H10v.7s0 .9-.9.9H7.5s-.8 0-.8.8v1.4s-.1.9 1.6.9z" fill="#f4c540"/>'),
+    pyc: page('<path d="M5.3 7.5h6.4M5.3 9.3h6.4M5.3 11.1h6.4M5.3 12.9h4" stroke="#b0b0b0" stroke-width=".8"/>'),
     js: page('<rect x="5" y="7" width="7" height="6" rx="1" fill="#e9c53c"/><text x="8.5" y="11.9" font-size="4.2" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#222">JS</text>'),
     css: page('<rect x="4.6" y="7" width="7.8" height="6" rx="1" fill="#3d8be8"/><text x="8.5" y="11.8" font-size="3.6" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">CSS</text>'),
     json: page('<text x="8.3" y="12.4" font-size="5.6" font-family="Menlo,monospace" font-weight="700" text-anchor="middle" fill="#8a8a8a">{}</text>'),
@@ -1079,67 +1171,88 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     gitignore: page('<g fill="#707070"><circle cx="8.3" cy="10" r="2.6"/></g><circle cx="8.3" cy="10" r="1" fill="#f4f4f4"/><path d="M8.3 6.6v1M8.3 12.4v1M5 10h1M10.6 10h1M6 7.7l.7.7M10 11.6l.7.7M6 12.3l.7-.7M10 8.4l.7-.7" stroke="#707070" stroke-width="1.1"/>'),
     license: page("", false),
   };
-  const FOLDER_ICON = '<svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M1 3.6c0-.6.4-1 1-1h4.2l1.4 1.5H15c.6 0 1 .4 1 1v8.3c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#6f6f6f"/><path d="M1 5.6c0-.6.4-1 1-1h13c.6 0 1 .4 1 1v7.8c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#8c8c8c"/></svg>';
+  const FOLDER_ICON = '<svg width="16" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M1 3.6c0-.6.4-1 1-1h4.2l1.4 1.5H15c.6 0 1 .4 1 1v8.3c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#6f6f6f"/><path d="M1 5.6c0-.6.4-1 1-1h13c.6 0 1 .4 1 1v7.8c0 .6-.4 1-1 1H2c-.6 0-1-.4-1-1z" fill="#8c8c8c"/></svg>';
   const fileIcon = p => {
     const n = p.split("/").pop().toLowerCase();
     if (n === ".gitignore") return FILE_ICONS.gitignore;
     if (n === "license") return FILE_ICONS.license;
     return FILE_ICONS[ext(p)] || FILE_ICONS.txt;
   };
+  function ext(p) { const n = p.split("/").pop(); const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; }
+  const base = p => p.split("/").pop();
+
+  const C = { blue: "#3f8ef8", green: "#68ce67", orange: "#f09748", purple: "#ca43ea", pink: "#ff375f", teal: "#40c8e0", yellow: "#f8d849", red: "#ff453a", indigo: "#5e5ce6", brown: "#ac8e68", cyan: "#6dd0f9" };
+  const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  const GIT_COLOR = { modified: C.cyan, added: C.green, untracked: C.orange };
 
   const FILES = {};
   document.querySelectorAll('script[type="text/x-demo"]').forEach(el => {
     const t = el.textContent.replace(/^\n/, "").replace(/\s+$/, "") + "\n";
-    FILES[el.dataset.path] = { orig: t, text: t, scroll: 0, sel: [0, 0] };
+    FILES[el.dataset.path] = { head: t, disk: t, text: null, folds: [], saved: null, dirty: false };
   });
-  if (FILES[".gitignore"]) FILES[".gitignore"].orig = FILES[".gitignore"].orig.replace(/\.DS_Store\n$/, "");
-  const dir = (name, open, files) => ({ name, path: name, open, children: files.map(n => ({ name: n, path: `${name}/${n}` })) });
-  const ROOT = { name: "flare-demo", path: "/", open: true, children: [
-    { name: ".venv", path: ".venv", open: false, ignored: true, children: [] },
+  if (FILES[".gitignore"]) FILES[".gitignore"].head = FILES[".gitignore"].head.replace(/\.DS_Store\n$/, "");
+  FILES["__pycache__/main.cpython-312.pyc"] = { head: null, disk: "\u0000", text: null, folds: [], binary: true };
+  const dir = (name, open, files, extra = {}) => ({ name, path: name, open, ...extra, children: files.map(n => ({ name: n, path: `${name}/${n}` })) });
+  const ROOT = { name: "flare-demo", path: "", open: true, children: [
+    { name: ".venv", path: ".venv", open: false, children: [] },
+    dir("__pycache__", false, ["main.cpython-312.pyc"]),
     dir("src", false, ["app.js", "utils.js"]), dir("styles", false, ["main.css"]), dir("tests", false, ["test_main.py"]),
     ...[".gitignore", "LICENSE", "main.py", "package.json", "README.md"].map(n => ({ name: n, path: n })),
   ] };
-  function ext(p) { const n = p.split("/").pop(); const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; }
-  const isMod = p => FILES[p] && FILES[p].text !== FILES[p].orig;
+  const IGNORED = [".venv", "__pycache__"];
 
-  const PALETTE = ["#8B949E", "#A5D6FF", "#79C0FF", "#FF7B72", "#FFA657", "#D2A8FF", "#7EE787", "#79C0FF", "#79C0FF",
-    "#FFA657", "#58A6FF", "#A5D6FF", "#D2A8FF", "#FFA657", "#79C0FF", "#79C0FF", "#FF7B72"];
-  let highlightFn = null;
-  fetch("/plugins/code-colors/main.js").then(r => r.ok ? r.text() : null).then(src => {
-    if (!src) return;
-    highlightFn = new Function(`${src}\n;return highlight;`)();
-    if (active) renderCode();
-  }).catch(() => {});
-
-  function colorize(text, path, extra) {
-    if (!highlightFn) return esc(text);
-    let spans;
-    try { spans = highlightFn(text, ext(path), path.split("/").pop().toLowerCase()); } catch { return esc(text); }
-    const kind = new Int8Array(text.length).fill(-1);
-    for (let i = 0; i + 2 < spans.length; i += 3) {
-      const end = Math.min(text.length, spans[i] + spans[i + 1]);
-      for (let j = Math.max(0, spans[i]); j < end; j++) kind[j] = spans[i + 2];
-    }
-    let out = "", i = 0;
-    while (i < text.length) {
-      const k = kind[i];
-      let j = i + 1;
-      while (j < text.length && kind[j] === k && text[j] !== "\n") j++;
-      const chunk = esc(text.slice(i, j));
-      out += k >= 0 ? `<span style="color:${PALETTE[k]}${k === 8 ? ";font-weight:700" : ""}">${chunk}</span>` : chunk;
-      i = j;
-    }
-    return out;
+  const DAY = 86400000, now = Date.now();
+  const at = (days, h, m) => { const d = new Date(now - days * DAY); d.setHours(h, m, 0, 0); return d; };
+  const COMMITS = [
+    { id: "a3f9c1e", parents: ["e90c5aa"], subject: "検索フィードを追加", date: at(1, 18, 20), refs: ["main", "tag: v0.3.1", "origin/main", "origin/HEAD"], head: true },
+    { id: "7b21d04", parents: ["e90c5aa"], subject: "Outline フィードを追加", date: at(2, 22, 5), refs: ["origin/feature/outline", "feature/outline"] },
+    { id: "e90c5aa", parents: ["41d8f27"], subject: "テストを追加", date: at(3, 14, 41), refs: [] },
+    { id: "41d8f27", parents: ["0c3e9b1"], subject: "formatBytes の単位を修正", date: at(4, 10, 12), refs: [] },
+    { id: "0c3e9b1", parents: [], subject: "最初のコミット", date: at(6, 9, 30), refs: [] },
+  ];
+  const commit = id => COMMITS.find(c => c.id === id);
+  const BLAME = { "main.py": "a3f9c1e", "src/app.js": "41d8f27", "src/utils.js": "41d8f27", "tests/test_main.py": "e90c5aa" };
+  const pad2 = n => String(n).padStart(2, "0");
+  const gitDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const rtf = new Intl.RelativeTimeFormat("ja", { numeric: "always" });
+  function relative(d) {
+    const s = (d.getTime() - Date.now()) / 1000, a = Math.abs(s);
+    const [v, u] = a < 60 ? [s, "second"] : a < 3600 ? [s / 60, "minute"] : a < 86400 ? [s / 3600, "hour"] : a < 604800 ? [s / 86400, "day"]
+      : a < 2592000 ? [s / 604800, "week"] : a < 31536000 ? [s / 2592000, "month"] : [s / 31536000, "year"];
+    return rtf.format(Math.trunc(v), u);
   }
 
-  const ta = $("ide-ta"), pre = $("ide-hl"), gutter = $("ide-gutter"), scroller = $("ide-scroll");
+  let highlightFn = null, palette = ["#8B949E", "#A5D6FF", "#79C0FF", "#FF7B72", "#FFA657", "#D2A8FF", "#7EE787", "#79C0FF", "#79C0FF",
+    "#FFA657", "#58A6FF", "#A5D6FF", "#D2A8FF", "#FFA657", "#79C0FF", "#79C0FF", "#FF7B72"];
+  let regionsFn = null, catalog = null;
+  const loadScript = (url, names) => fetch(url).then(r => r.ok ? r.text() : null).then(src => src && new Function(`${src}\n;return {${names}};`)());
+  loadScript("/plugins/code-colors/main.js", "highlight, palette").then(m => {
+    if (!m) return;
+    highlightFn = m.highlight;
+    try { palette = m.palette(true); } catch {}
+    if (active) render();
+  }).catch(() => {});
+  loadScript("/plugins/code-folding/main.js", "regions").then(m => {
+    if (!m) return;
+    regionsFn = m.regions;
+    if (active) { recompute(); render(); }
+  }).catch(() => {});
+  fetch("/plugins/index.json").then(r => r.json()).then(list => { catalog = list; if (feed === "plugins") renderSide(); if (isPage(active)) renderPage(); }).catch(() => { catalog = []; if (feed === "plugins") renderSide(); });
+
+  const ta = $("ide-ta"), pre = $("ide-hl"), gutter = $("ide-gutter"), scroller = $("ide-scroll"), codeEl = ta.parentElement;
   const mini = $("ide-mini"), miniPre = $("ide-mini-pre"), miniVp = $("ide-mini-vp");
   const side = $("ide-side"), sideBody = $("ide-side-body"), sideTitle = $("ide-side-title");
   const panelEl = $("ide-panel"), panelBar = $("ide-panel-bar"), panelBody = $("ide-panel-body");
-  const tabsEl = $("ide-tabs"), pathEl = $("ide-path"), empty = $("ide-empty"), toastEl = $("ide-toast");
+  const tabsEl = $("ide-tabs"), pathEl = $("ide-path"), fmtEl = $("ide-fmt"), empty = $("ide-empty"), toastEl = $("ide-toast");
+  const pageEl = $("ide-page"), edEl = ta.closest(".ide-ed"), cloudBtn = ide.querySelector('[data-tool="cloud"]');
   const touch = matchMedia("(hover: none)").matches;
-  const LH = 18, PAD = 6, MS = 0.2;
-  let tabs = [], active = null, feed = "files", panel = "git", gutterN = -1, curLine = -1, toastTimer;
+  const LH = 18, MLH = 3;
+  const INSTALLED = new Set(["code-colors", "lines", "code-folding", "git-blame", "scroll-assistant", "bookmarks", "help-me", "color-preview", "copy-manager",
+    "multi-cursor", "interpolate-code", "code-scanner", "runner", "git-actions", "web-feed", "file-tab-cleaner"]);
+  let tabs = [], pinned = new Set(), active = null, feed = "files", panel = "git", treeSel = "main.py", toastTimer;
+  let regions = [], lastDisplay = "", blameReady = false, blameTimer, regionTimer, hovering = false, dragging = null;
+  const bookmarks = { "main.py": new Set([14, 32]) };
+  const isPage = p => p && p.startsWith("plugin:");
 
   function fit() {
     const w = stage.clientWidth;
@@ -1159,316 +1272,995 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
     toastTimer = setTimeout(() => toastEl.classList.remove("on"), 1800);
   }
 
-  function renderTabs() {
-    tabsEl.innerHTML = `<button type="button" class="closeall" data-closeall aria-label="固定していないタブを閉じる">${svg("xcircle", 17)}</button>` +
-      tabs.map(p => `<div class="tab${p === active ? " on" : ""}${isMod(p) ? " mod" : ""}" role="tab" aria-selected="${p === active}" data-tab="${p}"><span>${esc(p.split("/").pop())}</span><button type="button" class="x" data-close="${p}" aria-label="閉じる"><i class="dot"></i>${svg("x", 11, 2)}</button></div>`).join("");
+  function alertSheet(title, button, done) {
+    const el = document.createElement("div");
+    el.className = "ide-alert";
+    el.innerHTML = `<div class="box"><img src="/icon.png" alt="" width="52" height="52"><b>${esc(title)}</b><div class="btns"><button type="button" class="pri">${esc(button)}</button><button type="button">キャンセル</button></div></div>`;
+    ide.appendChild(el);
+    el.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      el.remove();
+      if (b.classList.contains("pri")) done();
+    });
   }
 
-  const BLAME = { "main.py": "you, 2 日前 • 検索フィードを追加", "src/app.js": "you, 3 日前 • formatBytes の単位を修正", "src/utils.js": "you, 3 日前 • formatBytes の単位を修正" };
-  function blameText(line) {
-    if (!active) return "";
-    if (isMod(active)) {
-      const a = FILES[active].orig.split("\n"), b = FILES[active].text.split("\n");
-      if (a[line] !== b[line]) return "まだコミットしていない変更";
-    }
-    return BLAME[active] || "you, 5 日前 • 最初のコミット";
+  const gitState = p => {
+    if (IGNORED.some(d => p === d || p.startsWith(d + "/"))) return "untracked";
+    const f = FILES[p];
+    if (!f) return null;
+    if (f.head == null) return "untracked";
+    return f.disk !== f.head ? "modified" : null;
+  };
+  const changes = () => Object.keys(FILES).filter(p => !FILES[p].binary && gitState(p) === "modified").sort();
+  const buf = p => FILES[p].text ?? FILES[p].disk;
+  const anyDirty = () => tabs.some(p => FILES[p] && FILES[p].dirty);
+
+  function updateCloud() {
+    const d = anyDirty();
+    cloudBtn.innerHTML = svg(d ? "cloudUp" : "cloud", 20);
+    cloudBtn.setAttribute("aria-label", (d ? "未保存" : "自動保存済み") + "（クリックで保存）");
   }
 
-  function foldable(lines) {
-    const res = new Set();
-    const ind = s => s.match(/^[ \t]*/)[0].length;
-    let inDoc = false, inFence = false;
-    for (let i = 0; i < lines.length - 1; i++) {
-      const l = lines[i];
-      if ((l.match(/"""|'''/g) || []).length === 1) { if (!inDoc) res.add(i); inDoc = !inDoc; continue; }
-      if (/^```/.test(l.trim())) { if (!inFence) res.add(i); inFence = !inFence; continue; }
-      if (inDoc || inFence || !l.trim()) continue;
-      if (/^#{1,6} /.test(l)) { res.add(i); continue; }
-      let j = i + 1;
-      while (j < lines.length && !lines[j].trim()) j++;
-      if (j < lines.length && ind(lines[j]) > ind(l)) res.add(i);
-    }
-    return res;
-  }
-
-  function renderCode() {
-    if (!active) return;
-    const t = ta.value;
-    FILES[active].text = t;
-    const lines = t.split("\n");
-    curLine = t.slice(0, ta.selectionStart).split("\n").length - 1;
-    const html = colorize(t, active);
-    const parts = html.split("\n");
-    if (parts[curLine] !== undefined) parts[curLine] += `<span class="blame">${esc(blameText(curLine))}</span>`;
-    pre.innerHTML = parts.join("\n") + "\n";
-    miniPre.innerHTML = html;
-    const folds = foldable(lines);
-    gutter.innerHTML = lines.map((_, i) => `<div>${i + 1}${folds.has(i) ? `<span class="fold">${svg("chevD", 11, 2.4)}</span>` : ""}</div>`).join("");
-    syncMod();
-    updateMini();
-  }
-
-  function updateCur() {
-    const line = ta.value.slice(0, ta.selectionStart).split("\n").length - 1;
-    if (line !== curLine) renderCode();
-  }
-
-  const modState = {};
-  function syncMod() {
-    const m = isMod(active);
-    if (modState[active] === m) return;
-    modState[active] = m;
+  function refreshGit() {
     renderTabs();
     if (feed === "files") renderSide();
-    if (panel === "git") renderPanel();
   }
 
+  function saveAll() {
+    stashText();
+    const dirty = tabs.filter(p => FILES[p] && FILES[p].dirty);
+    if (!dirty.length) { updateCloud(); return; }
+    dirty.forEach(p => { FILES[p].disk = FILES[p].text; FILES[p].dirty = false; });
+    updateCloud();
+    refreshGit();
+  }
+  setInterval(saveAll, 10000);
+
+  function stashText() { if (active && !isPage(active)) FILES[active].text = realText(); }
+
+  function outer(folds) {
+    return folds.filter(f => !folds.some(g => g !== f && f.loc >= g.loc && f.loc < g.loc + g.len && f.loc + f.len <= g.loc + g.len))
+      .sort((a, b) => a.loc - b.loc);
+  }
+  const F = () => FILES[active];
+  function realText() { return F().text; }
+  function toDisplay(real, folds) {
+    let out = "", i = 0;
+    for (const f of outer(folds)) { out += real.slice(i, f.loc); i = f.loc + f.len; }
+    return out + real.slice(i);
+  }
+  function realPos(x) {
+    let acc = 0;
+    for (const f of outer(F().folds)) { if (f.loc - acc < x) acc += f.len; else break; }
+    return x + acc;
+  }
+  function dispPos(r) {
+    let acc = 0;
+    for (const f of outer(F().folds)) {
+      if (r >= f.loc + f.len) acc += f.len;
+      else if (r > f.loc) return f.loc - acc;
+      else break;
+    }
+    return r - acc;
+  }
+  const starts = t => { const s = [0]; for (let i = 0; i < t.length; i++) if (t.charCodeAt(i) === 10) s.push(i + 1); return s; };
+  const lineOf = (s, loc) => { let lo = 0, hi = s.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s[m] <= loc) lo = m; else hi = m - 1; } return lo; };
+
+  function recompute() {
+    clearTimeout(regionTimer);
+    if (!active || isPage(active) || !regionsFn) { regions = []; return; }
+    try { regions = (regionsFn(realText(), ext(active), base(active).toLowerCase()) || []).filter(r => r.length === 2).map(([start, end]) => ({ start, end })); }
+    catch { regions = []; }
+  }
+  function regionRange(r, real) {
+    const s = starts(real);
+    if (!(r.start < r.end) || r.end > s.length) return null;
+    const from = s[r.start] - 1, to = r.end < s.length ? s[r.end] - 1 : real.length;
+    return to > from ? { loc: from, len: to - from } : null;
+  }
+
+  function applyFolds(caretReal) {
+    const f = F(), real = realText();
+    const d = toDisplay(real, f.folds);
+    const rc = caretReal ?? realPos(ta.selectionStart);
+    ta.value = d;
+    lastDisplay = d;
+    const c = dispPos(rc);
+    ta.setSelectionRange(c, c);
+    render();
+  }
+  function foldRegion(r) {
+    const range = regionRange(r, realText());
+    if (range && !F().folds.some(f => f.loc === range.loc && f.len === range.len)) F().folds.push(range);
+  }
+  function unfold(fold) { F().folds = F().folds.filter(f => f !== fold); }
+  const caretLine = () => lineOf(starts(realText()), realPos(ta.selectionStart)) + 1;
+  function regionAt(line) {
+    return regions.find(r => r.start === line) || regions.filter(r => r.start < line && line <= r.end).sort((a, b) => b.start - a.start)[0];
+  }
+  function foldAtCaret() {
+    recompute();
+    const found = regionAt(caretLine());
+    const range = found && regionRange(found, realText());
+    if (!range) return;
+    foldRegion(found);
+    applyFolds(range.loc);
+  }
+  function unfoldAtCaret() {
+    const s = starts(realText()), here = caretLine();
+    const t = F().folds.find(f => lineOf(s, f.loc) + 1 === here);
+    if (t) { unfold(t); applyFolds(); }
+  }
+  function foldAll() {
+    recompute();
+    regions.forEach(foldRegion);
+    const rc = realPos(ta.selectionStart), hidden = outer(F().folds).find(f => rc >= f.loc && rc < f.loc + f.len);
+    applyFolds(hidden ? hidden.loc : rc);
+  }
+
+  function onEdit() {
+    const f = F(), D0 = lastDisplay, D1 = ta.value, caret = ta.selectionEnd;
+    let p = 0;
+    const max = Math.min(D0.length, D1.length);
+    while (p < max && D0[p] === D1[p]) p++;
+    let q = 0;
+    while (q < max - p && D0[D0.length - 1 - q] === D1[D1.length - 1 - q]) q++;
+    p = Math.min(p, caret); q = Math.min(q, D1.length - caret);
+    const s = p, e0 = D0.length - q, ins = D1.slice(p, D1.length - q);
+    const real = realText(), rs = realPos(s), re = realPos(e0);
+    const next = real.slice(0, rs) + ins + real.slice(re);
+    const oldCount = re - rs, delta = ins.length - oldCount;
+    if (rs === 0 && oldCount >= real.length) f.folds = [];
+    else f.folds = f.folds.filter(g => {
+      const inside = oldCount === 0 && rs > g.loc && rs < g.loc + g.len;
+      return !(inside || (oldCount > 0 && rs < g.loc + g.len && re > g.loc));
+    }).map(g => rs <= g.loc ? { loc: g.loc + delta, len: g.len } : g);
+    shiftBookmarks(real, rs, re, ins);
+    f.text = next;
+    f.dirty = true;
+    const d2 = toDisplay(next, f.folds);
+    lastDisplay = d2;
+    if (d2 !== D1) { ta.value = d2; const c = dispPos(rs + ins.length); ta.setSelectionRange(c, c); }
+    blameReady = false;
+    clearTimeout(blameTimer);
+    blameTimer = setTimeout(() => { blameReady = true; renderBlame(); }, 1000);
+    clearTimeout(regionTimer);
+    regionTimer = setTimeout(() => { recompute(); renderGutter(); }, 300);
+    updateCloud();
+    render();
+    if (feed === "outline") renderSide();
+  }
+
+  function shiftBookmarks(real, rs, re, ins) {
+    const set = bookmarks[active];
+    if (!set || !set.size || (rs === 0 && re >= real.length)) return;
+    const s = starts(real), first = lineOf(s, rs), last = lineOf(s, re);
+    const added = (ins.match(/\n/g) || []).length, removed = last - first;
+    if (!added && !removed) return;
+    const startsLine = s[first] === rs, endsAtLine = s[last] === re;
+    const moved = [...set].map(mark => {
+      const i = mark - 1;
+      if (i < first) return mark;
+      if (i === first) {
+        if (removed === 0) return startsLine ? mark + added : mark;
+        return startsLine && endsAtLine && added === 0 ? null : mark;
+      }
+      if (i < last) return null;
+      if (i === last) return endsAtLine ? mark + added - removed : null;
+      return mark + added - removed;
+    }).filter(m => m != null);
+    bookmarks[active] = new Set(moved);
+  }
+
+  function blameLines() {
+    const head = FILES[active].head;
+    if (head == null) return null;
+    const a = head.split("\n"), b = realText().split("\n");
+    const n = a.length, m = b.length, dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const same = new Set();
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (a[i] === b[j]) { same.add(j); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
+    }
+    return same;
+  }
+  function blameText() {
+    if (!blameReady || !active || isPage(active) || ta.selectionStart !== ta.selectionEnd) return null;
+    const real = realText(), rc = realPos(ta.selectionStart), s = starts(real), i = lineOf(s, rc);
+    if (s[i] >= real.length) return null;
+    const same = blameLines();
+    if (!same) return null;
+    if (!same.has(i)) return "未コミット";
+    const c = commit(BLAME[active] || "0c3e9b1");
+    return `you, ${relative(c.date)} • ${c.subject}`;
+  }
+
+  function colorRuns(text, path) {
+    const kind = new Int8Array(text.length).fill(-1);
+    if (highlightFn) {
+      try {
+        const spans = highlightFn(text, ext(path), base(path).toLowerCase()) || [];
+        for (let i = 0; i + 2 < spans.length; i += 3) {
+          const end = Math.min(text.length, spans[i] + spans[i + 1]);
+          for (let j = Math.max(0, spans[i]); j < end; j++) kind[j] = spans[i + 2];
+        }
+      } catch {}
+    }
+    return kind;
+  }
+  function paint(text, kind, map) {
+    const lines = [];
+    let out = "", i = 0;
+    while (i < text.length) {
+      if (text[i] === "\n") { lines.push(out); out = ""; i++; continue; }
+      const k = kind[map ? map[i] : i];
+      let j = i + 1;
+      while (j < text.length && text[j] !== "\n" && kind[map ? map[j] : j] === k) j++;
+      const chunk = esc(text.slice(i, j));
+      out += k >= 0 && palette[k] ? `<span style="color:${palette[k]}">${chunk}</span>` : chunk;
+      i = j;
+    }
+    lines.push(out);
+    return lines;
+  }
+
+  let paintedLines = [];
+  function render() {
+    if (!active || isPage(active)) return;
+    const real = realText(), d = ta.value;
+    const kind = colorRuns(real, active);
+    const map = new Int32Array(d.length);
+    for (let x = 0, acc = 0, fs = outer(F().folds), k = 0; x < d.length; x++) {
+      while (k < fs.length && fs[k].loc - acc <= x) { acc += fs[k].len; k++; }
+      map[x] = x + acc;
+    }
+    paintedLines = paint(d, kind, map);
+    miniPre.innerHTML = paint(real, kind).join("\n");
+    renderBlame();
+    renderGutter();
+    updateMini();
+  }
+
+  function renderBlame() {
+    if (!active || isPage(active)) return;
+    const parts = paintedLines.slice();
+    const fs = outer(F().folds);
+    const chipLines = new Map(fs.map((f, i) => [lineOf(starts(ta.value), dispPos(f.loc)), i]));
+    chipLines.forEach((i, line) => { parts[line] += `<span class="fmark" data-f="${i}"></span>`; });
+    const msg = blameText();
+    if (msg) {
+      const line = lineOf(starts(ta.value), ta.selectionStart);
+      parts[line] += `<span class="blame">${esc(msg)}</span>`;
+    }
+    pre.innerHTML = parts.join("\n") + "\n";
+    codeEl.querySelectorAll(".fchip").forEach(c => c.remove());
+    pre.querySelectorAll(".fmark").forEach(m => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fchip";
+      b.title = "展開";
+      b.dataset.f = m.dataset.f;
+      b.innerHTML = svg("ellipsis", 14);
+      b.style.left = `${m.offsetLeft + 6}px`;
+      b.style.top = `${m.offsetTop + 1}px`;
+      codeEl.appendChild(b);
+    });
+  }
+
+  let rulerW = 53;
+  function renderGutter() {
+    if (!active || isPage(active)) return;
+    const d = ta.value, real = realText(), ds = starts(d), rs = starts(real);
+    const closed = new Set(F().folds.map(f => lineOf(rs, f.loc) + 1));
+    const open = new Set(regions.map(r => r.start).filter(l => !closed.has(l)));
+    const marks = bookmarks[active] || new Set();
+    const trailing = regionsFn ? 18 : 8;
+    rulerW = Math.ceil(6.62 * Math.max(String(rs.length).length, 4)) + 16 + trailing - 8;
+    gutter.style.width = `${rulerW}px`;
+    gutter.style.setProperty("--trail", `${trailing}px`);
+    gutter.innerHTML = ds.map(x => {
+      const line = lineOf(rs, realPos(x)) + 1;
+      const fold = closed.has(line) ? `<i class="fold shut">${svg("chevR", 10, 2)}</i>` : open.has(line) ? `<i class="fold">${svg("chevD", 10, 2)}</i>` : "";
+      return `<div data-line="${line}">${marks.has(line) ? '<i class="bm"></i>' : ""}${line}${fold}</div>`;
+    }).join("");
+  }
+
+  function metrics() {
+    const lines = starts(active && !isPage(active) ? realText() : "").length;
+    const clip = scroller.clientHeight, doc = scroller.scrollHeight, H = mini.clientHeight;
+    const map = lines * MLH, track = Math.min(map, H);
+    const size = Math.min(Math.max(map * Math.min(clip / Math.max(doc, 1), 1), 14), Math.max(track, 14));
+    const range = Math.max(doc - clip, 0), fraction = range > 0 ? Math.min(Math.max(scroller.scrollTop / range, 0), 1) : 0;
+    return { track, size, range, fraction, offset: Math.max(map - H, 0) * fraction };
+  }
   function updateMini() {
-    const contentH = miniPre.scrollHeight * MS;
-    const miniH = mini.clientHeight;
-    const max = scroller.scrollHeight - scroller.clientHeight;
-    const ratio = max > 0 ? scroller.scrollTop / max : 0;
-    const off = Math.max(0, contentH - miniH) * ratio;
-    const k = MS * 15 / LH;
-    miniPre.style.transform = `translateY(${-off}px) scale(${MS})`;
-    miniVp.style.top = `${2 + scroller.scrollTop * k - off}px`;
-    miniVp.style.height = `${scroller.clientHeight * k}px`;
+    const m = metrics();
+    miniPre.style.transform = `translateY(${-m.offset}px) scale(0.2)`;
+    miniVp.style.top = `${m.fraction * Math.max(m.track - m.size, 0)}px`;
+    miniVp.style.height = `${m.size}px`;
+    const shown = hovering || dragging === "mini";
+    mini.classList.toggle("hot", shown);
+    const marks = bookmarks[active] || new Set();
+    mini.querySelectorAll(".mk").forEach(e => e.remove());
+    marks.forEach(l => mini.insertAdjacentHTML("afterbegin", `<i class="mk" style="top:${(l - 1) * MLH - m.offset}px"></i>`));
+  }
+  function miniScroll(top) {
+    const m = metrics();
+    scroller.scrollTop = Math.min(Math.max(top / Math.max(m.track - m.size, 1), 0), 1) * m.range;
+  }
+  let grab = 0;
+  mini.addEventListener("pointerenter", () => { hovering = true; updateMini(); });
+  mini.addEventListener("pointerleave", () => { hovering = false; updateMini(); });
+  mini.addEventListener("pointerdown", e => {
+    const y = e.clientY - mini.getBoundingClientRect().top;
+    const sc = mini.getBoundingClientRect().height / mini.offsetHeight || 1, yy = y / sc;
+    const top = miniVp.offsetTop, h = miniVp.offsetHeight;
+    grab = yy >= top && yy <= top + h ? yy - top : h / 2;
+    dragging = "mini";
+    mini.setPointerCapture(e.pointerId);
+    miniScroll(yy - grab);
+    updateMini();
+  });
+  mini.addEventListener("pointermove", e => {
+    if (dragging !== "mini") return;
+    const r = mini.getBoundingClientRect(), sc = r.height / mini.offsetHeight || 1;
+    miniScroll((e.clientY - r.top) / sc - grab);
+  });
+  mini.addEventListener("pointerup", () => { dragging = null; updateMini(); });
+
+  function showEditor(on) {
+    pageEl.hidden = on;
+    for (const el of [scroller, mini, ide.querySelector(".ide-diag")]) el.hidden = !on;
   }
 
-  function stash() {
-    if (!active || !FILES[active]) return;
-    FILES[active].scroll = scroller.scrollTop;
-    FILES[active].sel = [ta.selectionStart, ta.selectionEnd];
-  }
-
-  function open(path, a, b) {
-    if (!FILES[path]) return;
-    stash();
+  function open(path) {
+    if (isPage(path)) return openPage(path);
+    if (!FILES[path] || FILES[path].binary) return;
+    stashText();
+    if (active && !isPage(active)) F().saved = F().folds;
     if (!tabs.includes(path)) tabs.push(path);
     active = path;
-    const f = FILES[path];
+    const f = F();
+    if (f.text == null) f.text = f.disk;
     empty.hidden = true;
-    pathEl.textContent = path;
-    ta.value = f.text;
-    if (a != null) ta.setSelectionRange(a, b); else ta.setSelectionRange(f.sel[0], f.sel[1]);
-    renderCode();
+    showEditor(true);
+    pathEl.textContent = path.split("/").join(" > ");
+    fmtEl.hidden = false;
+    recompute();
+    const valid = regions.map(r => regionRange(r, f.text)).filter(Boolean);
+    f.folds = (f.saved || []).filter(g => valid.some(v => v.loc === g.loc && v.len === g.len));
+    blameReady = false;
+    clearTimeout(blameTimer);
+    blameTimer = setTimeout(() => { blameReady = true; if (active === path) renderBlame(); }, 0);
+    lastDisplay = toDisplay(f.text, f.folds);
+    ta.value = lastDisplay;
+    ta.setSelectionRange(0, 0);
+    scroller.scrollTop = 0;
+    scroller.scrollLeft = 0;
+    render();
     renderTabs();
-    if (a != null) {
-      const line = ta.value.slice(0, a).split("\n").length - 1;
-      scroller.scrollTop = Math.max(0, line * LH - scroller.clientHeight / 3);
-    } else scroller.scrollTop = f.scroll;
-    updateMini();
-    if (feed === "files" || feed === "outline") renderSide();
+    updateCloud();
+    if (feed === "outline") renderSide();
     if (!touch) ta.focus({ preventScroll: true });
+  }
+
+  function openPage(path) {
+    stashText();
+    if (active && !isPage(active)) F().saved = F().folds;
+    if (!tabs.includes(path)) tabs.push(path);
+    active = path;
+    empty.hidden = true;
+    showEditor(false);
+    fmtEl.hidden = true;
+    renderPage();
+    renderTabs();
+    updateCloud();
+  }
+
+  function pluginInfo(id) { return (catalog || []).find(p => p.id === id); }
+  function renderPage() {
+    const id = active.slice(7), info = pluginInfo(id);
+    if (!info) { pageEl.innerHTML = ""; pathEl.textContent = "プラグイン"; return; }
+    pathEl.textContent = `プラグイン > ${info.name}`;
+    const installed = INSTALLED.has(id);
+    const req = info.requires && info.requires.length ? "必要: " + info.requires.map(r => (pluginInfo(r) || {}).name || r).join("、") : null;
+    const meta = [`v${info.version}`, info.author, info.category || "その他", installed ? "インストール済み" : "未インストール", req].filter(Boolean).join("　·　");
+    const titles = { network: "インターネットへの接続", files: "ファイルの読み書き", process: "外部コマンドの実行", clipboard: "クリップボードの読み取り" };
+    const perms = (info.permissions || []).map(k => titles[k] || k);
+    if (info.apiVersion != null) perms.unshift("Swift のコード（Mac 上で本体と同じ操作ができます）");
+    pageEl.innerHTML = `<div class="pg-head"><span class="pg-ic">${svg(info.symbol, 40, 1.4)}</span><div><h3>${esc(info.name)}</h3><p class="pg-meta">${esc(meta)}</p><p class="pg-acc">権限: ${esc(perms.length ? perms.join("、") : "特別な権限は使いません")}</p><button type="button" class="pg-btn" data-plugin-act="${esc(id)}">${installed ? "アンインストール" : "インストール"}</button></div></div><div class="pg-line"></div><div class="pg-body" id="ide-page-body"></div>`;
+    fetch(`/plugins/${id}/README.md`).then(r => r.ok ? r.text() : "").then(md => {
+      const body = $("ide-page-body");
+      if (body && active === `plugin:${id}`) body.innerHTML = markdown(md);
+    }).catch(() => {});
+  }
+  function markdown(md) {
+    const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    const out = [];
+    let list = false, table = null;
+    const flush = () => {
+      if (list) { out.push("</ul>"); list = false; }
+      if (table) { out.push(`<table>${table.map((r, i) => `<tr>${r.map(c => i ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table>`); table = null; }
+    };
+    for (const line of md.split("\n")) {
+      let m;
+      if ((m = /^(#{1,6})\s+(.*)/.exec(line))) { flush(); out.push(`<h${Math.min(m[1].length + 3, 6)}>${inline(m[2])}</h${Math.min(m[1].length + 3, 6)}>`); }
+      else if ((m = /^\s*[-*]\s+(.*)/.exec(line))) { if (table) flush(); if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(m[1])}</li>`); }
+      else if (/^\s*\|/.test(line)) { if (list) flush(); if (/^\s*\|[\s|:-]+\|\s*$/.test(line)) continue; (table = table || []).push(line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim())); }
+      else if (!line.trim()) flush();
+      else { flush(); out.push(`<p>${inline(line)}</p>`); }
+    }
+    flush();
+    return out.join("");
   }
 
   function close(path) {
     const i = tabs.indexOf(path);
     if (i < 0) return;
-    if (path === active) stash();
+    if (path === active) stashText();
+    const f = FILES[path];
+    if (f && f.dirty) { f.disk = f.text; f.dirty = false; refreshGit(); }
+    if (f) { f.text = null; f.saved = path === active ? f.folds : f.saved; }
     tabs.splice(i, 1);
-    if (path !== active) { renderTabs(); return; }
+    pinned.delete(path);
+    if (path !== active) { renderTabs(); updateCloud(); return; }
     active = null;
     if (tabs.length) { open(tabs[Math.min(i, tabs.length - 1)]); return; }
     showEmpty();
   }
 
-  function showEmpty() {
-    empty.hidden = false;
-    pathEl.textContent = "";
-    renderTabs();
-    if (feed === "files") renderSide();
+  function closeUnpinned() {
+    stashText();
+    const closing = tabs.filter(p => !pinned.has(p));
+    closing.forEach(p => {
+      const f = FILES[p];
+      if (f && f.dirty) { f.disk = f.text; f.dirty = false; }
+      if (f) f.text = null;
+    });
+    tabs = tabs.filter(p => pinned.has(p));
+    refreshGit();
+    updateCloud();
+    if (!closing.includes(active)) return;
+    active = null;
+    if (tabs.length) return open(tabs[0]);
+    showEmpty();
   }
 
-  function findDir(node, path) {
-    if (node.path === path) return node;
-    for (const c of node.children || []) {
-      const r = c.children && findDir(c, path);
-      if (r) return r;
-    }
-    return null;
+  function showEmpty() {
+    active = null;
+    empty.hidden = false;
+    showEditor(true);
+    ta.value = "";
+    lastDisplay = "";
+    pre.innerHTML = "";
+    gutter.innerHTML = "";
+    miniPre.innerHTML = "";
+    codeEl.querySelectorAll(".fchip").forEach(c => c.remove());
+    pathEl.textContent = "";
+    fmtEl.hidden = true;
+    renderTabs();
+    updateCloud();
+    if (feed === "outline") renderSide();
+  }
+
+  function tabTitle(p) { return isPage(p) ? ((pluginInfo(p.slice(7)) || {}).name || p.slice(7)) : base(p); }
+  function renderTabs() {
+    const order = [...tabs.filter(p => pinned.has(p)), ...tabs.filter(p => !pinned.has(p))];
+    tabs = order;
+    tabsEl.innerHTML = `<button type="button" class="closeall" data-closeall title="固定していないタブを閉じる" aria-label="固定していないタブを閉じる">${svg("xcircle", 15, 1.8)}</button>` +
+      order.map(p => {
+        const tint = isPage(p) ? null : GIT_COLOR[gitState(p)];
+        return `<div class="tab${p === active ? " on" : ""}${pinned.has(p) ? " pin" : ""}" role="tab" aria-selected="${p === active}" data-tab="${esc(p)}" title="${esc(isPage(p) ? tabTitle(p) : "/Users/you/flare-demo/" + p)}"${tint ? ` style="color:${tint}"` : ""}><span class="pn">${svg("pinFill", 9, 1.6)}</span><span>${esc(tabTitle(p))}</span><button type="button" class="x" data-close="${esc(p)}" title="タブを閉じる" aria-label="タブを閉じる">${svg("x", 10, 2.4)}</button></div>`;
+      }).join("");
   }
 
   function treeHTML(nodes, d) {
     return nodes.map(c => {
-      const pad = `style="padding-left:${4 + d * 12}px"`;
+      const pad = `style="padding-left:${4 + d * 14}px"`;
+      const color = GIT_COLOR[gitState(c.path)];
+      const nm = `<span class="nm"${color ? ` style="color:${color}"` : ""}>${esc(c.name)}</span>`;
       if (c.children) {
-        return `<button type="button" class="tr${c.open ? " open" : ""}${c.ignored ? " ign" : ""}" data-dir="${c.path}" ${pad}><span class="dis">${svg("chevR", 11, 2.2)}</span>${FOLDER_ICON}<span class="nm">${esc(c.name)}</span></button>` + (c.open ? treeHTML(c.children, d + 1) : "");
+        return `<div class="tr${c.open ? " open" : ""}${treeSel === c.path ? " on" : ""}" data-sel="${c.path}" ${pad}><button type="button" class="dis" data-dir="${c.path}" aria-label="${c.open ? "閉じる" : "開く"}">${svg("chevR", 10, 2.2)}</button>${FOLDER_ICON}${nm}</div>` + (c.open ? treeHTML(c.children, d + 1) : "");
       }
-      return `<button type="button" class="tr${c.path === active ? " on" : ""}${isMod(c.path) ? " mod" : ""}" data-file="${c.path}" ${pad}><span class="dis"></span>${fileIcon(c.path)}<span class="nm">${esc(c.name)}</span></button>`;
+      return `<div class="tr${treeSel === c.path ? " on" : ""}" data-sel="${c.path}" data-file="${c.path}" ${pad}><span class="dis"></span>${fileIcon(c.path)}${nm}</div>`;
     }).join("");
   }
 
   function bookmarksHTML() {
-    if (!active) return '<p class="ide-hint">ファイルを開くと、行に付けた印がここに並びます。</p>';
-    const marks = [];
-    FILES[active].text.split("\n").forEach((l, i) => { if (/^(class|def|function|export function|## |# )/.test(l.trim())) marks.push([i, l.trim()]); });
-    let pos = 0;
-    const starts = FILES[active].text.split("\n").map(l => { const s = pos; pos += l.length + 1; return s; });
-    return marks.length ? marks.map(([i, l]) => `<button type="button" class="hit" data-jump="${active}" data-a="${starts[i]}" data-b="${starts[i]}"><span class="ln">${i + 1}</span><span>${esc(l)}</span></button>`).join("") : '<p class="ide-hint">印はまだありません。</p>';
+    const rows = Object.keys(bookmarks).sort().flatMap(p => [...bookmarks[p]].sort((a, b) => a - b).map(line => {
+      const text = (p === active ? realText() : buf(p)).split("\n");
+      return { p, line, code: line <= text.length ? text[line - 1].trim() : "" };
+    }));
+    return `<div class="bm-table"><div class="bm-h"><span>ファイル</span><span>行</span><span>コード</span></div>${rows.map(r => `<button type="button" class="bm-r" data-jump="${esc(r.p)}" data-line="${r.line}"><span title="/Users/you/flare-demo/${esc(r.p)}">${esc(base(r.p))}</span><span>${r.line}</span><span>${esc(r.code)}</span></button>`).join("")}</div>` +
+      (rows.length ? "" : '<div class="bm-empty">ブックマークはありません</div>');
   }
 
-  let pluginList = null;
+  let pluginQuery = "", pluginCat = "";
   function pluginsHTML() {
-    if (!pluginList) {
-      fetch("/plugins/index.json").then(r => r.json()).then(list => { pluginList = list; if (feed === "plugins") renderSide(); }).catch(() => { pluginList = []; });
-      return '<p class="ide-hint">カタログを読み込んでいます…</p>';
-    }
-    return `<div class="plg-head"><div class="plg-search">${svg("search", 14)}<span>プラグインを検索</span></div><button type="button" class="plg-reload" aria-label="再読み込み">${svg("refresh", 15)}</button></div>
-      <div class="plg-cat">すべてのカテゴリ ${svg("updown", 11, 2)}</div><div class="plg-sec">インストール済み</div>` +
-      pluginList.map(p => `<div class="plg"><span class="plg-ic">${svg(p.symbol, 20)}</span><div class="plg-tx"><div><b>${esc(p.name)}</b><i>v${esc(p.version)}</i></div><p>${esc(p.summary)}</p></div><button type="button" class="plg-del" data-plugin="${esc(p.name)}">削除</button></div>`).join("");
+    if (!catalog) return `<div class="plg-head"><input class="plg-search" type="search" placeholder="プラグインを検索" value="${esc(pluginQuery)}" aria-label="プラグインを検索"><button type="button" class="plg-reload" title="プラグイン一覧を再取得">${svg("refresh", 14)}</button></div><div class="plg-sec">プラグイン一覧を取得中…</div>`;
+    const cats = [...new Set(catalog.map(p => p.category || "その他"))];
+    const ordered = cats.filter(c => c !== "その他").concat(cats.includes("その他") ? ["その他"] : []);
+    const words = pluginQuery.toLowerCase().split(" ").filter(Boolean);
+    const found = catalog.filter(p => (!pluginCat || (p.category || "その他") === pluginCat) &&
+      words.every(w => [p.id, p.name, p.summary, p.author, p.category || "その他", (p.fileExtensions || []).join(" ")].join(" ").toLowerCase().includes(w)));
+    const row = p => {
+      const req = p.requires && p.requires.length ? "必要: " + p.requires.map(r => (pluginInfo(r) || {}).name || r).join("、") : "";
+      return `<div class="plg" data-open="${esc(p.id)}"><span class="plg-ic">${svg(p.symbol, 18, 1.5)}</span><div class="plg-tx"><div><b>${esc(p.name)}</b><i>v${esc(p.version)}</i>${req ? `<i>${esc(req)}</i>` : ""}</div><p>${esc(p.summary)}</p></div><button type="button" class="plg-act" data-plugin-act="${esc(p.id)}">${INSTALLED.has(p.id) ? "削除" : "インストール"}</button></div>`;
+    };
+    const sections = [["インストール済み", found.filter(p => INSTALLED.has(p.id))]];
+    ordered.forEach(c => sections.push([pluginCat ? "利用可能" : `利用可能 — ${c}`, found.filter(p => !INSTALLED.has(p.id) && (p.category || "その他") === c)]));
+    const body = found.length ? sections.filter(([, l]) => l.length).map(([t, l]) => `<div class="plg-sec">${esc(t)}</div>` + l.map(row).join("")).join("") : '<div class="plg-sec">一致するプラグインはありません</div>';
+    return `<div class="plg-head"><input class="plg-search" type="search" placeholder="プラグインを検索" value="${esc(pluginQuery)}" aria-label="プラグインを検索"><button type="button" class="plg-reload" title="プラグイン一覧を再取得">${svg("refresh", 14)}</button></div>
+      <select class="plg-cat" aria-label="カテゴリ"><option value="">すべてのカテゴリ</option>${ordered.map(c => `<option${c === pluginCat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><div class="plg-list">${body}</div>`;
   }
 
-  const FEEDS = { files: "ディレクトリ", outline: "Bookmarks", plugins: "プラグイン" };
+  const FEEDS = { files: "ディレクトリ", outline: "ブックマーク", plugins: "プラグイン" };
   function renderSide() {
     side.hidden = !feed;
     ide.querySelectorAll("[data-feed]").forEach(b => b.classList.toggle("on", b.dataset.feed === feed));
     if (!feed) return;
     sideTitle.textContent = FEEDS[feed];
-    side.querySelector(".end").innerHTML = (feed === "plugins" ? `<button type="button" aria-label="ファイルから入れる">${svg("download", 16)}</button><button type="button" aria-label="まとめて削除">${svg("trash", 16)}</button>` : "") +
-      `<button type="button" id="ide-side-close" aria-label="フィードを閉じる">${svg("minus", 14)}</button>`;
+    const extras = feed === "plugins" ? `<button type="button" data-all="install" title="全てインストール">${svg("installAll", 15)}</button><button type="button" data-all="uninstall" title="全てアンインストール">${svg("trash", 15)}</button>`
+      : feed === "outline" ? `<button type="button" data-bmclear title="すべて削除">${svg("trash", 15)}</button>` : "";
+    side.querySelector(".end").innerHTML = extras + `<button type="button" id="ide-side-close" title="フィードを閉じる" aria-label="フィードを閉じる">${svg("minus", 14)}</button>`;
+    sideBody.className = feed === "files" ? "ide-tree" : feed === "outline" ? "ide-bm" : "ide-plg";
     if (feed === "files") sideBody.innerHTML = treeHTML([ROOT], 0);
     else if (feed === "outline") sideBody.innerHTML = bookmarksHTML();
-    else if (feed === "plugins") sideBody.innerHTML = pluginsHTML();
+    else {
+      const focused = document.activeElement && document.activeElement.classList.contains("plg-search");
+      const pos = focused ? document.activeElement.selectionStart : 0;
+      sideBody.innerHTML = pluginsHTML();
+      if (focused) { const s = sideBody.querySelector(".plg-search"); s.focus({ preventScroll: true }); s.setSelectionRange(pos, pos); }
+    }
   }
 
-  function showFeed(f, toggle) {
-    feed = toggle && feed === f ? null : f;
+  function showFeed(f) {
+    feed = feed === f ? null : f;
     renderSide();
+    if (!feed && active && !touch && !isPage(active)) ta.focus({ preventScroll: true });
   }
 
-  const COMMITS = [
-    ["検索フィードを追加", "a3f9c1e", "2026-11-28 18:20", [["b", "main"], ["tg", "tag: v0.3.1"], ["o", "origin/main"], ["o", "origin/HEAD"]], 0],
-    ["formatBytes の単位を修正", "7b21d04", "2026-11-27 22:05", [["o", "origin/feature/outline"]], 1],
-    ["テストを追加", "e90c5aa", "2026-11-26 14:41", [], 0],
-    ["スタイルを調整", "41d8f27", "2026-11-25 10:12", [], 0],
-    ["最初のコミット", "0c3e9b1", "2026-11-24 09:30", [], 0],
-  ];
-  const termLines = [["p", "ls"], ["o", "LICENSE         README.md       package.json    styles\nmain.py         __pycache__     src             tests"], ["p", "python3 main.py --once"], ["o", "http://localhost:8080 で待機中\nFlareStackIDE へようこそ"]];
-  const PROMPT = "you@mac flare-demo % ";
-
-  function graphSVG(i, n) {
-    const top = i === 0 ? 9 : 0, bot = i === n - 1 ? 9 : 42;
-    let s = `<svg width="34" height="42" viewBox="0 0 34 42" style="position:absolute;left:0;top:0">`;
-    s += `<path d="M9 ${top}V${bot}" stroke="#3f8ef8" stroke-width="2.2"/>`;
-    if (i === 0) s += `<path d="M9 14c0 6 12 6 12 14V42" stroke="#68ce66" stroke-width="2.2" fill="none"/>`;
-    if (i === 1) s += `<path d="M21 0v8" stroke="#68ce66" stroke-width="2.2"/><circle cx="21" cy="10" r="3.6" fill="#68ce66"/>`;
-    s += i === 1 ? "" : `<circle cx="9" cy="9" r="${i === 0 ? 4.6 : 3.6}" fill="${i === 0 ? "#0a0a0a" : "#3f8ef8"}" stroke="#3f8ef8" stroke-width="2.2"/>`;
-    return s + "</svg>";
+  function graphLayout(commits) {
+    const lanes = [];
+    const slot = () => { const i = lanes.indexOf(null); if (i >= 0) return i; lanes.push(null); return lanes.length - 1; };
+    return commits.map(c => {
+      const row = { lane: 0, upper: [], lower: [] };
+      const found = lanes.indexOf(c.id);
+      row.lane = found >= 0 ? found : slot();
+      lanes.forEach((l, i) => { if (l != null) { row.upper.push([i, l === c.id ? row.lane : i]); if (l === c.id) lanes[i] = null; } });
+      lanes.forEach((l, i) => { if (l != null) row.lower.push([i, i]); });
+      if (c.parents[0]) { lanes[row.lane] = c.parents[0]; row.lower.push([row.lane, row.lane]); }
+      c.parents.slice(1).forEach(p => {
+        let j = lanes.indexOf(p);
+        if (j < 0) { j = slot(); lanes[j] = p; }
+        row.lower.push([row.lane, j]);
+      });
+      while (lanes.length && lanes[lanes.length - 1] == null) lanes.pop();
+      row.width = Math.max(row.lane, ...row.upper.flat(), ...row.lower.flat()) + 1;
+      return row;
+    });
   }
+  const LANE = [C.blue, C.green, C.orange, C.purple, C.pink, C.teal, C.yellow, C.red, C.indigo, C.brown];
+  const laneX = l => 16 + l * 14;
+  function graphSVG(g, head) {
+    const mid = 21;
+    const stroke = (a, b, y0, y1) => {
+      const x0 = laneX(a), x1 = laneX(b), col = LANE[(a === g.lane ? b : a) % LANE.length];
+      const d = a === b ? `M${x0} ${y0}L${x1} ${y1}` : `M${x0} ${y0}C${x0} ${(y0 + y1) / 2} ${x1} ${(y0 + y1) / 2} ${x1} ${y1}`;
+      return `<path d="${d}" stroke="${col}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
+    };
+    let s = g.upper.map(([a, b]) => stroke(a, b, 0, mid)).join("") + g.lower.map(([a, b]) => stroke(a, b, mid, 42)).join("");
+    const r = head ? 6 : 4.5, col = LANE[g.lane % LANE.length];
+    s += `<circle cx="${laneX(g.lane)}" cy="${mid}" r="${r}" fill="${col}"/>`;
+    if (head) s += `<circle cx="${laneX(g.lane)}" cy="${mid}" r="${r - 2.5}" fill="#0a0a0a"/>`;
+    return `<svg class="gl" width="100%" height="42" aria-hidden="true">${s}</svg>`;
+  }
+  const pill = (text, color, icon, mono) => `<span class="pill${mono ? " mono" : ""}" style="color:${color};background:${rgba(color, 0.16)}">${icon ? svg(icon, 10, 2.6) : ""}${esc(text)}</span>`;
+
+  const SEC = "#a0a0a0", TER = "#5a5a5a";
+  function gitHTML() {
+    const ch = changes();
+    const counts = [["未追跡", 0, C.orange], ["追加", 0, C.green], ["変更", ch.length, C.cyan], ["削除", 0, C.red]];
+    const graph = graphLayout(COMMITS), width = Math.min(Math.max(...graph.map(g => g.width)), 12);
+    const head = `<div class="git-h"><span style="color:${C.blue}">${svg("branch", 16, 2.2)}</span><span class="br">main</span><span class="up">→ origin/main</span>${pill("0 件 push 待ち", SEC, "arrowU")}${pill("0 件 pull 待ち", SEC, "arrowD")}<span class="counts">${counts.map(([t, n, c]) => pill(`${t} ${n}`, n ? c : TER)).join("")}</span></div>`;
+    const rows = ch.length ? ch.map(p => {
+      const d = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+      return `<button type="button" class="git-row" data-file="${esc(p)}" title="${esc(p)}"><span class="gbadge" style="color:${C.cyan};background:${rgba(C.cyan, 0.18)}">M</span><span class="fn">${esc(base(p))}</span>${d ? `<span class="dir">${esc(d)}</span>` : ""}</button>`;
+    }).join("") : `<div class="git-row"><span style="color:${C.green}">${svg("check", 13)}</span><span style="color:${SEC}">変更はありません</span></div>`;
+    const local = ["feature/outline", "main"], remote = ["origin/feature/outline", "origin/main"];
+    const sidebar = `<div class="git-sec">変更されたファイル　${ch.length}</div>${rows}<div class="git-sec">ローカルブランチ　${local.length}</div>` +
+      local.map(b => b === "main" ? `<div class="git-row"><span style="color:${C.green}">${svg("check", 13)}</span><b>${b}</b></div>` : `<div class="git-row"><span style="color:${TER}">${svg("ring", 13, 1.8)}</span><span>${b}</span></div>`).join("") +
+      `<div class="git-sec">リモートブランチ　${remote.length}</div>` + remote.map(b => `<div class="git-row" style="color:${SEC}">${svg("remote", 13, 1.8)}<span>${b}</span></div>`).join("");
+    const history = COMMITS.map((c, i) => {
+      const refs = c.refs.slice(0, 4).map(r => r.startsWith("tag: ") ? pill(r, C.yellow, "tag") : r.includes("/") ? pill(r, C.purple, "remote") : pill(r, C.green, "branch")).join("");
+      return `<div class="cm" title="${c.id}  ${esc(c.subject)}">${graphSVG(graph[i], c.head)}<div class="tx" style="padding-left:${laneX(width - 1) + 18}px"><div class="t"><span class="s">${esc(c.subject)}</span>${refs}</div><div class="meta">${pill(c.id, SEC, null, true)}<span>you　·　${gitDate(c.date)}</span></div></div></div>`;
+    }).join("");
+    return `<div class="git">${head}<div class="git-cols"><div class="git-l">${sidebar}</div><div class="git-r"><div class="git-sec" style="margin:10px 0 4px">コミット履歴（全ブランチ）　${COMMITS.length}</div>${history}</div></div></div>`;
+  }
+
+  const HOME = "/Users/you/flare-demo";
+  let terms = null, termCount = 0, termSel = 0;
+  function newSession() {
+    termCount++;
+    terms.push({ title: termCount === 1 ? "ターミナル" : `ターミナル ${termCount}`, panes: [newPane()], focus: 0 });
+    termSel = terms.length - 1;
+  }
+  function newPane() {
+    return { cwd: HOME, lines: [], input: "" };
+  }
+  const promptOf = pane => `you@mac ${pane.cwd === HOME ? "flare-demo" : pane.cwd === "/Users/you" ? "~" : pane.cwd.split("/").pop()} % `;
 
   function renderPanel() {
     panelEl.hidden = !panel;
     ide.querySelectorAll("[data-panel]").forEach(b => b.classList.toggle("on", b.dataset.panel === panel));
     if (!panel) return;
     if (panel === "term") {
-      panelBar.innerHTML = `<div class="tab on" style="margin-left:4px"><span>ターミナル</span><button type="button" class="x" data-pclose aria-label="閉じる">${svg("x", 11, 2)}</button></div><button type="button" class="plus" aria-label="新しいターミナル">${svg("plus", 15)}</button><div class="end"><button type="button" data-pclose aria-label="フィードを閉じる">${svg("minus", 14)}</button></div>`;
-      const fmt = t => esc(t).replace(/(&quot;[^\n]*?&quot;)/g, '<span class="s">$1</span>');
-      panelBody.innerHTML = `<div class="term">` + termLines.map(([k, t]) => k === "p" ? `<div>${esc(PROMPT + t)}</div>` : `<div class="${k === "e" ? "e" : ""}">${fmt(t)}</div>`).join("") +
-        `<div class="term-in"><span>${esc(PROMPT)}</span><span id="ide-term-echo"></span><span class="term-cur"></span><input id="ide-term" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="ターミナルの入力"></div></div>`;
-      const input = $("ide-term");
-      input.addEventListener("input", () => { $("ide-term-echo").textContent = input.value; });
-      panelBody.scrollTop = panelBody.scrollHeight;
+      const s = terms[termSel];
+      panelBar.innerHTML = `<div class="ptabs">${terms.map((t, i) => `<div class="tab${i === termSel ? " on" : ""}" data-term="${i}"><span>${esc(t.title)}</span><button type="button" class="x" data-tclose="${i}" title="タブを閉じる">${svg("x", 10, 2.4)}</button></div>`).join("")}<button type="button" class="pbtn" data-tnew title="新しいターミナル">${svg("plus", 15)}</button><button type="button" class="pbtn" data-tsplit title="ターミナルを分割">${svg("split", 15)}</button></div><div class="end"><button type="button" data-pclose title="フィードを閉じる">${svg("minus", 14)}</button></div>`;
+      panelBody.innerHTML = `<div class="term-split">${s.panes.map((p, i) => `<div class="tpane" data-pane="${i}">` + p.lines.map(([, t]) => `<div>${esc(t)}</div>`).join("") +
+        `<div class="term-in"><span>${esc(promptOf(p))}</span><span class="echo">${esc(p.input)}</span><span class="term-cur${i === s.focus ? "" : " off"}"></span><input data-tin="${i}" value="${esc(p.input)}" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="ターミナルの入力"></div></div>`).join("")}</div>`;
+      panelBody.querySelectorAll(".tpane").forEach(t => { t.scrollTop = t.scrollHeight; });
       return;
     }
-    const mods = Object.keys(FILES).filter(isMod);
-    panelBar.innerHTML = `<span class="ttl">Git</span><div class="end"><button type="button" aria-label="更新" data-gitrefresh>${svg("refresh", 15)}</button><button type="button" data-pclose aria-label="フィードを閉じる">${svg("minus", 14)}</button></div>`;
-    panelBody.innerHTML = `<div class="git"><div class="git-h"><span style="color:#a8a8a8">${svg("branch", 17)}</span><span class="br">main</span><span class="up">→ origin/main</span><span class="pill">${svg("arrowU", 11, 2.4)}0 件 push 待ち</span><span class="pill">${svg("arrowD", 11, 2.4)}0 件 pull 待ち</span>
-      <span class="counts"><span class="pill dim">未追跡 0</span><span class="pill dim">追加 0</span><span class="pill${mods.length ? " blue" : " dim"}">変更 ${mods.length}</span><span class="pill dim">削除 0</span></span></div>
-      <div class="git-cols"><div class="git-l"><div class="lbl">変更されたファイル<span>${mods.length}</span></div>${mods.map(p => `<button type="button" class="git-f" data-file="${p}"><span class="m">M</span>${esc(p.split("/").pop())}</button>`).join("")}
-      <div class="lbl" style="margin-top:6px">ローカルブランチ<span>2</span></div><div class="git-b cur">${svg("check", 14)}main</div><div class="git-b"><span style="color:#777">${svg("ring", 14, 1.6)}</span>feature/outline</div></div>
-      <div class="git-r"><div class="lbl">コミット履歴（全ブランチ）<span>${COMMITS.length}</span></div>${COMMITS.map(([msg, h, date, refs], i) => `<div class="cm"><span class="gl">${graphSVG(i, COMMITS.length)}</span><div><div class="t">${esc(msg)}${refs.map(([k, r]) => `<span class="ref ${k}">${svg(k === "b" ? "branch" : k === "tg" ? "tag" : "remote", 11, 2)}${esc(r)}</span>`).join("")}</div><div class="meta"><span class="hash">${h}</span>you<span>·</span>${date}</div></div></div>`).join("")}</div></div></div>`;
+    panelBar.innerHTML = `<span class="ttl">Git</span><div class="end"><button type="button" title="再読み込み" data-gitrefresh>${svg("refresh", 15)}</button><button type="button" data-pclose title="フィードを閉じる">${svg("minus", 14)}</button></div>`;
+    panelBody.innerHTML = gitHTML();
   }
 
-  function showPanel(p) {
-    panel = panel === p ? null : p;
+  function togglePanel(p) {
+    if (panel === p) { panel = null; renderPanel(); if (active && !touch && !isPage(active)) ta.focus({ preventScroll: true }); updateMini(); return; }
+    panel = p;
+    if (p === "term" && !terms) { terms = []; termCount = 0; newSession(); }
     renderPanel();
-    if (panel === "term") focusTerm();
+    if (p === "term") focusTerm();
     updateMini();
   }
-
   function focusTerm() {
-    $("ide-term")?.focus({ preventScroll: true });
-    panelBody.scrollTop = panelBody.scrollHeight;
+    const s = terms && terms[termSel];
+    if (!s) return;
+    panelBody.querySelector(`[data-tin="${s.focus}"]`)?.focus({ preventScroll: true });
+  }
+  function closeSession(i) {
+    terms.splice(i, 1);
+    if (!terms.length) { terms = null; panel = null; renderPanel(); updateMini(); return; }
+    termSel = Math.min(i, terms.length - 1);
+    renderPanel();
+    focusTerm();
   }
 
-  function runCmd(cmd) {
-    termLines.push(["p", cmd]);
-    const name = cmd.trim().split(/\s+/)[0];
-    if (name) termLines.push(["e", `zsh: デモではコマンドを実行できません: ${name}`]);
+  function dirNode(path) {
+    const rel = path === HOME ? "" : path.startsWith(HOME + "/") ? path.slice(HOME.length + 1) : null;
+    if (rel == null) return null;
+    let node = ROOT;
+    for (const part of rel.split("/").filter(Boolean)) { node = (node.children || []).find(c => c.name === part && c.children); if (!node) return null; }
+    return node;
+  }
+  function resolve(cwd, arg) {
+    if (!arg || arg === "~") return "/Users/you";
+    let parts = (arg.startsWith("/") ? arg : arg.startsWith("~/") ? "/Users/you/" + arg.slice(2) : cwd + "/" + arg).split("/");
+    const out = [];
+    for (const p of parts) { if (!p || p === ".") continue; if (p === "..") out.pop(); else out.push(p); }
+    return "/" + out.join("/");
+  }
+  function columns(names) {
+    if (!names.length) return "";
+    const w = Math.max(...names.map(n => n.length)) + 2, per = Math.max(1, Math.floor(90 / w)), rows = Math.ceil(names.length / per);
+    const out = [];
+    for (let r = 0; r < rows; r++) { let l = ""; for (let c = 0; c < per; c++) { const n = names[c * rows + r]; if (n) l += n.padEnd(w); } out.push(l.trimEnd()); }
+    return out.join("\n");
+  }
+  function runCmd(pane, cmd) {
+    pane.lines.push(["p", promptOf(pane) + cmd]);
+    const args = cmd.trim().match(/"[^"]*"|'[^']*'|\S+/g)?.map(a => a.replace(/^["']|["']$/g, "")) || [];
+    const name = args[0], out = t => pane.lines.push(["o", t]);
+    if (!name) return;
+    const rel = p => p.startsWith(HOME + "/") ? p.slice(HOME.length + 1) : null;
+    switch (name) {
+      case "clear": pane.lines = []; break;
+      case "pwd": out(pane.cwd); break;
+      case "whoami": out("you"); break;
+      case "echo": out(args.slice(1).join(" ")); break;
+      case "date": out(new Date().toString()); break;
+      case "cd": {
+        const to = resolve(pane.cwd, args[1]);
+        if (to === "/Users/you" || dirNode(to)) pane.cwd = to; else out(`cd: no such file or directory: ${args[1]}`);
+        break;
+      }
+      case "ls": {
+        const all = args.includes("-a") || args.includes("-la") || args.includes("-al");
+        const target = args.slice(1).find(a => !a.startsWith("-"));
+        const node = dirNode(resolve(pane.cwd, target || "."));
+        if (!node) { out(`ls: ${target}: No such file or directory`); break; }
+        const names = node.children.map(c => c.name).filter(n => all || !n.startsWith(".")).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+        out(columns(all ? [".", "..", ".git", ...names] : names));
+        break;
+      }
+      case "cat": {
+        if (!args[1]) break;
+        const p = rel(resolve(pane.cwd, args[1]));
+        const f = p && FILES[p];
+        if (!f) out(`cat: ${args[1]}: No such file or directory`);
+        else out(f.binary ? "" : f.disk.replace(/\n$/, ""));
+        break;
+      }
+      case "git": {
+        const sub = args[1];
+        if (sub === "status") {
+          const ch = changes();
+          out(["On branch main", "Your branch is up to date with 'origin/main'.", ""].concat(ch.length ? ["Changes not staged for commit:", '  (use "git add <file>..." to update what will be committed)', '  (use "git restore <file>..." to discard changes in working directory)', ...ch.map(p => `\tmodified:   ${p}`), "", 'no changes added to commit (use "git add" and/or "git commit -a")'] : ["nothing to commit, working tree clean"]).join("\n"));
+        } else if (sub === "branch") out("  feature/outline\n* main");
+        else if (sub === "log") out(COMMITS.filter(c => c.id !== "7b21d04").map(c => `${c.id} ${c.subject}`).join("\n"));
+        else out(sub ? `git: '${sub}' is not a git command. See 'git --help'.` : "usage: git [--version] [--help] <command> [<args>]");
+        break;
+      }
+      case "python3": case "python": {
+        const file = args[1] && rel(resolve(pane.cwd, args[1]));
+        if (file === "main.py") out("http://localhost:8080 で待機中" + (args.includes("--once") ? "\nFlareStackIDE へようこそ" : ""));
+        else if (!args[1]) out("Python 3.12.7 (main, Oct  1 2026, 08:15:20) [Clang 17.0.0 (clang-1700.0.13.3)] on darwin\n(デモのため、対話モードは起動しません)");
+        else out(`${name}: can't open file '${resolve(pane.cwd, args[1])}': [Errno 2] No such file or directory`);
+        break;
+      }
+      case "exit": return "exit";
+      default: out(`zsh: command not found: ${name}`);
+    }
   }
 
-  ta.addEventListener("input", renderCode);
+  function insert(text, from, to, caret, sel = 0) {
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(from, to);
+    if (!document.execCommand("insertText", false, text)) {
+      ta.setRangeText(text, from, to, "end");
+      onEdit();
+    }
+    ta.setSelectionRange(from + caret, from + caret + sel);
+  }
+  const PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"', "`": "`" }, CLOSERS = new Set([")", "]", "}", '"', "`"]);
+  function typed(ch) {
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, next = v[e] || "";
+    if (s === e && CLOSERS.has(ch) && next === ch) { ta.setSelectionRange(s + 1, s + 1); return true; }
+    const close = PAIRS[ch];
+    if (!close) return false;
+    if (e > s) {
+      const inner = v.slice(s, e);
+      if (inner.includes("\n") && ch === '"') return false;
+      insert(ch + inner + close, s, e, 1, e - s);
+      return true;
+    }
+    if (ch === close && v[s - 1] === ch && v[s - 2] === ch) return false;
+    if (ch === close && /[A-Za-z0-9_]/.test(v[s - 1] || "")) return false;
+    if (next && !/\s/.test(next) && !CLOSERS.has(next) && !",;:".includes(next)) return false;
+    insert(ch + close, s, e, 1);
+    return true;
+  }
+  function newline() {
+    const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+    const ls = v.lastIndexOf("\n", s - 1) + 1, before = v.slice(ls, s);
+    const indent = before.match(/^[ \t]*/)[0], unit = indent.includes("\t") ? "\t" : "    ";
+    const x = ext(active);
+    if (["md", "markdown", "mdown", "mkd"].includes(x)) {
+      const m = /^([ \t]*)([-*+]|(\d+)([.)])|>)([ \t]+)(\[[ xX]\][ \t]+)?(.*)$/.exec(before);
+      if (m) {
+        if (!m[7].trim()) { insert("", ls, e, 0); return true; }
+        const marker = m[3] ? `${+m[3] + 1}${m[4] || "."}` : m[2];
+        const text = "\n" + m[1] + marker + m[5] + (m[6] ? "[ ] " : "");
+        insert(text, s, e, text.length);
+        return true;
+      }
+    }
+    const prev = v[s - 1], trimmed = before.trim();
+    if (["(", "[", "{"].includes(prev)) {
+      const inner = "\n" + indent + unit;
+      insert(v[e] === PAIRS[prev] ? inner + "\n" + indent : inner, s, e, inner.length);
+      return true;
+    }
+    if (["py", "pyw", "pyi"].includes(x) && trimmed.endsWith(":") && !trimmed.startsWith("#")) {
+      insert("\n" + indent + unit, s, e, indent.length + unit.length + 1);
+      return true;
+    }
+    if (!indent) return false;
+    insert("\n" + indent, s, e, indent.length + 1);
+    return true;
+  }
+
+  function toggleBookmark(line) {
+    const set = bookmarks[active] || (bookmarks[active] = new Set());
+    if (!set.delete(line)) set.add(line);
+    if (!set.size) delete bookmarks[active];
+    renderGutter();
+    updateMini();
+    if (feed === "outline") renderSide();
+  }
+  function jumpTo(line) {
+    const real = realText(), s = starts(real), i = Math.min(Math.max(line - 1, 0), s.length - 1);
+    const c = dispPos(s[i]);
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(c, c);
+    const y = lineOf(starts(ta.value), c) * LH;
+    scroller.scrollTop = Math.max(0, y - (scroller.clientHeight - LH) / 2);
+    renderBlame();
+  }
+  function stepBookmark(forward) {
+    const lines = [...(bookmarks[active] || [])].filter(l => l <= starts(realText()).length).sort((a, b) => a - b);
+    if (!lines.length) return;
+    const here = caretLine();
+    jumpTo(forward ? lines.find(l => l > here) ?? lines[0] : [...lines].reverse().find(l => l < here) ?? lines[lines.length - 1]);
+  }
+
+  ta.addEventListener("input", onEdit);
   ta.addEventListener("keydown", e => {
+    if (!active || isPage(active)) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (e.key === "Tab" && !mod && !e.altKey) {
-      e.preventDefault();
-      insert("    ");
-    } else if (e.key === "Enter" && !mod && !e.isComposing) {
-      e.preventDefault();
-      const v = ta.value, s = ta.selectionStart;
-      const line = v.slice(v.lastIndexOf("\n", s - 1) + 1, s);
-      let indent = line.match(/^[ \t]*/)[0];
-      if (/[:{[(]\s*$/.test(line)) indent += "    ";
-      insert("\n" + indent);
-    } else if (mod && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      FILES[active].orig = FILES[active].text;
-      syncMod();
-      renderCode();
-      toast("保存しました（デモなので、ブラウザの中だけです）");
-    }
+    const combo = (e.metaKey ? "c" : "") + (e.altKey ? "o" : "") + (e.shiftKey ? "s" : "");
+    if (combo === "co" && e.key === "ArrowLeft") { e.preventDefault(); foldAtCaret(); }
+    else if (combo === "co" && e.key === "ArrowRight") { e.preventDefault(); unfoldAtCaret(); }
+    else if (combo === "cos" && e.key === "ArrowLeft") { e.preventDefault(); foldAll(); }
+    else if (combo === "cos" && e.key === "ArrowRight") { e.preventDefault(); F().folds = []; applyFolds(); }
+    else if (combo === "co" && e.code === "KeyK") { e.preventDefault(); toggleBookmark(caretLine()); }
+    else if (combo === "co" && e.key === "ArrowDown") { e.preventDefault(); stepBookmark(true); }
+    else if (combo === "co" && e.key === "ArrowUp") { e.preventDefault(); stepBookmark(false); }
+    else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveAll(); }
+    else if (e.isComposing || mod || e.altKey) return;
+    else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); insert("\t", ta.selectionStart, ta.selectionEnd, 1); }
+    else if (e.key === "Enter" && !e.shiftKey) { if (newline()) e.preventDefault(); }
+    else if (e.key === "Backspace") {
+      const s = ta.selectionStart, v = ta.value;
+      if (s === ta.selectionEnd && s > 0 && PAIRS[v[s - 1]] && v[s] === PAIRS[v[s - 1]]) { e.preventDefault(); insert("", s - 1, s + 1, 0); }
+    } else if (e.key.length === 1 && typed(e.key)) e.preventDefault();
   });
-  function insert(s) {
-    ta.focus();
-    if (!document.execCommand("insertText", false, s)) {
-      ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, "end");
-      renderCode();
-    }
-  }
-  document.addEventListener("selectionchange", () => { if (document.activeElement === ta) updateCur(); });
+  let selLine = -1, selCollapsed = true;
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement !== ta || !active || isPage(active)) return;
+    const line = lineOf(starts(ta.value), ta.selectionStart), col = ta.selectionStart === ta.selectionEnd;
+    if (line !== selLine || col !== selCollapsed) { selLine = line; selCollapsed = col; renderBlame(); }
+  });
   scroller.addEventListener("scroll", updateMini, { passive: true });
-  mini.addEventListener("click", e => {
-    const r = mini.getBoundingClientRect();
-    scroller.scrollTop = ((e.clientY - r.top) / r.height) * (scroller.scrollHeight - scroller.clientHeight);
+  codeEl.addEventListener("click", e => {
+    const chip = e.target.closest(".fchip");
+    if (!chip) return;
+    const fold = outer(F().folds)[+chip.dataset.f];
+    if (fold) { unfold(fold); applyFolds(); }
+  });
+  gutter.addEventListener("mousedown", e => {
+    const row = e.target.closest("[data-line]");
+    if (!row || !active) return;
+    e.preventDefault();
+    const line = +row.dataset.line, r = gutter.getBoundingClientRect(), sc = r.width / gutter.offsetWidth || 1;
+    const x = (e.clientX - r.left) / sc;
+    if (regionsFn && x >= rulerW - 18) {
+      const rs = starts(realText()), hit = F().folds.find(f => lineOf(rs, f.loc) + 1 === line);
+      if (hit) { unfold(hit); applyFolds(); return; }
+      recompute();
+      const found = regions.find(g => g.start === line);
+      if (found) { foldRegion(found); applyFolds(); }
+    } else if (!e.altKey) toggleBookmark(line);
   });
 
   side.addEventListener("click", e => {
-    const b = e.target.closest("button");
+    const b = e.target.closest("button, [data-sel], [data-open]");
     if (!b) return;
-    if (b.id === "ide-side-close") { feed = null; renderSide(); }
-    else if (b.dataset.dir) {
-      const d = findDir(ROOT, b.dataset.dir);
-      d.open = !d.open;
+    if (b.id === "ide-side-close") { feed = null; renderSide(); return; }
+    if (b.dataset.dir != null) { const d = findDir(ROOT, b.dataset.dir); d.open = !d.open; renderSide(); return; }
+    if (b.dataset.bmclear != null) { alertSheet("ブックマークをすべて削除しますか？", "削除", () => { Object.keys(bookmarks).forEach(k => delete bookmarks[k]); renderSide(); if (active && !isPage(active)) { renderGutter(); updateMini(); } }); return; }
+    if (b.dataset.all) { toast(b.dataset.all === "install" ? "デモではプラグインをインストールできません" : "デモではプラグインをアンインストールできません"); return; }
+    if (b.dataset.pluginAct) { toast(`デモでは ${(pluginInfo(b.dataset.pluginAct) || {}).name} を${INSTALLED.has(b.dataset.pluginAct) ? "削除" : "インストール"}できません`); return; }
+    if (b.classList.contains("plg-reload")) { catalog = null; renderSide(); fetch("/plugins/index.json").then(r => r.json()).then(l => { catalog = l; renderSide(); }).catch(() => { catalog = []; renderSide(); }); return; }
+    if (b.dataset.jump) { const line = +b.dataset.line; if (active !== b.dataset.jump) open(b.dataset.jump); jumpTo(line); return; }
+    if (b.dataset.open) { open(`plugin:${b.dataset.open}`); return; }
+    if (b.dataset.sel != null) {
+      treeSel = b.dataset.sel;
+      if (b.dataset.file) { if (active !== b.dataset.file) open(b.dataset.file); }
       renderSide();
-    } else if (b.dataset.file) open(b.dataset.file);
-    else if (b.dataset.jump) open(b.dataset.jump, +b.dataset.a, +b.dataset.b);
-    else if (b.dataset.plugin) toast(`デモでは ${b.dataset.plugin} を削除できません`);
+    }
   });
-  tabsEl.addEventListener("click", e => {
-    if (e.target.closest("[data-closeall]")) { [...tabs].forEach(close); return; }
+  side.addEventListener("input", e => {
+    if (e.target.classList.contains("plg-search")) { pluginQuery = e.target.value; renderSide(); }
+  });
+  side.addEventListener("change", e => {
+    if (e.target.classList.contains("plg-cat")) { pluginCat = e.target.value; renderSide(); }
+  });
+  pageEl.addEventListener("click", e => {
+    const b = e.target.closest("[data-plugin-act]");
+    if (b) toast(`デモでは ${(pluginInfo(b.dataset.pluginAct) || {}).name} を${INSTALLED.has(b.dataset.pluginAct) ? "アンインストール" : "インストール"}できません`);
+  });
+  function findDir(node, path) {
+    if (node.path === path) return node;
+    for (const c of node.children || []) { const r = c.children && findDir(c, path); if (r) return r; }
+    return null;
+  }
+
+  let press = null;
+  tabsEl.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    if (e.target.closest("[data-closeall]")) { closeUnpinned(); return; }
     const x = e.target.closest("[data-close]");
     if (x) { close(x.dataset.close); return; }
     const t = e.target.closest("[data-tab]");
-    if (t && t.dataset.tab !== active) open(t.dataset.tab);
+    if (!t) return;
+    const path = t.dataset.tab;
+    if (path !== active) open(path);
+    const el = tabsEl.querySelector(`[data-tab="${CSS.escape(path)}"]`);
+    press = { path, el, x0: e.clientX, moved: false, timer: !isPage(path) ? setTimeout(() => {
+      if (!press || press.moved) return;
+      press.done = true;
+      if (!pinned.delete(path)) pinned.add(path);
+      renderTabs();
+      toast(pinned.has(path) ? "タブを固定しました" : "固定を解除しました");
+    }, 500) : null };
+    tabsEl.setPointerCapture(e.pointerId);
   });
-  ide.querySelectorAll("[data-feed]").forEach(b => b.addEventListener("click", () => showFeed(b.dataset.feed, true)));
-  ide.querySelectorAll("[data-panel]").forEach(b => b.addEventListener("click", () => showPanel(b.dataset.panel)));
-  const TOOL_MSG = { brush: "Color Preview：色の図から色を作ってコピーします", clip: "Copy Manager：コピーした履歴から選んで貼り付けます", undo: "Help Me：編集を1つ前に戻します", redo: "Help Me：戻した編集をやり直します", cursor: "Multi Cursor：同じ文字列をまとめて置き換えます", cloud: "自動保存：オン・オフと保存の間隔を切り替えます", search: "プロジェクト内検索：全てのファイルから文字列を探します（⇧ を2回でも開けます）", gear: "エディタ設定：テーマ・フォント・行間などを変えます", run: "Runner：起動構成を作ってプログラムを実行します", pull: "Git Actions：ステージ・コミット・push を GUI で行います", web: "Web Feed：下のフィードで Google などの Web ページを開きます" };
+  tabsEl.addEventListener("pointermove", e => {
+    if (!press || press.done) return;
+    const sc = tabsEl.getBoundingClientRect().width / tabsEl.offsetWidth || 1;
+    if (!press.moved && Math.abs(e.clientX - press.x0) <= 4) return;
+    if (!press.moved) { press.moved = true; clearTimeout(press.timer); press.el.classList.add("drag"); press.grab = press.x0 - press.el.getBoundingClientRect().left; }
+    press.el.style.transform = "";
+    const group = [...tabsEl.querySelectorAll(".tab")].filter(t => t !== press.el && pinned.has(t.dataset.tab) === pinned.has(press.path));
+    const ref = group.find(t => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    const last = group[group.length - 1];
+    if (ref) { if (press.el.nextElementSibling !== ref) tabsEl.insertBefore(press.el, ref); }
+    else if (last && last.nextElementSibling !== press.el) tabsEl.insertBefore(press.el, last.nextElementSibling);
+    tabs = [...tabsEl.querySelectorAll(".tab")].map(t => t.dataset.tab);
+    press.el.style.transform = `translateX(${(e.clientX - press.grab - press.el.getBoundingClientRect().left) / sc}px)`;
+  });
+  const endPress = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (press.moved) { press.el.classList.remove("drag"); press.el.style.transform = ""; renderTabs(); }
+    press = null;
+  };
+  tabsEl.addEventListener("pointerup", endPress);
+  tabsEl.addEventListener("pointercancel", endPress);
+
+  ide.querySelectorAll("[data-feed]").forEach(b => b.addEventListener("click", () => showFeed(b.dataset.feed)));
+  ide.querySelectorAll("[data-panel]").forEach(b => b.addEventListener("click", () => togglePanel(b.dataset.panel)));
+  const TOOL_MSG = { brush: "Color Preview：色の図から色を作ってコピーします", clip: "Copy Manager：コピーした履歴から選んで貼り付けます", cursor: "Multi Cursor：同じ文字列をまとめて置き換えます", search: "プロジェクト内検索：全てのファイルから文字列を探します（⇧ を2回でも開けます）", gear: "エディタ設定：テーマ・フォント・行間などを変えます", run: "Runner：起動構成を作ってプログラムを実行します", pull: "Git Actions：ステージ・コミット・push を GUI で行います", web: "Web Feed：下のフィードで Google などの Web ページを開きます" };
   ide.querySelectorAll("[data-tool]").forEach(b => b.addEventListener("click", () => {
-    toast(TOOL_MSG[b.dataset.tool] || "");
+    const t = b.dataset.tool;
+    if (t === "cloud") return saveAll();
+    if (t === "undo" || t === "redo") {
+      if (!active || isPage(active)) return;
+      ta.focus({ preventScroll: true });
+      document.execCommand(t);
+      return;
+    }
+    toast(TOOL_MSG[t] || "");
   }));
   ide.querySelector(".ide-back").addEventListener("click", () => toast("初期画面（プロジェクト一覧）に戻ります"));
   panelEl.addEventListener("click", e => {
-    if (e.target.closest("[data-pclose]")) { showPanel(panel); return; }
+    if (e.target.closest("[data-pclose]")) { togglePanel(panel); return; }
     if (e.target.closest("[data-gitrefresh]")) { renderPanel(); return; }
     const f = e.target.closest("[data-file]");
     if (f) { open(f.dataset.file); return; }
-    if (panel === "term" && !getSelection().toString()) focusTerm();
+    if (panel !== "term") return;
+    const tc = e.target.closest("[data-tclose]");
+    if (tc) { closeSession(+tc.dataset.tclose); return; }
+    const tt = e.target.closest("[data-term]");
+    if (tt) { termSel = +tt.dataset.term; renderPanel(); focusTerm(); return; }
+    if (e.target.closest("[data-tnew]")) { newSession(); renderPanel(); focusTerm(); return; }
+    if (e.target.closest("[data-tsplit]")) {
+      const s = terms[termSel];
+      if (s.panes.length < 2) { s.panes.push(newPane()); s.focus = 1; } else { s.panes.pop(); s.focus = 0; }
+      renderPanel(); focusTerm(); return;
+    }
+    const pane = e.target.closest("[data-pane]");
+    if (pane && !getSelection().toString()) { terms[termSel].focus = +pane.dataset.pane; panelBody.querySelectorAll(".term-cur").forEach((c, i) => c.classList.toggle("off", i !== +pane.dataset.pane)); focusTerm(); }
+  });
+  panelEl.addEventListener("input", e => {
+    if (e.target.dataset.tin == null) return;
+    const p = terms[termSel].panes[+e.target.dataset.tin];
+    p.input = e.target.value;
+    e.target.parentElement.querySelector(".echo").textContent = p.input;
   });
   panelEl.addEventListener("keydown", e => {
-    if (e.target.id !== "ide-term" || e.key !== "Enter" || e.isComposing) return;
-    runCmd(e.target.value);
+    if (e.target.dataset.tin == null || e.key !== "Enter" || e.isComposing) return;
+    const s = terms[termSel], i = +e.target.dataset.tin, p = s.panes[i];
+    const r = runCmd(p, p.input);
+    p.input = "";
+    if (r === "exit") {
+      if (s.panes.length > 1) { s.panes.splice(i, 1); s.focus = 0; renderPanel(); focusTerm(); }
+      else closeSession(termSel);
+      return;
+    }
     renderPanel();
     focusTerm();
   });
@@ -1476,9 +2268,9 @@ document.querySelectorAll(".reveal").forEach(el => io.observe(el));
   ide.addEventListener("keydown", e => {
     if (e.key !== "Shift") { lastShift = 0; return; }
     if (e.repeat) return;
-    const now = performance.now();
-    if (now - lastShift < 400) { lastShift = 0; toast(TOOL_MSG.search); }
-    else lastShift = now;
+    const t = performance.now();
+    if (t - lastShift < 400) { lastShift = 0; toast(TOOL_MSG.search); }
+    else lastShift = t;
   });
 
   tabs = ["README.md", "src/app.js"];
@@ -1495,6 +2287,34 @@ fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")
     if (v) document.querySelectorAll("[data-version]").forEach(el => { el.textContent = v[0]; });
   })
   .catch(() => {});
+</script>
+<script>
+(function () {
+  var button = document.getElementById("theme-btn");
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function apply(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    if (meta) meta.setAttribute("content", theme === "light" ? "#fbfaf8" : "#07070a");
+    if (button) {
+      button.setAttribute("aria-pressed", theme === "light" ? "true" : "false");
+      button.setAttribute("aria-label", theme === "light" ? "ダークテーマに切り替え" : "ライトテーマに切り替え");
+      button.title = button.getAttribute("aria-label");
+    }
+  }
+  function saved() {
+    try { var value = localStorage.getItem("theme"); return value === "light" || value === "dark" ? value : null; } catch (e) { return null; }
+  }
+  apply(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+  if (button) button.addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    apply(next);
+    try { localStorage.setItem("theme", next); } catch (e) {}
+  });
+  if (media && media.addEventListener) media.addEventListener("change", function (event) {
+    if (!saved()) apply(event.matches ? "light" : "dark");
+  });
+})();
 </script>
 </body>
 </html>

@@ -20,3 +20,5 @@ plugins/*/plugin.dylib
 worker/.wrangler/
 
 .wrangler/
+.claude/
+.yomiyasu/

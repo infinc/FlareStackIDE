@@ -662,7 +662,7 @@ final class PreferencesView: NSView {
         let tabs = NSTabView()
         tabs.translatesAutoresizingMaskIntoConstraints = false
         for (title, view) in [("背景色", colorPane()), ("フォント", fontPane()), ("通知", toastPane()), ("ターミナル", terminalPane()), ("大タブ", bigTabPane()), ("言語", languagePane())] {
-            let item = NSTabViewItem()
+            let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = view
             tabs.addTabViewItem(item)
@@ -670,8 +670,19 @@ final class PreferencesView: NSView {
         let reset = NSButton(title: "すべて初期値に戻す", target: self, action: #selector(resetClicked))
         reset.bezelStyle = .rounded
         reset.translatesAutoresizingMaskIntoConstraints = false
+        reset.identifier = SettingsIndex.identifier("すべて初期値に戻す")
         addSubview(tabs)
         addSubview(reset)
+        let search = SettingsSearchBox(overlayIn: self)
+        addSubview(search)
+        search.onPick = { [weak self, weak tabs] entry in
+            guard let self else { return }
+            if entry.plugin != nil { return SettingsIndex.openPlugin(entry, over: self.window) }
+            if !entry.tab.isEmpty { tabs?.selectTabViewItem(withIdentifier: entry.tab) }
+            DispatchQueue.main.async {
+                if let view = SettingsIndex.find(entry.anchor, in: self) { SettingsIndex.flash(view) }
+            }
+        }
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: 660),
             heightAnchor.constraint(equalToConstant: 430),
@@ -681,6 +692,8 @@ final class PreferencesView: NSView {
             reset.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8),
             reset.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             reset.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+            search.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            search.centerYAnchor.constraint(equalTo: reset.centerYAnchor),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(load), name: .settingsChanged, object: nil)
         load()
@@ -691,6 +704,7 @@ final class PreferencesView: NSView {
     private static func label(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.alignment = .right
+        label.identifier = SettingsIndex.identifier(text)
         return label
     }
 
@@ -731,6 +745,7 @@ final class PreferencesView: NSView {
         hexField.action = #selector(hexChanged)
         hexField.widthAnchor.constraint(equalToConstant: 90).isActive = true
         systemButton.bezelStyle = .rounded
+        systemButton.identifier = SettingsIndex.identifier("システム既定に戻す")
         systemButton.target = self
         systemButton.action = #selector(systemClicked)
         var rows: [[NSView]] = [
@@ -803,6 +818,7 @@ final class PreferencesView: NSView {
         spacingPopup.addItems(withTitles: Settings.lineSpacings.map(\.name))
         spacingPopup.target = self
         spacingPopup.action = #selector(spacingChanged)
+        wrap.identifier = SettingsIndex.identifier("行を折り返す")
         wrap.target = self
         wrap.action = #selector(wrapChanged)
         return Self.pane(Self.grid([
@@ -825,19 +841,27 @@ final class PreferencesView: NSView {
         sizeControl.action = #selector(toastSizeChanged)
         let test = NSButton(title: "テスト通知を表示", target: self, action: #selector(testClicked))
         test.bezelStyle = .rounded
+        test.identifier = SettingsIndex.identifier("テスト通知を表示")
         let note = NSTextField(wrappingLabelWithString: "通知は右下に表示されます。× で閉じられ、下のバーが消えるまでの残り時間を表します（マウスを重ねている間は止まります）。")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.preferredMaxLayoutWidth = 360
+        let crashNote = NSTextField(wrappingLabelWithString: CrashReport.contentsNote)
+        crashNote.font = .systemFont(ofSize: 11)
+        crashNote.textColor = .secondaryLabelColor
+        crashNote.preferredMaxLayoutWidth = 360
         return Self.pane(Self.grid([
             [Self.label("表示時間"), NSStackView(views: [durationSlider, durationLabel])],
             [Self.label("大きさ"), sizeControl],
             [NSGridCell.emptyContentView, test],
             [NSGridCell.emptyContentView, note],
+            [Self.label("クラッシュ報告"), CrashReportToggle.checkbox()],
+            [NSGridCell.emptyContentView, crashNote],
         ]))
     }
 
     private func terminalPane() -> NSView {
+        cursorBlink.identifier = SettingsIndex.identifier("カーソルを点滅させる")
         cursorBlink.target = self
         cursorBlink.action = #selector(terminalChanged)
         cursorShape.target = self

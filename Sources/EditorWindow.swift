@@ -799,6 +799,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             textAddons.detachAll()
             windowAddons.detachAll()
         } else {
+            if let current { NativePlugins.request(for: current.url) }
             textAddons.sync()
             windowAddons.sync()
         }

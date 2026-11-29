@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, frontier]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc --version
+      - name: Tests
+        run: ./test.sh
+      - name: Translations
+        run: |
+          swift tools/l10n-check.swift . | tee l10n.log
+          ! grep -q "英訳のない文字列が" l10n.log
+
+  catalog:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release check (signatures, hashes, versions)
+        run: ./tools/release-check.sh --local --no-binaries
+
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc --version
+      - name: Build app, XPC service and all plugins
+        run: ./build.sh 2>&1 | tee build.log
+      - name: Manifest warnings
+        run: |
+          grep "^manifest:" build.log | grep -v "件（署名なし）" | grep -v "apiVersion を上げてください" > warnings.log || true
+          cat warnings.log
+          test ! -s warnings.log
+      - name: Self test (dlopen every plugin, XPC worker)
+        run: build/FlareStackIDE.app/Contents/MacOS/FlareStackIDE --self-test plugins
+      - name: Archive app
+        run: ditto -c -k --keepParent build/FlareStackIDE.app FlareStackIDE.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlareStackIDE.app
+          path: FlareStackIDE.app.zip
+          retention-days: 7

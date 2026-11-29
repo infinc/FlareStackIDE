@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(FlareStackIDE)
 @testable import FlareStackIDE
+#endif
 
 struct DAPFrame {
     let id: Int
@@ -20,9 +22,43 @@ struct DebugAdapter {
     let name: String
     let command: [String]
     let launch: [String: Any]
+    var port: UInt16?
+    var adapterID: String?
 
     static let pythonExtensions: Set<String> = ["py", "pyw"]
     static let nativeExtensions: Set<String> = ["swift", "c", "cc", "cpp", "cxx", "m", "mm", "rs", "go", "zig"]
+
+    static var delve: String? {
+        let configured = PluginStore.setting(DebuggerPlugin.pluginID, "dlv")?.trimmingCharacters(in: .whitespaces) ?? ""
+        return LoginShell.which(configured.isEmpty ? "dlv" : configured)
+    }
+
+    static let nodeExtensions: Set<String> = ["js", "mjs", "cjs"]
+    static let jsDebugVersion = "1.140.1"
+
+    static func node(file: URL, root: URL) -> Result<DebugAdapter, Error> {
+        guard let node = LoginShell.which("node") else { return .failure(DebugError.message("node が見つかりません")) }
+        let server = PluginStore.setting(DebuggerPlugin.pluginID, "jsDebug")?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !server.isEmpty, FileManager.default.fileExists(atPath: (server as NSString).expandingTildeInPath) else {
+            return .failure(DebugError.message("js-debug の場所が設定されていません。vscode-js-debug の Releases から js-debug-dap-v\(jsDebugVersion).tar.gz を取得して展開し、Debugger の設定「js-debug（dapDebugServer.js）のパス」に js-debug/src/dapDebugServer.js を入れてください"))
+        }
+        guard let port = DAPSocket.freePort() else { return .failure(DebugError.message("空いているポートがありません")) }
+        return .success(DebugAdapter(name: "js-debug", command: [node, (server as NSString).expandingTildeInPath, "\(port)", "127.0.0.1"], launch: [
+            "type": "pwa-node", "request": "launch", "name": file.lastPathComponent, "program": file.path,
+            "cwd": root.path, "console": "internalConsole",
+        ], port: port, adapterID: "pwa-node"))
+    }
+
+    static func go(file: URL, root: URL) -> Result<DebugAdapter, Error> {
+        guard let dlv = delve else {
+            return .failure(DebugError.message("dlv がありません。ターミナルで go install github.com/go-delve/delve/cmd/dlv@latest を実行してください"))
+        }
+        guard let port = DAPSocket.freePort() else { return .failure(DebugError.message("空いているポートがありません")) }
+        return .success(DebugAdapter(name: "dlv", command: [dlv, "dap", "--listen=127.0.0.1:\(port)"], launch: [
+            "type": "go", "request": "launch", "name": file.lastPathComponent, "mode": "debug",
+            "program": file.deletingLastPathComponent().path, "cwd": root.path, "stopOnEntry": false,
+        ], port: port))
+    }
 
     static func python(file: URL, root: URL) -> Result<DebugAdapter, Error> {
         let configured = PluginStore.setting(DebuggerPlugin.pluginID, "python")?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -53,6 +89,28 @@ struct DebugAdapter {
     }
 }
 
+struct BreakpointCondition: Equatable {
+    var condition = ""
+    var hitCondition = ""
+    var logMessage = ""
+
+    init(condition: String = "", hitCondition: String = "", logMessage: String = "") {
+        self.condition = condition
+        self.hitCondition = hitCondition
+        self.logMessage = logMessage
+    }
+
+    init(_ raw: [String: String]) {
+        self.init(condition: raw["condition"] ?? "", hitCondition: raw["hitCondition"] ?? "", logMessage: raw["logMessage"] ?? "")
+    }
+
+    var isEmpty: Bool { condition.isEmpty && hitCondition.isEmpty && logMessage.isEmpty }
+
+    var dictionary: [String: String] {
+        ["condition": condition, "hitCondition": hitCondition, "logMessage": logMessage].filter { !$0.value.isEmpty }
+    }
+}
+
 enum DebugError: LocalizedError {
     case message(String)
     var errorDescription: String? { if case .message(let text) = self { return text } else { return nil } }
@@ -67,34 +125,65 @@ final class DAPSession {
     private(set) var state = State.starting
     private(set) var threadID = 1
     let adapter: DebugAdapter
-    private let pipe = ContentLengthPipe()
+    private let pipe: DAPTransport
     private var seq = 1
-    private var handlers: [Int: (Bool, [String: Any], String?) -> Void] = [:]
-    private var capabilities: [String: Any] = [:]
+    private let pending = DAPPending()
+    private(set) var capabilities: [String: Any] = [:]
     private let breakpoints: () -> [String: Set<Int>]
+    private let conditions: (String) -> [Int: BreakpointCondition]
+    private var launchRequest = "launch"
+    private var child: DAPSession?
+    private var directory: URL?
 
-    init(adapter: DebugAdapter, breakpoints: @escaping () -> [String: Set<Int>]) {
+    init(adapter: DebugAdapter, breakpoints: @escaping () -> [String: Set<Int>],
+         conditions: @escaping (String) -> [Int: BreakpointCondition] = { _ in [:] }) {
         self.adapter = adapter
         self.breakpoints = breakpoints
+        self.conditions = conditions
+        pipe = adapter.port.map { DAPSocket(port: $0) } ?? ContentLengthPipe()
+    }
+
+    func supports(_ capability: String) -> Bool {
+        if let child { return child.supports(capability) }
+        return capabilities[capability] as? Bool ?? false
     }
 
     func start(directory: URL) -> Bool {
+        self.directory = directory
         pipe.onMessage = { [weak self] in self?.handle($0) }
         pipe.onOutput = { [weak self] in self?.onOutput?("stderr", $0) }
         pipe.onExit = { [weak self] _ in self?.finish() }
         guard pipe.start(adapter.command, directory: directory) else { return false }
         request("initialize", [
-            "clientID": "flarestack", "clientName": appName, "adapterID": adapter.name, "pathFormat": "path",
+            "clientID": "flarestack", "clientName": appName, "adapterID": adapter.adapterID ?? adapter.name, "pathFormat": "path",
             "linesStartAt1": true, "columnsStartAt1": true, "supportsVariableType": true, "locale": "ja",
+            "supportsStartDebuggingRequest": true,
         ]) { [weak self] success, body, message in
             guard let self else { return }
             guard success else { return self.fail(message ?? "initialize") }
             self.capabilities = body
-            self.request("launch", self.adapter.launch) { [weak self] success, _, message in
-                if !success { self?.fail(message ?? "launch") }
+            self.request(self.launchRequest, self.adapter.launch) { [weak self] success, _, message in
+                if !success { self?.fail(message ?? self?.launchRequest ?? "launch") }
             }
         }
         return true
+    }
+
+    private func startChild(_ arguments: [String: Any]) -> Bool {
+        guard child == nil, let port = adapter.port, let configuration = arguments["configuration"] as? [String: Any] else { return false }
+        let next = DAPSession(adapter: DebugAdapter(name: adapter.name, command: [], launch: configuration, port: port,
+                                                    adapterID: configuration["type"] as? String ?? adapter.adapterID),
+                              breakpoints: breakpoints, conditions: conditions)
+        next.launchRequest = arguments["request"] as? String == "attach" ? "attach" : "launch"
+        next.onOutput = { [weak self] in self?.onOutput?($0, $1) }
+        next.onStopped = { [weak self] in self?.onStopped?($0, $1) }
+        next.onState = { [weak self] state in
+            guard let self else { return }
+            if state == .ended { return self.stop() }
+            self.change(state)
+        }
+        child = next
+        return next.start(directory: directory ?? URL(fileURLWithPath: NSHomeDirectory()))
     }
 
     private func fail(_ message: String) {
@@ -105,21 +194,25 @@ final class DAPSession {
     func request(_ command: String, _ arguments: [String: Any] = [:], _ completion: ((Bool, [String: Any], String?) -> Void)? = nil) {
         let id = seq
         seq += 1
-        if let completion { handlers[id] = completion }
+        if let completion { pending.register(id, timeout: command == "launch" ? 30 : 10, completion) }
         pipe.send(["seq": id, "type": "request", "command": command, "arguments": arguments])
     }
 
     private func handle(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "response":
-            guard let id = (message["request_seq"] as? NSNumber)?.intValue, let handler = handlers.removeValue(forKey: id) else { return }
-            handler(message["success"] as? Bool ?? false, message["body"] as? [String: Any] ?? [:], message["message"] as? String)
+            guard let id = (message["request_seq"] as? NSNumber)?.intValue else { return }
+            pending.resolve(id, success: message["success"] as? Bool ?? false, body: message["body"] as? [String: Any] ?? [:],
+                            message: message["message"] as? String)
         case "event":
             event(message["event"] as? String ?? "", message["body"] as? [String: Any] ?? [:])
         case "request":
             let id = message["seq"] ?? 0
-            pipe.send(["seq": seq, "type": "response", "request_seq": id, "command": message["command"] ?? "", "success": false,
-                       "message": "not supported"])
+            let command = message["command"] as? String ?? ""
+            let accepted = command == "startDebugging" && startChild(message["arguments"] as? [String: Any] ?? [:])
+            var reply: [String: Any] = ["seq": seq, "type": "response", "request_seq": id, "command": command, "success": accepted]
+            if !accepted { reply["message"] = "not supported" }
+            pipe.send(reply)
             seq += 1
         default:
             break
@@ -139,7 +232,9 @@ final class DAPSession {
         case "continued":
             change(.running)
         case "output":
-            onOutput?(body["category"] as? String ?? "console", body["output"] as? String ?? "")
+            let category = body["category"] as? String ?? "console"
+            guard category != "telemetry" else { return }
+            onOutput?(category, body["output"] as? String ?? "")
         case "terminated", "exited":
             if name == "exited", let code = body["exitCode"] {
                 onOutput?("console", L("終了コード \(code)") + "\n")
@@ -158,11 +253,24 @@ final class DAPSession {
 
     func setBreakpoints(_ path: String, _ lines: Set<Int>) {
         guard state != .ended else { return }
+        if let child { return child.setBreakpoints(path, lines) }
+        let extra = conditions(path)
+        let items = lines.sorted().map { line -> [String: Any] in
+            var item: [String: Any] = ["line": line]
+            guard let condition = extra[line] else { return item }
+            if !condition.condition.isEmpty, supports("supportsConditionalBreakpoints") { item["condition"] = condition.condition }
+            if !condition.hitCondition.isEmpty, supports("supportsHitConditionalBreakpoints") { item["hitCondition"] = condition.hitCondition }
+            if !condition.logMessage.isEmpty, supports("supportsLogPoints") { item["logMessage"] = condition.logMessage }
+            return item
+        }
         request("setBreakpoints", ["source": ["path": path, "name": (path as NSString).lastPathComponent],
-                                   "breakpoints": lines.sorted().map { ["line": $0] }, "sourceModified": false])
+                                   "breakpoints": items, "sourceModified": false]) { [weak self] success, _, message in
+            if !success, let message { self?.onOutput?("stderr", L("ブレークポイントを設定できませんでした: \(message)") + "\n") }
+        }
     }
 
     func stackTrace(_ completion: @escaping ([DAPFrame]) -> Void) {
+        if let child { return child.stackTrace(completion) }
         request("stackTrace", ["threadId": threadID, "startFrame": 0, "levels": 64]) { _, body, _ in
             let frames = (body["stackFrames"] as? [[String: Any]] ?? []).map { frame in
                 DAPFrame(id: (frame["id"] as? NSNumber)?.intValue ?? 0, name: frame["name"] as? String ?? "?",
@@ -174,6 +282,7 @@ final class DAPSession {
     }
 
     func scopes(_ frame: Int, _ completion: @escaping ([DAPVariable]) -> Void) {
+        if let child { return child.scopes(frame, completion) }
         request("scopes", ["frameId": frame]) { _, body, _ in
             completion((body["scopes"] as? [[String: Any]] ?? []).map { scope in
                 DAPVariable(name: scope["name"] as? String ?? "", value: "", type: nil,
@@ -183,6 +292,7 @@ final class DAPSession {
     }
 
     func variables(_ reference: Int, _ completion: @escaping ([DAPVariable]) -> Void) {
+        if let child { return child.variables(reference, completion) }
         request("variables", ["variablesReference": reference]) { _, body, _ in
             completion((body["variables"] as? [[String: Any]] ?? []).map { item in
                 DAPVariable(name: item["name"] as? String ?? "", value: item["value"] as? String ?? "", type: item["type"] as? String,
@@ -192,6 +302,7 @@ final class DAPSession {
     }
 
     func evaluate(_ expression: String, frame: Int?, _ completion: @escaping (String) -> Void) {
+        if let child { return child.evaluate(expression, frame: frame, completion) }
         var arguments: [String: Any] = ["expression": expression, "context": "repl"]
         if let frame { arguments["frameId"] = frame }
         request("evaluate", arguments) { success, body, message in
@@ -200,6 +311,7 @@ final class DAPSession {
     }
 
     func step(_ command: String) {
+        if let child { return child.step(command) }
         guard state == .stopped else { return }
         request(command, ["threadId": threadID])
         change(.running)
@@ -207,6 +319,9 @@ final class DAPSession {
 
     func stop() {
         guard state != .ended else { return }
+        let running = child
+        child = nil
+        running?.stop()
         if pipe.isRunning {
             request("disconnect", ["terminateDebuggee": true, "restart": false])
             let pipe = self.pipe
@@ -217,8 +332,7 @@ final class DAPSession {
 
     private func finish() {
         guard state != .ended else { return }
-        handlers.values.forEach { $0(false, [:], nil) }
-        handlers = [:]
+        pending.failAll()
         state = .ended
         onState?(.ended)
     }

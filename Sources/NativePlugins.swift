@@ -194,14 +194,21 @@ enum NativePlugins {
 
     static func fileWindow(for url: URL) -> FileWindow? { active.lazy.compactMap { $0.fileWindow(for: url) }.first }
 
+    static func request(for url: URL) {
+        let ext = url.pathExtension.lowercased()
+        let wanted = Set(PluginStore.installedIDs.filter {
+            guard let info = PluginStore.installed($0) else { return false }
+            return info.loadOnOpen == true && info.fileExtensions.contains(ext)
+        })
+        guard !wanted.isSubset(of: requested) else { return }
+        requested.formUnion(wanted)
+        invalidate()
+    }
+
     static func viewer(for url: URL) -> EditorExtension? {
         let ext = url.pathExtension.lowercased()
         let listed = Set(PluginStore.installedIDs.filter { PluginStore.installed($0)?.fileExtensions.contains(ext) == true })
-        let wanted = listed.filter { PluginStore.installed($0)?.loadOnOpen == true }
-        if !wanted.isSubset(of: requested) {
-            requested.formUnion(wanted)
-            invalidate()
-        }
+        request(for: url)
         let viewers = active.compactMap { $0 as? FileViewing & NativePlugin }
         let ordered = viewers.filter { listed.contains($0.id) } + viewers.filter { !listed.contains($0.id) }
         return ordered.lazy.compactMap { $0.viewer(for: url) }.first
