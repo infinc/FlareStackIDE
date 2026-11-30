@@ -42,6 +42,10 @@ Comment Toggle プラグインは、このプラグインがなくても ⌘/ �
 
 ## 更新履歴
 
+### v1.6
+
+- Intel Mac（x86_64）への対応
+
 ### v1.5
 
 - 説明の「Light Editer」を「Light Editor」に修正

@@ -1056,7 +1056,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     func reloadExternal(_ paths: Set<String>) {
         let changed = { (url: URL) -> Bool in
-            let real = realpath(url.path, nil).map { defer { free($0) }; return String(cString: $0) }
+            let real = realpath(url.path, nil).map { ptr in defer { free(ptr) }; return String(cString: ptr) }
             return paths.contains(url.standardizedFileURL.path) || real.map(paths.contains) == true
         }
         splitPane?.reloadExternal(changed)

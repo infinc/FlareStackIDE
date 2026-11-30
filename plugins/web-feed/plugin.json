@@ -1,7 +1,7 @@
 {
   "id": "web-feed",
   "name": "Web Feed",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "globe",
   "summary": "下のフィードで Google などの Web ページを開く",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "2f16e65a982b906bfe6e5145c6d0c0c7a05eaf7fa9457baf001d1f25017e5d63",
-    "plugin.dylib": "44dd42da1234c911426cabe93f54e655f50be65f094eaa4640e3e615aae3a3d9"
+    "README.md": "52e15c56e5d412e9d95a6236d4173a13b9bdaf53b1aa0fa468a6beb1d2cd51ed",
+    "plugin.dylib": "0e3532f1e753b0327b8e85a69e952dcb736299c13ed2cb1a7cb65cd621a61e3a"
   }
 }

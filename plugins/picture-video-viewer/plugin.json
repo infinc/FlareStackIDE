@@ -1,7 +1,7 @@
 {
   "id": "picture-video-viewer",
   "name": "Picture & Video Viewer",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "photo.on.rectangle",
   "summary": "写真と動画をファイル編集画面で表示",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "ca21cb9abb04ce106b8de9123798bc4724c20992b7555c5367c03787de7e5c39",
-    "plugin.dylib": "6b5964ff7afa3414d579fbf6aa3fe95f1bb3892acfc5bdcbf47fb40584cd90bd"
+    "README.md": "a1024d6d1fa9080ed86843117dab75b0b6646d1a6a7476b73a9d4cc2d3aed3e7",
+    "plugin.dylib": "ef5df4e9390cc898b6c10c106667a8ca237cb43269d4e65053bffcf27c5bed8c"
   }
 }

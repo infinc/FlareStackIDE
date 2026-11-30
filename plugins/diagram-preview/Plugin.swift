@@ -19,7 +19,7 @@ final class DiagramPreview: NSObject, EditorExtension, WKNavigationDelegate {
     private static let library = "mermaid.min.js"
     private static let modeKey = "Plugin.\(DiagramPreviewPlugin.pluginID).Mode"
     private static let ruleID = "\(DiagramPreviewPlugin.pluginID).block"
-    private static let rules = #"[{"trigger":{"url-filter":"^(https?|wss?|ftp|file|blob):"},"action":{"type":"block"}}]"#
+    private static let rules = "[" + ["^https?:", "^wss?:", "^ftp:", "^file:", "^blob:"].map { #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
     private static var compiledRules: WKContentRuleList?
 
     private static let page = """

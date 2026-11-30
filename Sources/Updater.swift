@@ -4,6 +4,12 @@ let appName = "FlareStackIDE"
 let repositoryPath = "infinc/FlareStackIDE"
 let releasesURL = URL(string: "https://api.github.com/repos/\(repositoryPath)/releases/latest")!
 
+#if arch(arm64)
+let currentArch = "arm64"
+#else
+let currentArch = "x86_64"
+#endif
+
 struct Release: Decodable {
     struct Asset: Decodable {
         let name: String
@@ -13,7 +19,14 @@ struct Release: Decodable {
     let body: String?
     let assets: [Asset]
 
-    var dmg: Asset? { assets.first { $0.name.hasSuffix(".dmg") && !$0.name.hasSuffix("-debug.dmg") } }
+    var dmg: Asset? { Release.dmg(in: assets, arch: currentArch) }
+
+    static func dmg(in assets: [Asset], arch: String) -> Asset? {
+        let installers = assets.filter { $0.name.hasSuffix(".dmg") && !$0.name.hasSuffix("-debug.dmg") }
+        if let match = installers.first(where: { $0.name.hasSuffix("-\(arch).dmg") }) { return match }
+        guard arch == "arm64" else { return nil }
+        return installers.first { !$0.name.hasSuffix("-arm64.dmg") && !$0.name.hasSuffix("-x86_64.dmg") }
+    }
 
     var dmgSignature: Asset? { dmg.flatMap { dmg in assets.first { $0.name == dmg.name + ".sig" } } }
 }
@@ -91,7 +104,7 @@ final class Updater {
         let fail = { (message: String) in
             completion(NSError(domain: appName, code: 1, userInfo: [NSLocalizedDescriptionKey: message]))
         }
-        guard let asset = release.dmg else { return fail("リリースに .dmg が見つかりません") }
+        guard let asset = release.dmg else { return fail(currentArch == "arm64" ? "リリースに .dmg が見つかりません" : "この Mac（Intel）向けの .dmg がありません") }
         guard let signatureAsset = release.dmgSignature else { return fail("リリースに \(asset.name).sig（署名）が見つかりません") }
         URLSession.shared.dataTask(with: signatureAsset.browser_download_url) { signature, response, error in
             guard let signature, error == nil, (response as? HTTPURLResponse)?.statusCode == 200 else {

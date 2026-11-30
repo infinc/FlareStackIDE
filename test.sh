@@ -9,5 +9,5 @@ EXTRA=()
 while IFS= read -r line; do
     [ -n "$line" ] && [ "${line:0:1}" != "#" ] && EXTRA+=("$ROOT/$line")
 done < "$ROOT/Tests/sources.txt"
-swiftc -target arm64-apple-macos13 -Onone -module-name FlareStackTests "${SOURCES[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "$ROOT"/Tests/*.swift -o "$OUT"
+swiftc -target "${ARCH:-arm64}-apple-macos13" -Onone -module-name FlareStackTests "${SOURCES[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "$ROOT"/Tests/*.swift -o "$OUT"
 "$OUT" "$ROOT"

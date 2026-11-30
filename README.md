@@ -2,7 +2,7 @@
 
 軽量で使いやすい macOS 向けのテキストエディタ・IDE です。必要なものだけをプラグインで足していけます。
 <br>
-動作環境: macOS 13 以降（Apple シリコン）
+動作環境: macOS 13 以降（Apple シリコン / Intel。dmg は `-arm64.dmg` と `-x86_64.dmg` に分かれています）
 ライセンス: [LICENSE](LICENSE) を参照してください
 
 ## 目次
@@ -235,9 +235,9 @@ Xcode のコマンドラインツール（`swiftc`）が必要です。
 ./build.sh
 ```
 
-`build/FlareStackIDE.app` と `FlareStackIDE-<バージョン>.dmg` ができます。バージョンは `VERSION` で管理しています。
+`build/<arch>/FlareStackIDE.app` と `FlareStackIDE-<バージョン>-<arch>.dmg` が arm64 と x86_64 の両方できます。バージョンは `VERSION` で管理しています。片方だけ作るときは `ARCHS=arm64 ./build.sh` のように指定します（公開用には両方が必要です）。
 
-同時に `plugins/<id>/*.swift` と、プラグインどうしで共有する `PluginKit/*.swift`（通知名の定数 `PluginEvent`）を本体に合わせてコンパイルし、`plugins/<id>/plugin.dylib` を作ります（dmg には入りません）。続けて `tools/manifest.swift` が各 `plugin.json` の `hashes`・`apiVersion` と `index.json` を更新し、`plugin.sig` / `index.sig` に署名します。プラグインが古い本体で読み込めないときは、アップデートを促す通知が出ます。
+同時に `plugins/<id>/*.swift` と、プラグインどうしで共有する `PluginKit/*.swift`（通知名の定数 `PluginEvent`）を本体に合わせてコンパイルし、arm64 と x86_64 の両方を入れた `plugins/<id>/plugin.dylib` を作ります（dmg には入りません）。続けて `tools/manifest.swift` が各 `plugin.json` の `hashes`・`apiVersion` と `index.json` を更新し、`plugin.sig` / `index.sig` に署名します。プラグインが古い本体で読み込めないときは、アップデートを促す通知が出ます。
 
 ### プラグインの公開
 
@@ -267,4 +267,4 @@ swift tools/manifest.swift --keygen
 ./debug_build.sh
 ```
 
-`FlareStackIDE-<バージョン>-debug.dmg` ができます。
+`FlareStackIDE-<バージョン>-<arch>-debug.dmg` ができます。

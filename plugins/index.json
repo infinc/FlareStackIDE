@@ -22,7 +22,7 @@
   {
     "id": "runner",
     "name": "Runner",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "play.circle",
     "summary": "起動構成を作ってプログラムを実行",
@@ -34,7 +34,7 @@
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
@@ -46,7 +46,7 @@
   {
     "id": "lines",
     "name": "Lines",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "list.number",
     "summary": "ファイル編集画面の左側に行数を表示",
@@ -57,7 +57,7 @@
   {
     "id": "light-editor",
     "name": "Light Editor",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "doc.text",
     "summary": "ファイルだけを開く軽量エディタ",
@@ -70,7 +70,7 @@
   {
     "id": "web-feed",
     "name": "Web Feed",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "globe",
     "summary": "下のフィードで Google などの Web ページを開く",
@@ -82,7 +82,7 @@
   {
     "id": "interpolate-code",
     "name": "Interpolate Code",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
@@ -93,7 +93,7 @@
   {
     "id": "interpolate-variable",
     "name": "Interpolate Variable",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "text.badge.plus",
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
@@ -104,7 +104,7 @@
   {
     "id": "file-tab-cleaner",
     "name": "File Tab Cleaner",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "xmark.circle",
     "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
@@ -115,7 +115,7 @@
   {
     "id": "shortcut",
     "name": "Shortcut",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "command",
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
@@ -126,7 +126,7 @@
   {
     "id": "terminal-copy",
     "name": "Terminal Copy",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "doc.on.clipboard",
     "summary": "ターミナルでドラッグして選んだ文字をすぐにコピー",
@@ -138,7 +138,7 @@
   {
     "id": "copy-manager",
     "name": "Copy Manager",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "paperclip",
     "summary": "コピーした履歴を保存して、選んでもう一度コピー",
@@ -150,7 +150,7 @@
   {
     "id": "scroll-assistant",
     "name": "Scroll Assistant",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "sidebar.right",
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",
@@ -161,7 +161,7 @@
   {
     "id": "snippets",
     "name": "Snippets",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "text.insert",
     "summary": "トリガーの単語と Tab で定型文を展開",
@@ -172,7 +172,7 @@
   {
     "id": "code-folding",
     "name": "Code Folding",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "chevron.down.square",
     "summary": "関数やブロックを折りたたんで隠す",
@@ -184,7 +184,7 @@
   {
     "id": "bookmarks",
     "name": "Bookmarks",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "bookmark",
     "summary": "行に印を付けて、一覧やキーで移動",
@@ -196,7 +196,7 @@
   {
     "id": "git-actions",
     "name": "Git Actions",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.pull",
     "summary": "ステージ・コミット・push・pull・ブランチ切り替えを GUI で",
@@ -208,7 +208,7 @@
   {
     "id": "git-blame",
     "name": "Git Blame",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "person.text.rectangle",
     "summary": "カーソル行の作者・日付・コミットを行末に表示",
@@ -220,7 +220,7 @@
   {
     "id": "picture-video-viewer",
     "name": "Picture & Video Viewer",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "photo.on.rectangle",
     "summary": "写真と動画をファイル編集画面で表示",
@@ -231,7 +231,7 @@
   {
     "id": "pdf-viewer",
     "name": "PDF Viewer",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "doc.text.image",
     "summary": "PDF をファイル編集画面で表示",
@@ -242,7 +242,7 @@
   {
     "id": "multi-cursor",
     "name": "Multi Cursor",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "character.cursor.ibeam",
     "summary": "同じ文字列を検索して、開いているファイルや全てのファイルをまとめて変換",
@@ -254,7 +254,7 @@
   {
     "id": "help-me",
     "name": "Help Me",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "arrow.uturn.backward.circle",
     "summary": "上のバーのボタンで編集を巻き戻す・やり直す",
@@ -265,7 +265,7 @@
   {
     "id": "sticky-scroll",
     "name": "Sticky Scroll",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "pin",
     "summary": "今いる関数やクラスの行を上端に固定",
@@ -276,7 +276,7 @@
   {
     "id": "color-preview",
     "name": "Color Preview",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "paintbrush.pointed",
     "summary": "色の図・RGB・16進数で色を作り、値をコピー",
@@ -287,7 +287,7 @@
   {
     "id": "csv-viewer",
     "name": "CSV Viewer",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "tablecells",
     "summary": "CSV と TSV を表で表示して編集",
@@ -299,7 +299,7 @@
   {
     "id": "emmet",
     "name": "Emmet",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "chevron.left.forwardslash.chevron.right",
     "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
@@ -310,7 +310,7 @@
   {
     "id": "word-highlight",
     "name": "Word Highlight",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "highlighter",
     "summary": "クリックした語と同じ語の背景をファイル内で強調",
@@ -321,7 +321,7 @@
   {
     "id": "bracket-colorizer",
     "name": "Bracket Colorizer",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
@@ -332,7 +332,7 @@
   {
     "id": "session-restore",
     "name": "Session Restore",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "clock.arrow.circlepath",
     "summary": "終了時に開いていたタブとカーソル位置を次回の起動時に復元",
@@ -343,7 +343,7 @@
   {
     "id": "scratch-pad",
     "name": "Scratch Pad",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "note.text",
     "summary": "左の大タブのメモボタンから保存しない一時的なメモを開く",
@@ -354,7 +354,7 @@
   {
     "id": "merge-resolver",
     "name": "Merge Resolver",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.merge",
     "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
@@ -378,7 +378,7 @@
   {
     "id": "lsp-client",
     "name": "LSP Client",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "brain",
     "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
@@ -390,7 +390,7 @@
   {
     "id": "hex-viewer",
     "name": "Hex Viewer",
-    "version": "1.2",
+    "version": "1.3",
     "author": "FlareStackIDE",
     "symbol": "number.square",
     "summary": "テキストとして開けないファイルを16進数で表示",
@@ -401,7 +401,7 @@
   {
     "id": "zen-mode",
     "name": "Zen Mode",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "rectangle.center.inset.filled",
     "summary": "タブ・アイコン列・フィードを隠して編集画面だけを表示",
@@ -412,7 +412,7 @@
   {
     "id": "indent-guides",
     "name": "Indent Guides",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "text.alignleft",
     "summary": "インデントの深さごとに縦の線を引く",
@@ -423,7 +423,7 @@
   {
     "id": "sqlite-viewer",
     "name": "SQLite Viewer",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "cylinder.split.1x2",
     "summary": "SQLite のテーブルを表で表示して SQL を実行",
@@ -435,7 +435,7 @@
   {
     "id": "font-preview",
     "name": "Font Preview",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "textformat",
     "summary": "フォントファイルの見本・文字・グリフを表示",
@@ -446,7 +446,7 @@
   {
     "id": "comment-toggle",
     "name": "Comment Toggle",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "text.bubble",
     "summary": "⌘/ で選んだ行のコメントを付け外し",
@@ -457,7 +457,7 @@
   {
     "id": "outline",
     "name": "Outline",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "list.bullet.indent",
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
@@ -468,7 +468,7 @@
   {
     "id": "diagram-preview",
     "name": "Diagram Preview",
-    "version": "1.1",
+    "version": "1.3",
     "author": "FlareStackIDE",
     "symbol": "point.3.connected.trianglepath.dotted",
     "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",
@@ -479,7 +479,7 @@
   {
     "id": "html-preview",
     "name": "HTML Preview",
-    "version": "1.1",
+    "version": "1.3",
     "author": "FlareStackIDE",
     "symbol": "globe",
     "summary": "HTML ファイルを同じフォルダの CSS / JS と一緒にリアルタイムでプレビュー",
@@ -491,7 +491,7 @@
   {
     "id": "env-editor",
     "name": "Env Editor",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "key.horizontal",
     "summary": ".env ファイルを表で表示して編集。値は伏せ字で表示",
@@ -503,7 +503,7 @@
   {
     "id": "debugger",
     "name": "Debugger",
-    "version": "1.2",
+    "version": "1.3",
     "author": "FlareStackIDE",
     "symbol": "ladybug",
     "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript は js-debug、Swift / C / Rust などは lldb-dap）",
@@ -516,7 +516,7 @@
   {
     "id": "remote-ssh",
     "name": "Remote SSH",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
@@ -528,7 +528,7 @@
   {
     "id": "word-count",
     "name": "Word Count",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "textformat.123",
     "summary": "今のファイルや選択範囲の文字数・語数・行数を数える（安定した C の API と別プロセスのワーカーで動く見本）",

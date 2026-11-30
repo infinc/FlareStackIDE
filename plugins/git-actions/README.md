@@ -29,6 +29,10 @@ force push はありません。パスワードの入力が必要な push や pu
 
 ## 更新履歴
 
+### v1.7
+
+- Intel Mac（x86_64）への対応
+
 ### v1.6
 
 - プラグイン API 4（apiVersion 4）への対応

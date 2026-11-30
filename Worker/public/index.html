@@ -484,14 +484,18 @@ footer a:hover { color: var(--text); }
   <div class="hero">
     <div class="gridbg"></div>
     <div class="wrap">
-      <span class="badge"><b data-version>v1.4.0</b> macOS 13+ / Apple シリコン</span>
+      <span class="badge"><b data-version>v1.4.0</b> macOS 13+ / Apple シリコン・Intel</span>
       <img class="hero-icon" src="/icon.png" alt="FlareStackIDE のアイコン" width="112" height="112">
       <h1>軽く、速く。<br><span class="g">必要なぶんだけ。</span></h1>
       <p class="lead">FlareStackIDE は macOS 向けの軽量なテキストエディタ・IDE です。<br><strong>本体は骨格だけ</strong>。行番号も色付けも LSP も、使いたいものをプラグインで取り寄せます。</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" target="_blank" rel="noopener">
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" data-dmg="arm64" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
-          ダウンロード (.dmg)
+          Apple シリコン（arm64）
+        </a>
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" data-dmg="x86_64" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+          Intel（x86_64）
         </a>
         <a class="btn btn-ghost" href="https://github.com/infinc/FlareStackIDE" target="_blank" rel="noopener">
           <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -886,7 +890,8 @@ node_modules/
 <span class="pr">$ </span>cd FlareStackIDE
 <span class="pr">$ </span>./build.sh
 <span class="out">→ build/FlareStackIDE.app
-→ FlareStackIDE-<span data-version>v1.4.0</span>.dmg</span></pre>
+→ FlareStackIDE-<span data-version-num>1.4.0</span>-arm64.dmg
+→ FlareStackIDE-<span data-version-num>1.4.0</span>-x86_64.dmg</span></pre>
       </div>
       <div class="reveal">
         <div class="eyebrow">Build from source</div>
@@ -901,9 +906,13 @@ node_modules/
     <div class="wrap reveal">
       <h2>エディタを、<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">自分の形に。</span></h2>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" target="_blank" rel="noopener">
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" data-dmg="arm64" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
-          <span>FlareStackIDE <span data-version>v1.4.0</span> をダウンロード</span>
+          Apple シリコン（arm64）
+        </a>
+        <a class="btn btn-primary" href="https://github.com/infinc/FlareStackIDE/releases/latest" data-dmg="x86_64" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+          Intel（x86_64）
         </a>
         <a class="btn btn-ghost" href="https://github.com/infinc/FlareStackIDE/issues" target="_blank" rel="noopener">不具合・要望を送る</a>
       </div>
@@ -2284,7 +2293,11 @@ fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")
   .then(r => r.ok ? r.json() : null)
   .then(d => {
     const v = d && d.tag_name && d.tag_name.match(/v\d+(?:\.\d+)+/);
-    if (v) document.querySelectorAll("[data-version]").forEach(el => { el.textContent = v[0]; });
+    if (!v) return;
+    document.querySelectorAll("[data-version]").forEach(el => { el.textContent = v[0]; });
+    const num = v[0].slice(1);
+    document.querySelectorAll("[data-version-num]").forEach(el => { el.textContent = num; });
+    document.querySelectorAll("[data-dmg]").forEach(el => { el.href = `https://github.com/infinc/FlareStackIDE/releases/latest/download/FlareStackIDE-${num}-${el.dataset.dmg}.dmg`; });
   })
   .catch(() => {});
 </script>

@@ -7,14 +7,24 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - run: swiftc --version
-      - name: Tests
-        run: ./test.sh
+      - name: Tests (${{ matrix.arch }})
+        run: ARCH=${{ matrix.arch }} ./test.sh
       - name: Translations
+        if: matrix.arch == 'arm64'
         run: |
+          set -o pipefail
           swift tools/l10n-check.swift . | tee l10n.log
           ! grep -q "英訳のない文字列が" l10n.log
 
@@ -26,23 +36,46 @@ jobs:
         run: ./tools/release-check.sh --local --no-binaries
 
   build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            archs: arm64 x86_64
+            native: arm64
+          - runner: macos-15-intel
+            archs: x86_64
+            native: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - run: swiftc --version
-      - name: Build app, XPC service and all plugins
-        run: ./build.sh 2>&1 | tee build.log
+      - name: Build app, XPC service and all plugins (${{ matrix.archs }})
+        run: |
+          set -o pipefail
+          ARCHS="${{ matrix.archs }}" ./build.sh 2>&1 | tee build.log
       - name: Manifest warnings
         run: |
           grep "^manifest:" build.log | grep -v "件（署名なし）" | grep -v "apiVersion を上げてください" > warnings.log || true
           cat warnings.log
           test ! -s warnings.log
-      - name: Self test (dlopen every plugin, XPC worker)
-        run: build/FlareStackIDE.app/Contents/MacOS/FlareStackIDE --self-test plugins
+      - name: Architectures
+        run: |
+          for arch in ${{ matrix.archs }}; do
+            test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/MacOS/FlareStackIDE)" = "$arch"
+            test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/XPCServices/FlareStackPluginHost.xpc/Contents/MacOS/FlareStackPluginHost)" = "$arch"
+          done
+          for lib in plugins/*/plugin.dylib; do
+            for arch in ${{ matrix.archs }}; do
+              lipo -archs "$lib" | tr ' ' '\n' | grep -qx "$arch" || { echo "$lib に $arch がありません"; exit 1; }
+            done
+          done
+      - name: Self test on ${{ matrix.native }} (dlopen every plugin, XPC worker)
+        run: build/${{ matrix.native }}/FlareStackIDE.app/Contents/MacOS/FlareStackIDE --self-test plugins
       - name: Archive app
-        run: ditto -c -k --keepParent build/FlareStackIDE.app FlareStackIDE.app.zip
+        run: ditto -c -k --keepParent build/${{ matrix.native }}/FlareStackIDE.app FlareStackIDE-${{ matrix.native }}.app.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: FlareStackIDE.app
-          path: FlareStackIDE.app.zip
+          name: FlareStackIDE-${{ matrix.native }}.app
+          path: FlareStackIDE-${{ matrix.native }}.app.zip
           retention-days: 7

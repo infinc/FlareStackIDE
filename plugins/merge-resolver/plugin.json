@@ -1,7 +1,7 @@
 {
   "id": "merge-resolver",
   "name": "Merge Resolver",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "arrow.triangle.merge",
   "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
@@ -15,7 +15,7 @@
   ],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "720c51b111df04d063df407c5fbb500145f5e21eb2ce647ac8fa9bae53056ae8",
-    "plugin.dylib": "2b9ff6d1f4d1f97374cf85d53654df35af5974d71505506f5873382d200b4cd1"
+    "README.md": "8c19b8a322a5cab6a153d95ff7da22593b9a1f0ee2c1b605fa34537acfdf3f2e",
+    "plugin.dylib": "057cbe4cfd6fdef2f423fb3669f0020aa524154b935218fb5b8f16c235af235c"
   }
 }

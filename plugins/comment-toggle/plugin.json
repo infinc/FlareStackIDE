@@ -1,7 +1,7 @@
 {
   "id": "comment-toggle",
   "name": "Comment Toggle",
-  "version": "1.0",
+  "version": "1.1",
   "author": "FlareStackIDE",
   "symbol": "text.bubble",
   "summary": "⌘/ で選んだ行のコメントを付け外し",
@@ -11,6 +11,6 @@
   "apiVersion": 5,
   "hashes": {
     "README.md": "e672ab5316b6ab705cdd2b5ded3b2aea528486478db5247f4ea481f41fa884fd",
-    "plugin.dylib": "462b388cfd043368daba38396135f61e235343ffde995d4b0ce30b1d9e5f867c"
+    "plugin.dylib": "7f090795fcb97904e11b0abf28ef9d0cd5af25943d5bbdd6b030f31d23997462"
   }
 }

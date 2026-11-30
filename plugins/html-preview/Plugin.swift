@@ -19,7 +19,7 @@ final class HTMLPreview: NSObject, EditorExtension, WKNavigationDelegate {
     private static let id = HTMLPreviewPlugin.pluginID
     private static let modeKey = "Plugin.\(id).Mode"
     private static let ruleID = "\(id).block"
-    private static let rules = #"[{"trigger":{"url-filter":"^(https?|wss?|ftp|file|blob):"},"action":{"type":"block"}}]"#
+    private static let rules = "[" + ["^https?:", "^wss?:", "^ftp:", "^file:", "^blob:"].map { #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
     private static var compiledRules: WKContentRuleList?
     private static let markers = [".git", "package.json"]
 

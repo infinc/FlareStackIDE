@@ -1,7 +1,7 @@
 {
   "id": "sqlite-viewer",
   "name": "SQLite Viewer",
-  "version": "1.1",
+  "version": "1.2",
   "author": "FlareStackIDE",
   "symbol": "cylinder.split.1x2",
   "summary": "SQLite のテーブルを表で表示して SQL を実行",
@@ -16,7 +16,7 @@
   ],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "2496fb973805ed05b7202e5b3fadd12a1f77026abdb59d04766c3c655893d801",
-    "plugin.dylib": "9e7ed91710976f18a0f7c0c97f5cd00d70be66880fd88b08794b9709a47fe55e"
+    "README.md": "c8496b8fe3d27d4f16c7949b9835ca0755be1ff61ad8456e5fce43cf4221b25d",
+    "plugin.dylib": "b967e791fe88c3a72e60c0fff0a95c2f5564e1c97355bf537779a9ef3d1401aa"
   }
 }

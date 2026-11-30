@@ -204,11 +204,6 @@ enum CrashReport {
 
     static func body(_ crash: Crash, frames limit: Int = 30) -> String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        #if arch(arm64)
-        let arch = "arm64"
-        #else
-        let arch = "x86_64"
-        #endif
         var lines = [
             "\(appName) が送ったクラッシュ報告です。",
             "",
@@ -216,7 +211,7 @@ enum CrashReport {
             "|---|---|",
             "| プラグイン | \(crash.name) (`\(crash.id)`) v\(crash.version) |",
             "| \(appName) | v\(AppUpdate.shared.currentVersion) |",
-            "| macOS | \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(arch)) |",
+            "| macOS | \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(currentArch)) |",
             "| 続けて終了した回数 | \(crash.count) |",
         ]
         if let exception = crash.exception { lines.append("| 例外 | \(redact(exception)) |") }

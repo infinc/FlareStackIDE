@@ -1,7 +1,7 @@
 {
   "id": "hex-viewer",
   "name": "Hex Viewer",
-  "version": "1.2",
+  "version": "1.3",
   "author": "FlareStackIDE",
   "symbol": "number.square",
   "summary": "テキストとして開けないファイルを16進数で表示",
@@ -10,7 +10,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "1ffeff04848e276e5c89ba97c587479f5ede4bbcf6714a1101fcf490b5a17dec",
-    "plugin.dylib": "9e6571c92de999ab0fa8d4ed5c29ecac337ede915f8f517cf61f9cc78b9ca959"
+    "README.md": "a27cc9610872b524667dfae506fec500ff053292de3addbdb560f89220c1cb81",
+    "plugin.dylib": "574d6b8662bd1867395be58e6b03e8afa122623b51ade698b4f4d533802a1413"
   }
 }

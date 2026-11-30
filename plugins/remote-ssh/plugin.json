@@ -1,7 +1,7 @@
 {
   "id": "remote-ssh",
   "name": "Remote SSH",
-  "version": "1.1",
+  "version": "1.2",
   "author": "FlareStackIDE",
   "symbol": "network",
   "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
@@ -14,7 +14,7 @@
   ],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "5e593cf57337eed762bfb8981a9d9d4649f9739ea36f557c165a49306df67ac1",
-    "plugin.dylib": "e30d60408443357c96cee2123573dc95dd0039429f136389cdb65d84deb3ecb0"
+    "README.md": "acdf5a543ba8798e3fac808ac508c4c950552b287a0ff9b3453582c03b37fd21",
+    "plugin.dylib": "0eb09f9c3700851c5474b3d7da33d02bb4c334700dee8de026abe38d6d8bbb3e"
   }
 }

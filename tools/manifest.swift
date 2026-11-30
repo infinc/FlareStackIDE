@@ -57,7 +57,7 @@ guard let apiMatch = nativeSource.range(of: #"static let apiVersion = \d+"#, opt
 func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 
 let lockURL = plugins.appendingPathComponent("abi.lock")
-if let module = try? Data(contentsOf: root.appendingPathComponent("build/module/FlareStackIDE.swiftmodule")) {
+if let module = try? Data(contentsOf: root.appendingPathComponent("build/module/arm64/FlareStackIDE.swiftmodule")) {
     let current = "\(apiVersion) \(sha256(module))"
     let locked = (try? String(contentsOf: lockURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     if let locked, locked != current, locked.hasPrefix("\(apiVersion) ") {

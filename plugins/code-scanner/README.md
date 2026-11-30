@@ -63,6 +63,10 @@ LSP Client プラグインが言語サーバー（Python なら Pyright など�
 
 ## 更新履歴
 
+### v1.12
+
+- Intel Mac（x86_64）への対応
+
 ### v1.11
 
 - README の文章の見直し

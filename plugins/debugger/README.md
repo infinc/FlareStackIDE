@@ -41,6 +41,10 @@ Python のコマンド・dlv・js-debug・lldb-dap の場所は、プラグイ�
 
 ## 更新履歴
 
+### v1.3
+
+- Intel Mac（x86_64）への対応
+
 ### v1.2
 
 - README の文章の見直し

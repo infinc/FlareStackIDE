@@ -1,7 +1,7 @@
 {
   "id": "terminal-copy",
   "name": "Terminal Copy",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "doc.on.clipboard",
   "summary": "ターミナルでドラッグして選んだ文字をすぐにコピー",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "5b37651c5db58c7f9592adca0935a8a65ae564eab681b85d0f0d4458c18c52f1",
-    "plugin.dylib": "43dfd3437cd13d971a98dab97038d3d9987912aa9c7e63e3b5e51b6a605d3afb"
+    "README.md": "c4e2b416c373c99cff3b57c156781880a3490525b03d0158575966a33a17b4a9",
+    "plugin.dylib": "5cb770be00a5a50b79d160a7f8b43d39057908d34c4472e0b8e780a7db409b2e"
   }
 }

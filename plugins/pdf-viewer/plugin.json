@@ -1,7 +1,7 @@
 {
   "id": "pdf-viewer",
   "name": "PDF Viewer",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "doc.text.image",
   "summary": "PDF をファイル編集画面で表示",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "2e5983fb4ac320350faaa98b459d631514f63125d053b664100084b2ee533c96",
-    "plugin.dylib": "bc933c5176312eda1bc8fad8693ba8f939793007202fbf2c5c34d98737e10c96"
+    "README.md": "3932b0a391f252b96ff456725fbd0a390c04f978523b897e3a0e3dbc12de0ae9",
+    "plugin.dylib": "6812daf37f9d2c3613d2fdef7e432af9f525871f6db08568ffaef93a1bfa6d43"
   }
 }

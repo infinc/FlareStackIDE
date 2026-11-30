@@ -48,6 +48,23 @@ func newer(_ a: String, than b: String) -> Bool {
     return false
 }
 
+let requiredArchs: Set<String> = ["arm64", "x86_64"]
+
+func archs(_ url: URL) -> Set<String> {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/lipo")
+    process.arguments = ["-archs", url.path]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = Pipe()
+    guard (try? process.run()) != nil else { return [] }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return Set(String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace).map(String.init))
+}
+
+func missingArchs(_ url: URL) -> [String] { requiredArchs.subtracting(archs(url)).sorted() }
+
 var problems = 0
 var rows: [String] = []
 func row(_ id: String, _ kind: String, _ issues: [String]) {
@@ -90,6 +107,10 @@ for id in ids {
     for file in files where !(noBinaries && kind == "Swift" && file == "plugin.dylib") {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(file)) else { issues.append("\(file) がない"); continue }
         if hashes[file] != sha256(data) { issues.append("\(file) のハッシュが違う") }
+        if file == "plugin.dylib", kind != "JS" {
+            let missing = missingArchs(folder.appendingPathComponent(file))
+            if !missing.isEmpty { issues.append("plugin.dylib に \(missing.joined(separator: ", ")) がない") }
+        }
     }
 
     if let remoteIndex {
@@ -117,6 +138,53 @@ for id in ids {
         }
     }
     row("\(id) v\(version)", kind, issues)
+}
+
+if !noBinaries {
+    let version = ((try? String(contentsOf: root.appendingPathComponent("VERSION"), encoding: .utf8)) ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: #"^v"#, with: "", options: .regularExpression)
+    for arch in requiredArchs.sorted() {
+        let name = "FlareStackIDE-\(version)-\(arch).dmg"
+        let dmg = root.appendingPathComponent(name)
+        var issues: [String] = []
+        if let data = try? Data(contentsOf: dmg, options: .mappedIfSafe) {
+            if !signed(data, try? Data(contentsOf: dmg.appendingPathExtension("sig"))) { issues.append("\(name).sig が無効") }
+        } else {
+            issues.append("\(name) がない")
+        }
+        let executable = root.appendingPathComponent("build/\(arch)/FlareStackIDE.app/Contents/MacOS/FlareStackIDE")
+        let xpc = root.appendingPathComponent("build/\(arch)/FlareStackIDE.app/Contents/XPCServices/FlareStackPluginHost.xpc/Contents/MacOS/FlareStackPluginHost")
+        for (label, url) in [("本体", executable), ("XPC", xpc)] where archs(url) != [arch] {
+            issues.append("\(label) が \(arch) ではない（\(archs(url).sorted().joined(separator: ",")))")
+        }
+        row(name, "dmg", issues)
+    }
+}
+
+if remote {
+    var issues: [String] = []
+    var request = URLRequest(url: URL(string: "https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")!, timeoutInterval: 20)
+    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+    let done = DispatchSemaphore(value: 0)
+    var body: Data?
+    URLSession.shared.dataTask(with: request) { data, response, _ in
+        if (response as? HTTPURLResponse)?.statusCode == 200 { body = data }
+        done.signal()
+    }.resume()
+    done.wait()
+    if let release = json(body), let assets = release["assets"] as? [[String: Any]] {
+        let names = assets.compactMap { $0["name"] as? String }
+        let dmgs = names.filter { $0.hasSuffix(".dmg") && !$0.hasSuffix("-debug.dmg") }
+        for arch in requiredArchs.sorted() where !dmgs.contains(where: { $0.hasSuffix("-\(arch).dmg") }) {
+            issues.append("-\(arch).dmg がない")
+        }
+        if let first = dmgs.first, dmgs.contains(where: { $0.hasSuffix("-x86_64.dmg") }), !first.hasSuffix("-arm64.dmg") {
+            issues.append("先頭の dmg が \(first)（v1.4.0 以前の本体が拾うため arm64 を先に上げ直す）")
+        }
+        row("GitHub Releases \(release["tag_name"] as? String ?? "")", "dmg", issues)
+    } else {
+        row("GitHub Releases", "dmg", ["最新リリースを取れない"])
+    }
 }
 
 print(rows.joined(separator: "\n"))

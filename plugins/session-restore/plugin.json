@@ -1,7 +1,7 @@
 {
   "id": "session-restore",
   "name": "Session Restore",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "clock.arrow.circlepath",
   "summary": "終了時に開いていたタブとカーソル位置を次回の起動時に復元",
@@ -10,7 +10,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 5,
   "hashes": {
-    "README.md": "0c778d12f61ececc58ceec4dfb2f26b03a8e14faddf1627b65b2c4c365f71d8a",
-    "plugin.dylib": "428492b5d00602fc02b951248ce2e31941214ad4f343c075a61743f7dd0ffd99"
+    "README.md": "56c4fd5779a9123c6fa287cdd95871b51e87088dfd64cc2c89753f78361f212f",
+    "plugin.dylib": "d29118bb3be91d796b347cb16b1556846a2cc12cd7133b9bac01b0bc92d119ca"
   }
 }

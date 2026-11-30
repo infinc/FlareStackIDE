@@ -33,6 +33,7 @@ let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileM
 
 textEncodingTests()
 versionTests()
+updaterTests()
 pluginTrustTests(root: root)
 refactorTests()
 crashReportTests()

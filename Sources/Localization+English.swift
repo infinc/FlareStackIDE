@@ -230,6 +230,7 @@ ul>li*3 のような短い記法を Tab で HTML や CSS に展開 => Expand abb
 このプラグインには設定項目がありません。 => This plugin has no settings.
 このリクエストを送信（⌘↩） => Send this request (⌘↩)
 この形式の動画は再生できません => This video format cannot be played
+この Mac（Intel）向けの .dmg がありません => The release has no .dmg for this Mac (Intel)
 この操作は元に戻せません。 => This cannot be undone.
 この版に戻す => Restore This Version
 この版の {} には対応していません（プラグインの更新待ち） => Not supported by this version of {} (waiting for a plugin update)
