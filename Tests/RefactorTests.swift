@@ -24,6 +24,23 @@ func refactorTests() {
         check(main.contains("import helpers\n"), "import の行を直す")
         check(main.contains("'utils is a word'"), "import 以外の行は変えない")
 
+        try write("pkg/utils.py", "x = 1\n")
+        try write("pkg/run.py", "import utils\nfrom utils import x\nfrom . import utils as u\nfrom .utils import x\nfrom django import utils\nimport os, utils\n")
+        try write("app.py", "from pkg import utils\nfrom pkg.utils import x\nfrom django import utils\n")
+        try write("other.py", "from django import utils\nimport utils\n")
+        try write("venv/pyvenv.cfg", "home = /usr/bin\n")
+        try write("venv/lib/m.py", "from . import utils\n")
+        try write("node/app.js", "import utils from 'utils'\n")
+        let oldPkg = base.appendingPathComponent("pkg/utils.py"), newPkg = base.appendingPathComponent("pkg/tools.py")
+        try FileManager.default.moveItem(at: oldPkg, to: newPkg)
+        _ = Refactor.apply(in: base, from: oldPkg, to: newPkg, isDirectory: false)
+        check(try read("pkg/run.py"), "import tools\nfrom tools import x\nfrom . import tools as u\nfrom .tools import x\nfrom django import utils\nimport os, tools\n",
+              "同じフォルダの import と相対 import を直し、別のパッケージは変えない")
+        check(try read("app.py"), "from pkg import tools\nfrom pkg.tools import x\nfrom django import utils\n", "パッケージ経由の import を直す")
+        check(try read("other.py"), "from django import utils\nimport utils\n", "別のフォルダの同名モジュールは変えない")
+        check(try read("venv/lib/m.py"), "from . import utils\n", "仮想環境の中は変えない")
+        check(try read("node/app.js"), "import utils from 'utils'\n", "別のフォルダの JS は変えない")
+
         let js = base.appendingPathComponent("web/app.js")
         let moved = base.appendingPathComponent("web/js/app.js")
         try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)

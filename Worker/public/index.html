@@ -149,6 +149,7 @@ h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip:
 .btn:active { transform: translateY(1px); }
 .btn-primary { background: var(--grad); color: #0b0b0f; box-shadow: 0 10px 40px -10px rgba(255,90,31,.7); font-weight: 700; }
 .btn-primary:hover { box-shadow: 0 14px 50px -8px rgba(255,90,31,.9); transform: translateY(-1px); }
+.btn-primary.btn-missing { opacity: .55; box-shadow: none; }
 .btn-ghost { border: 1px solid var(--line-2); background: var(--glass); }
 .btn-ghost:hover { border-color: var(--muted); }
 .btn svg { width: 18px; height: 18px; }
@@ -445,6 +446,11 @@ footer a:hover { color: var(--text); }
 .ide-alert .btns .pri { background: #3f8ef8; }
 .ide-note { display: none; margin-top: 10px; font-size: 12px; color: var(--dim); }
 @media (max-width: 760px) { .ide-note { display: block; } }
+
+.flare-band { position: relative; height: 168px; overflow: hidden; border-top: 1px solid var(--line); background: var(--bg); cursor: crosshair;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 38%); mask-image: linear-gradient(180deg, transparent, #000 38%); }
+.flare-band canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.flare-band .tag { position: absolute; right: 16px; top: 58px; font: 10.5px var(--mono); letter-spacing: .18em; color: var(--muted); background: var(--bg); padding: 2px 6px; border-radius: 4px; pointer-events: none; z-index: 1; }
 
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
@@ -919,6 +925,8 @@ node_modules/
     </div>
   </section>
 </main>
+
+<div class="flare-band" id="flare-band" aria-hidden="true"><canvas id="flare"></canvas><span class="tag">// HOVER TO STOKE</span></div>
 
 <footer>
   <div class="wrap">
@@ -2297,7 +2305,18 @@ fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")
     document.querySelectorAll("[data-version]").forEach(el => { el.textContent = v[0]; });
     const num = v[0].slice(1);
     document.querySelectorAll("[data-version-num]").forEach(el => { el.textContent = num; });
-    document.querySelectorAll("[data-dmg]").forEach(el => { el.href = `https://github.com/infinc/FlareStackIDE/releases/latest/download/FlareStackIDE-${num}-${el.dataset.dmg}.dmg`; });
+    const dmgs = (d.assets || []).filter(a => a.name.endsWith(".dmg") && !a.name.endsWith("-debug.dmg"));
+    document.querySelectorAll("[data-dmg]").forEach(el => {
+      const arch = el.dataset.dmg;
+      const asset = dmgs.find(a => a.name.endsWith(`-${arch}.dmg`))
+        || (arch === "arm64" ? dmgs.find(a => !/-(arm64|x86_64)\.dmg$/.test(a.name)) : null);
+      if (asset) {
+        el.href = asset.browser_download_url;
+      } else {
+        el.classList.add("btn-missing");
+        el.title = "このリリースには Intel 版の dmg がありません（リリースのページを開きます）";
+      }
+    });
   })
   .catch(() => {});
 </script>
@@ -2327,6 +2346,113 @@ fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")
   if (media && media.addEventListener) media.addEventListener("change", function (event) {
     if (!saved()) apply(event.matches ? "light" : "dark");
   });
+})();
+</script>
+<script>
+(function () {
+  const band = document.getElementById("flare-band"), canvas = document.getElementById("flare");
+  if (!band || !canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext("2d");
+  const RAMP = " .,:;-=+*%#@";
+  const CW_FONT = 12, CH = 12;
+  let cols = 0, rows = 0, cw = 7.2, heat = new Float32Array(0), next = new Float32Array(0), palette = [];
+  let mouse = null, visible = true, t = 0, last = 0, raf = 0;
+  const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function mix(a, b, k) { return a.map((v, i) => Math.round(v + (b[i] - v) * k)); }
+  function makePalette() {
+    const light = document.documentElement.getAttribute("data-theme") === "light";
+    const stops = light
+      ? [[214, 208, 200], [255, 45, 85], [255, 90, 31], [214, 120, 0], [150, 70, 0]]
+      : [[42, 42, 56], [255, 45, 85], [255, 90, 31], [255, 176, 46], [255, 244, 214]];
+    palette = [];
+    for (let i = 0; i < RAMP.length; i++) {
+      const k = i / (RAMP.length - 1) * (stops.length - 1), j = Math.min(Math.floor(k), stops.length - 2);
+      const c = mix(stops[j], stops[j + 1], k - j);
+      palette.push(`rgb(${c[0]},${c[1]},${c[2]})`);
+    }
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = band.clientWidth, h = band.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `${CW_FONT}px "JetBrains Mono", ui-monospace, Menlo, monospace`;
+    ctx.textBaseline = "top";
+    cw = ctx.measureText("M").width || 7.2;
+    cols = Math.ceil(w / cw) + 1; rows = Math.ceil(h / CH) + 2;
+    heat = new Float32Array(cols * rows); next = new Float32Array(cols * rows);
+  }
+
+  function step() {
+    t += 1;
+    const base = (rows - 1) * cols;
+    for (let x = 0; x < cols; x++) {
+      const wave = Math.sin(x * 0.07 + t * 0.045) * 0.5 + Math.sin(x * 0.023 - t * 0.02) * 0.5;
+      let v = 0.62 + wave * 0.42 + (Math.random() - 0.5) * 0.55;
+      if (mouse) {
+        const d = Math.abs(x - mouse.x);
+        if (d < 14) v += (1 - d / 14) * 1.1;
+      }
+      heat[base + x] = Math.max(0, Math.min(1.25, v));
+    }
+    const wind = Math.round(Math.sin(t * 0.013) * 0.8);
+    for (let y = 0; y < rows - 1; y++) {
+      const below = (y + 1) * cols, below2 = Math.min(y + 2, rows - 1) * cols;
+      for (let x = 0; x < cols; x++) {
+        const sx = Math.min(cols - 1, Math.max(0, x + wind));
+        const l = heat[below + Math.max(0, sx - 1)], c = heat[below + sx], r = heat[below + Math.min(cols - 1, sx + 1)];
+        let v = (l + c * 1.6 + r + heat[below2 + sx] * 0.6) / 4.2;
+        v -= 0.017 + Math.random() * 0.022;
+        if (mouse && Math.abs(y - mouse.y) < 3 && Math.abs(x - mouse.x) < 6) v += 0.12;
+        next[y * cols + x] = v > 0 ? v : 0;
+      }
+    }
+    for (let x = 0; x < cols; x++) next[base + x] = heat[base + x];
+    const swap = heat; heat = next; next = swap;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const n = RAMP.length - 1;
+    for (let i = 1; i <= n; i++) {
+      ctx.fillStyle = palette[i];
+      for (let y = 0; y < rows; y++) {
+        const row = y * cols, py = y * CH;
+        for (let x = 0; x < cols; x++) {
+          const level = Math.min(n, Math.floor(heat[row + x] * n));
+          if (level === i) ctx.fillText(RAMP[i], x * cw, py);
+        }
+      }
+    }
+  }
+
+  function frame(now) {
+    raf = 0;
+    if (!visible || document.hidden) return;
+    if (now - last >= 33) { last = now; step(); draw(); }
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { if (!still && !raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
+
+  band.addEventListener("pointermove", e => {
+    const r = band.getBoundingClientRect();
+    mouse = { x: Math.floor((e.clientX - r.left) / cw), y: Math.floor((e.clientY - r.top) / CH) };
+  });
+  band.addEventListener("pointerleave", () => { mouse = null; });
+  document.addEventListener("visibilitychange", start);
+  new MutationObserver(() => { makePalette(); if (still) draw(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(entries => { visible = entries[0].isIntersecting; start(); }).observe(band);
+  }
+  const relayout = () => { resize(); for (let i = 0; i < rows * 2; i++) step(); draw(); };
+  if ("ResizeObserver" in window) new ResizeObserver(relayout).observe(band); else window.addEventListener("resize", relayout);
+
+  makePalette();
+  relayout();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+  start();
 })();
 </script>
 </body>

@@ -20,7 +20,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "965fe7ccdc0d6d3d2ee188f7bf33c700c260514517fc54b54bdd8592c2ecaf8d",
-    "plugin.dylib": "68668eac684c811b3e25f89b1492cd89001e55b7c8b8ff3be224e29b354e384b"
+    "README.md": "38b899f4b3bfa8b7bb0a333d9639469ec5b077d0634d4c4f5071d8dfe1b483b6",
+    "plugin.dylib": "bfdaf26c97b75c410dfc9b6ac9c738e35677d3e55a89e9a09f701f5dd70f73aa"
   }
 }
