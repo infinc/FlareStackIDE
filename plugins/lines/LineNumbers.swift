@@ -195,7 +195,7 @@ final class LineNumberRuler: NSRulerView {
         let visible = textView.visibleRect
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
         let chars = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         let offset = convert(NSPoint.zero, from: textView).y + textView.textContainerOrigin.y
         var lo = 0, hi = starts.count - 1
         while lo < hi {

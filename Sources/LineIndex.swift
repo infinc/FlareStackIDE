@@ -37,7 +37,7 @@ enum LineIndex {
     static func starts(of storage: NSTextStorage) -> [Int] {
         if let entry = cache.object(forKey: storage), entry.length == storage.length { return entry.starts }
         observe()
-        let result = starts(storage.string as NSString)
+        let result = starts(storage.mutableString)
         cache.setObject(Entry(result, length: storage.length), forKey: storage)
         return result
     }

@@ -69,6 +69,7 @@ final class Buffer {
     }
 
     private var baseline: Data?
+    private var written: (size: Int, date: Date)?
     private var pendingSave: DispatchWorkItem?
     private var autosaveFailed = false
 
@@ -76,16 +77,18 @@ final class Buffer {
         pendingSave?.cancel()
         pendingSave = nil
         let data = try TextFile.write(text, to: url, format: format, atomically: atomically)
+        written = Self.stamp(url)
         dirty = false
         LocalHistory.record(url, data: data, previous: baseline)
         baseline = nil
     }
 
-    func scheduleSave(_ done: @escaping () -> Void) {
+    func scheduleSave(prepare: (() -> Void)? = nil, _ done: @escaping () -> Void) {
         dirty = true
         pendingSave?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.pendingSave != nil else { return }
+            prepare?()
             do {
                 try self.save()
                 self.autosaveFailed = false
@@ -100,6 +103,19 @@ final class Buffer {
         }
         pendingSave = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private static func stamp(_ url: URL) -> (size: Int, date: Date)? {
+        var url = url
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize, let date = values.contentModificationDate else { return nil }
+        return (size, date)
+    }
+
+    var changedOnDisk: Bool {
+        guard let written, let now = Self.stamp(url) else { return true }
+        return now.size != written.size || now.date != written.date
     }
 
     func diskText() -> String? { TextFile.read(url, encoding: format.encoding)?.text }

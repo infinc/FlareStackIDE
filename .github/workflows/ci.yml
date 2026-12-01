@@ -41,19 +41,19 @@ jobs:
       matrix:
         include:
           - runner: macos-latest
-            archs: arm64 x86_64
+            script: ./build.sh
             native: arm64
           - runner: macos-15-intel
-            archs: x86_64
+            script: ./x86_64/build.sh
             native: x86_64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - run: swiftc --version
-      - name: Build app, XPC service and all plugins (${{ matrix.archs }})
+      - name: Build app, XPC service and all plugins (${{ matrix.native }})
         run: |
           set -o pipefail
-          ARCHS="${{ matrix.archs }}" ./build.sh 2>&1 | tee build.log
+          ${{ matrix.script }} 2>&1 | tee build.log
       - name: Manifest warnings
         run: |
           grep "^manifest:" build.log | grep -v "件（署名なし）" | grep -v "apiVersion を上げてください" > warnings.log || true
@@ -61,12 +61,12 @@ jobs:
           test ! -s warnings.log
       - name: Architectures
         run: |
-          for arch in ${{ matrix.archs }}; do
-            test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/MacOS/FlareStackIDE)" = "$arch"
-            test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/XPCServices/FlareStackPluginHost.xpc/Contents/MacOS/FlareStackPluginHost)" = "$arch"
-          done
+          arch=${{ matrix.native }}
+          test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/MacOS/FlareStackIDE)" = "$arch"
+          test "$(lipo -archs build/$arch/FlareStackIDE.app/Contents/XPCServices/FlareStackPluginHost.xpc/Contents/MacOS/FlareStackPluginHost)" = "$arch"
+          test -f FlareStackIDE-*-$arch.dmg
           for lib in plugins/*/plugin.dylib; do
-            for arch in ${{ matrix.archs }}; do
+            for arch in arm64 x86_64; do
               lipo -archs "$lib" | tr ' ' '\n' | grep -qx "$arch" || { echo "$lib に $arch がありません"; exit 1; }
             done
           done

@@ -135,11 +135,12 @@ final class GitBlameAddon: NSObject, TextAddon {
     private func update() {
         guard let textView = code?.textView, let layout = textView.layoutManager else { return }
         label.isHidden = true
+        guard !lines.isEmpty else { return }
         let selection = textView.selectedRange()
-        let text = textView.string as NSString
-        guard selection.length == 0, selection.location <= text.length, !lines.isEmpty else { return }
+        let text = textView.codeText
+        guard selection.length == 0, selection.location <= text.length else { return }
         let lineRange = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let number = text.substring(to: lineRange.location).utf8.reduce(1) { $0 + ($1 == 10 ? 1 : 0) }
+        let number = LineIndex.line(of: lineRange.location, in: LineIndex.starts(of: textView)) + 1
         guard let line = lines[number], lineRange.location < text.length else { return }
         var content = lineRange
         while content.length > 0, "\r\n".contains(text.substring(with: NSRange(location: NSMaxRange(content) - 1, length: 1))) { content.length -= 1 }

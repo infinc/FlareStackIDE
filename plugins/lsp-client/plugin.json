@@ -1,7 +1,7 @@
 {
   "id": "lsp-client",
   "name": "LSP Client",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "brain",
   "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
@@ -22,9 +22,9 @@
     { "key": "commandLua", "title": "Lua のコマンド（空なら自動）", "type": "string" },
     { "key": "inlayHints", "title": "インレイヒント（型・引数名）を行末に表示", "type": "bool", "default": "false" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "1bfe5435968363accefd0075db7a6e23ab202025202ba2b1b1112a8508f6a346",
-    "plugin.dylib": "b94cd229cb21b6d5ab8b84f515fa815ae2662c5b103ad01d65a9220e20197440"
+    "plugin.dylib": "6e64a79852c026d54fe542ef80ddc09281a650af399bc978ec35818b46f4d7ad"
   }
 }

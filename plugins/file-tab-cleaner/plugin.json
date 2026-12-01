@@ -1,16 +1,16 @@
 {
   "id": "file-tab-cleaner",
   "name": "File Tab Cleaner",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "xmark.circle",
   "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
   "fileExtensions": [],
   "category": "ウィンドウ・タブ",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "e7034231d1ce402337b3640e1706942729e4942e2eef83918c18cdc64f746ac0",
-    "plugin.dylib": "151c2d2262353614c6ebc41f64064ec51825c616a5972ab153b4348ed1c2cf82"
+    "plugin.dylib": "9c2f0cc20346deef9e7b642c7db49243220c275eb2d6abc4c0c9c357cd6e4082"
   }
 }

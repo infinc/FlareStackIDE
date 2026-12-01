@@ -1,16 +1,16 @@
 {
   "id": "scratch-pad",
   "name": "Scratch Pad",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "note.text",
   "summary": "左の大タブのメモボタンから保存しない一時的なメモを開く",
   "fileExtensions": [],
   "category": "編集",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "f068227194ede492fd202531a45deb5fb706b19c27aa0c52b5770be1450f39c2",
-    "plugin.dylib": "6dfc2db907a646cae05c948a77f56eff62bf75e1209019f47f1f1725f2ba23ef"
+    "plugin.dylib": "8fcdca30d79302ea496cbd4f7f5d40a6f2d248bbd981c64817f4753b40e5df9c"
   }
 }

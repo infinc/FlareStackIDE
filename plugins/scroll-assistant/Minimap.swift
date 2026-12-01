@@ -169,7 +169,7 @@ final class Minimap: NSView {
     private func line(_ index: Int) -> CTLine? {
         if let cached = cache[index] { return cached }
         guard let textView, let layout = textView.layoutManager, index < starts.count else { return nil }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let start = starts[index]
         let end = index + 1 < starts.count ? starts[index + 1] - 1 : text.length
         let range = NSRange(location: start, length: max(min(end - start, Self.maxColumns), 0))

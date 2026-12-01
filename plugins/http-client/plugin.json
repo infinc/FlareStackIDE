@@ -1,7 +1,7 @@
 {
   "id": "http-client",
   "name": "HTTP Client",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "network",
   "summary": ".http ファイルに書いたリクエストを送信して応答を表示",
@@ -14,9 +14,9 @@
     { "key": "timeout", "title": "タイムアウト（秒）", "type": "number", "min": 1, "max": 120, "default": "30" },
     { "key": "confirmInsecure", "title": "http（暗号化なし）で送る前に確認する", "type": "bool", "default": "true" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "59328112a4d1ba8fa7d048bb0734fcf644250920eedb27cc25c39aeab4851d4d",
-    "plugin.dylib": "1bbb454f89ed651bb7de1afc70d5697646da14832c0b6dfa6ced634749a8e89f"
+    "plugin.dylib": "d858afca645472b5f6fb2d9c96f1352cc865c606d2794992913d6df2e7f172c3"
   }
 }

@@ -1,7 +1,7 @@
 {
   "id": "debugger",
   "name": "Debugger",
-  "version": "1.3",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "ladybug",
   "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript は js-debug、Swift / C / Rust などは lldb-dap）",
@@ -16,9 +16,9 @@
     { "key": "dlv", "title": "dlv のパス（空なら dlv）", "type": "string" },
     { "key": "jsDebug", "title": "js-debug（dapDebugServer.js）のパス", "type": "string" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "48351408c6a3cf3f350c7e5f633de2b23e68975c47cb754b35b6572b2de35dd6",
-    "plugin.dylib": "0fa1234953c54e27baf3ef21ab704b59ad90cdd1eb0428219caf0d135c3dee92"
+    "plugin.dylib": "e4b34a467995d2a8b2e1da8974356f6f570dda697c912760e19a9a128abc1c4a"
   }
 }

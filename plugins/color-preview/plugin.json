@@ -1,16 +1,16 @@
 {
   "id": "color-preview",
   "name": "Color Preview",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "paintbrush.pointed",
   "summary": "色の図・RGB・16進数で色を作り、値をコピー",
   "fileExtensions": [],
   "category": "表示",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "416e78f76a20d4f77dd956c49a0303652583d5de8559ee2b0851dcc3144d5776",
-    "plugin.dylib": "465eed76eb0745d0db1ba3c0b18f4493e1c1b0cf81bb03b406aa8d5f5eeddd08"
+    "plugin.dylib": "1743fac8119324457d3ebb17ea48283255ad114b0ed521921a8760601207e81c"
   }
 }

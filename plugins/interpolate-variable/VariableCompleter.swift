@@ -19,6 +19,7 @@ final class VariableCompleter: NSObject, NSTableViewDataSource, NSTableViewDeleg
     private var items: [String] = []
     private var prefixRange = NSRange(location: NSNotFound, length: 0)
     private var accepting = false
+    private var wordCache: (storage: ObjectIdentifier, date: Date, counts: [String: Int])?
 
     override init() {
         panel = CompletionPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 100),
@@ -88,14 +89,21 @@ final class VariableCompleter: NSObject, NSTableViewDataSource, NSTableViewDeleg
         guard !accepting, !Self.prose.contains(ext), !textView.hasMarkedText() else { return hide() }
         let selection = textView.selectedRange()
         guard selection.length == 0 else { return hide() }
-        let string = textView.string as NSString
+        let string = textView.codeText
         var start = selection.location
         while start > 0, Self.isWordChar(string.character(at: start - 1)) { start -= 1 }
         let range = NSRange(location: start, length: selection.location - start)
         guard range.length > 0, !(string.character(at: start) >= 48 && string.character(at: start) <= 57) else { return hide() }
         if selection.location < string.length, Self.isWordChar(string.character(at: selection.location)) { return hide() }
         let prefix = string.substring(with: range)
-        var counts = Self.words(in: textView.string)
+        var counts: [String: Int]
+        if let storage = textView.textStorage.map(ObjectIdentifier.init), let cached = wordCache,
+           cached.storage == storage, Date().timeIntervalSince(cached.date) < 1 {
+            counts = cached.counts
+        } else {
+            counts = Self.words(in: textView.string)
+            wordCache = textView.textStorage.map { (ObjectIdentifier($0), Date(), counts) }
+        }
         if let own = counts[prefix] { counts[prefix] = own - 1 }
         for word in extraWords?() ?? [] where counts[word] == nil { counts[word] = 0 }
         for word in priorityWords where counts[word] == nil { counts[word] = 0 }
@@ -171,7 +179,7 @@ final class VariableCompleter: NSObject, NSTableViewDataSource, NSTableViewDeleg
     private func accept() {
         guard let textView, items.indices.contains(table.selectedRow) else { return hide() }
         let word = items[table.selectedRow]
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         guard NSMaxRange(prefixRange) <= length else { return hide() }
         hide()
         accepting = true

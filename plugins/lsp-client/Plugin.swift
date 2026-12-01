@@ -51,13 +51,26 @@ final class LSPDocument {
     let url: URL
     let server: LSPServer
     var version = 1
-    var text: String
+    let mirror: NSMutableString
+    var changes: [[String: Any]] = []
     var refs = 1
+
+    var text: String {
+        get { mirror as String }
+        set { mirror.setString(newValue) }
+    }
 
     init(url: URL, server: LSPServer, text: String) {
         self.url = url
         self.server = server
-        self.text = text
+        mirror = NSMutableString(string: text)
+    }
+
+    func edit(_ range: NSRange, with replacement: String) {
+        guard NSMaxRange(range) <= mirror.length else { return }
+        changes.append(["range": ["start": LSPText.position(range.location, in: mirror), "end": LSPText.position(NSMaxRange(range), in: mirror)],
+                        "text": replacement])
+        mirror.replaceCharacters(in: range, with: replacement)
     }
 
     var uri: String { url.absoluteString }
@@ -164,10 +177,19 @@ enum LSPHub {
     }
 
     static func change(_ doc: LSPDocument, text: String) {
-        guard doc.text != text else { return }
+        doc.changes = []
+        guard !doc.mirror.isEqual(to: text) else { return }
         doc.text = text
         doc.version += 1
         doc.server.notify("textDocument/didChange", ["textDocument": ["uri": doc.uri, "version": doc.version], "contentChanges": [["text": text]]])
+    }
+
+    static func sync(_ doc: LSPDocument) {
+        guard !doc.changes.isEmpty else { return }
+        let changes = doc.server.incremental ? doc.changes : [["text": doc.text]]
+        doc.changes = []
+        doc.version += 1
+        doc.server.notify("textDocument/didChange", ["textDocument": ["uri": doc.uri, "version": doc.version], "contentChanges": changes])
     }
 
     static func close(_ doc: LSPDocument) {
@@ -337,6 +359,8 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
     private var hintWork: DispatchWorkItem?
     private var hintRequest: Int?
     private var hintLabels: [NSTextField] = []
+    private var editObserver: NSObjectProtocol?
+    private var tracking = false
 
     init(code: CodeEditing) {
         self.code = code
@@ -379,6 +403,7 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         }
         guard doc == nil, let code, let url = code.fileURL, LSPLanguage.language(for: url) != nil, let root else { return redraw() }
         doc = LSPHub.open(url, text: code.textView.string, root: root)
+        track()
         redraw()
         scheduleHints()
     }
@@ -414,14 +439,38 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
 
     private func flush() {
         changeWork?.cancel()
-        guard let doc, let text = code?.textView.string else { return }
-        LSPHub.change(doc, text: text)
+        guard let doc, let textView = code?.textView else { return }
+        if tracking, doc.refs == 1 {
+            LSPHub.sync(doc)
+        } else {
+            LSPHub.change(doc, text: textView.string)
+            track()
+        }
+    }
+
+    private func track() {
+        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
+        editObserver = nil
+        tracking = false
+        guard let doc, let storage = code?.textView.textStorage, doc.mirror.length == storage.length else { return }
+        tracking = true
+        editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { [weak self] _ in
+            guard let self, storage.editedMask.contains(.editedCharacters) else { return }
+            guard self.tracking, let doc = self.doc, doc.url == self.code?.fileURL?.standardizedFileURL else {
+                self.tracking = false
+                return
+            }
+            let edited = storage.editedRange
+            let old = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
+            doc.edit(old, with: storage.mutableString.substring(with: edited))
+            if doc.mirror.length != storage.length { self.tracking = false }
+        }
     }
 
     private func params(at offset: Int) -> [String: Any]? {
         guard let doc else { return nil }
         flush()
-        return ["textDocument": ["uri": doc.uri], "position": LSPText.position(offset, in: doc.text as NSString)]
+        return ["textDocument": ["uri": doc.uri], "position": LSPText.position(offset, in: doc.mirror)]
     }
 
     private func requestCompletion() {
@@ -1004,6 +1053,8 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         removeBulb()
         changeWork?.cancel()
         NotificationCenter.default.removeObserver(self)
+        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
+        editObserver = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         if let doc { LSPHub.close(doc) }

@@ -1,16 +1,16 @@
 {
   "id": "shortcut",
   "name": "Shortcut",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "command",
   "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
   "fileExtensions": [],
   "category": "実行・ツール",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "5d9ec12deb68629aa4b3a556fcecc81cd7e780e75dcab9f6ae5ada5a35d90173",
-    "plugin.dylib": "26c192036364b88f537f1ccbd105a546b19f051563fd067b54ae17faebb405f1"
+    "plugin.dylib": "d444cfefe59267863b14909aed9f192e45b5e1f3db35fdca5e8e5e783b8b719e"
   }
 }

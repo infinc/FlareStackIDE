@@ -1,7 +1,7 @@
 {
   "id": "html-preview",
   "name": "HTML Preview",
-  "version": "1.3",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "globe",
   "summary": "HTML ファイルを同じフォルダの CSS / JS と一緒にリアルタイムでプレビュー",
@@ -18,9 +18,9 @@
     { "key": "barMinimize", "title": "透明表示のとき最小化する", "type": "bool" },
     { "key": "barPosition", "title": "透明表示のボタンの位置", "type": "choice", "options": ["右下", "右上", "左下", "左上"], "default": "右下" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "965fe7ccdc0d6d3d2ee188f7bf33c700c260514517fc54b54bdd8592c2ecaf8d",
-    "plugin.dylib": "47ade4df0b5d136dd07d178d00f9603f16cf8b6cfae210075229e349297b7d4b"
+    "plugin.dylib": "68668eac684c811b3e25f89b1492cd89001e55b7c8b8ff3be224e29b354e384b"
   }
 }

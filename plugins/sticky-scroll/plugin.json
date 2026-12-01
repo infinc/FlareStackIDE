@@ -1,16 +1,16 @@
 {
   "id": "sticky-scroll",
   "name": "Sticky Scroll",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "pin",
   "summary": "今いる関数やクラスの行を上端に固定",
   "fileExtensions": [],
   "category": "表示",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "545d071c50254734c19c58160233b4c227e6c3ecfc4eb65b12c3b14aa0d926b4",
-    "plugin.dylib": "5284ef7ddbb285b9ccbec90785ae4a9e270575dfb3ddc42c19b9ca0c22cb18b2"
+    "plugin.dylib": "dd6b512a55a72ccec6b35c11e5e3389beb5aeea2f4d128cf90d6327a87d9c39d"
   }
 }

@@ -85,7 +85,7 @@ final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
 
     private func range(of region: FoldRegion) -> NSRange? {
         guard let textView = code?.textView, region.start < region.end, region.end <= starts.count else { return nil }
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         let from = starts[region.start] - 1
         let to = region.end < starts.count ? starts[region.end] - 1 : length
         return to > from ? NSRange(location: from, length: to - from) : nil
@@ -95,7 +95,7 @@ final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
         work?.cancel()
         work = nil
         reloadStarts()
-        guard let textView = code?.textView, let url = code?.fileURL, (textView.string as NSString).length <= Highlighter.limit else {
+        guard let textView = code?.textView, let url = code?.fileURL, textView.codeLength <= Highlighter.limit else {
             regions = []
             return
         }

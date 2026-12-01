@@ -16,18 +16,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         PluginGuard.install()
-        PluginStore.installBundled()
         ButtonHover.install()
         showSplash()
         NotificationCenter.default.addObserver(self, selector: #selector(appUpdateChanged), name: .appUpdateChanged, object: nil)
         AppUpdate.shared.check()
+        PluginStore.installBundled {
+            PluginStore.refreshCatalog()
+            NativePlugins.prewarm()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.splash?.orderOut(nil)
             self?.splash = nil
             guard let self else { return }
             self.showMainWindow()
             self.launched = true
-            PluginStore.refreshCatalog()
             PluginStore.startPeriodicCheck()
             let urls = self.pendingURLs
             self.pendingURLs = []

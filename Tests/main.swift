@@ -38,6 +38,7 @@ pluginTrustTests(root: root)
 refactorTests()
 crashReportTests()
 dapTests()
+performanceTests()
 for (name, body) in extraSuites { suite(name, body) }
 
 print(failures == 0 ? "✓ \(checks) 件すべて成功" : "✗ \(failures) 件失敗（\(checks) 件中）")

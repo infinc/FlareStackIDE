@@ -1,7 +1,7 @@
 {
   "id": "multi-cursor",
   "name": "Multi Cursor",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "character.cursor.ibeam",
   "summary": "同じ文字列を検索して、開いているファイルや全てのファイルをまとめて変換",
@@ -17,9 +17,9 @@
       "default": "#FFD60A"
     }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "9f57ea95f5b19b37e645e4a9630b7cf89754c18a9fb96ee18631780100665f4a",
-    "plugin.dylib": "7260977f32dae03fa4cc2cbebbaa0e17cd2a62beca44c776a467047bae04ab2a"
+    "plugin.dylib": "bfc6d48c20d9ececca9b5d2bc8427e641dd3568e482ba5ea76cb27935938dcb5"
   }
 }

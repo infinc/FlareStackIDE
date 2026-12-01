@@ -1,7 +1,7 @@
 {
   "id": "bookmarks",
   "name": "Bookmarks",
-  "version": "1.8",
+  "version": "1.9",
   "author": "FlareStackIDE",
   "symbol": "bookmark",
   "summary": "行に印を付けて、一覧やキーで移動",
@@ -9,9 +9,9 @@
   "category": "編集",
   "requires": ["lines"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "2410b8f32037cbe830c577b196ae9a16f2a925c82ce91b4a2298e8eeb3184409",
-    "plugin.dylib": "6091b46ecf1a83077c0ed54f83da2b6dbd8643c07a4fbdc3d82654fee911474a"
+    "plugin.dylib": "952de33a36bd4fe1e38c9d260d2cf87732305e3710d0ac309a2a8c850348381c"
   }
 }

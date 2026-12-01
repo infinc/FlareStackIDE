@@ -150,10 +150,17 @@ enum PluginStore {
         return Dictionary(list.compactMap { item in (item["id"] as? String).map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
     }
 
+    private static var rawCache: [String: [String: Any]?] = [:]
+
     static func rawManifest(_ id: String) -> [String: Any]? {
-        if isValidID(id), let data = try? Data(contentsOf: manifest(id)),
-           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { return object }
-        return remoteRaw[id]
+        let main = Thread.isMainThread
+        if main, let cached = rawCache[id] { return cached ?? remoteRaw[id] }
+        var local: [String: Any]?
+        if isValidID(id), let data = try? Data(contentsOf: manifest(id)) {
+            local = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        }
+        if main { rawCache[id] = .some(local) }
+        return local ?? remoteRaw[id]
     }
 
     private static func loadCache() -> [PluginInfo] {
@@ -163,6 +170,7 @@ enum PluginStore {
 
     private static func invalidate() {
         installedCache = [:]
+        rawCache = [:]
         installedIDsCache = nil
         NativePlugins.invalidate()
     }
@@ -200,12 +208,27 @@ enum PluginStore {
         }.resume()
     }
 
-    static func installBundled() {
-        let fm = FileManager.default
+    static func installBundled(then done: @escaping () -> Void) {
         let marker = directory.appendingPathComponent("bundled.stamp")
         guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("Plugins"),
               let stamp = try? String(contentsOf: bundled.appendingPathComponent(".build-stamp"), encoding: .utf8),
-              stamp != (try? String(contentsOf: marker, encoding: .utf8)) else { return }
+              stamp != (try? String(contentsOf: marker, encoding: .utf8)) else { return done() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let rejected = copyBundled(bundled)
+            try? stamp.write(to: marker, atomically: true, encoding: .utf8)
+            DispatchQueue.main.async {
+                invalidate()
+                done()
+                guard !rejected.isEmpty else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    Toasts.post("同梱のプラグイン \(rejected.count) 個をインストールしませんでした", message: rejected.joined(separator: "\n"))
+                }
+            }
+        }
+    }
+
+    private static func copyBundled(_ bundled: URL) -> [String] {
+        let fm = FileManager.default
         let ids = (try? fm.contentsOfDirectory(atPath: bundled.path))?.filter(isValidID) ?? []
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
         var rejected: [String] = []
@@ -231,12 +254,7 @@ enum PluginStore {
                 try? fm.removeItem(at: staging)
             }
         }
-        try? stamp.write(to: marker, atomically: true, encoding: .utf8)
-        invalidate()
-        guard !rejected.isEmpty else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            Toasts.post("同梱のプラグイン \(rejected.count) 個をインストールしませんでした", message: rejected.joined(separator: "\n"))
-        }
+        return rejected
     }
 
     static func compatibility(_ info: PluginInfo) -> String? {
@@ -312,8 +330,11 @@ enum PluginStore {
             && UserDefaults.standard.string(forKey: skipKey(id)) != latest.version
     }
 
-    static func refreshCatalog() {
+    private static var refreshedAt: Date?
+
+    static func refreshCatalog(maxAge: TimeInterval = 0) {
         guard !loading else { return }
+        if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return }
         loading = true
         changed()
         fetch("index.json") { result in
@@ -332,6 +353,7 @@ enum PluginStore {
                     remote = list.filter { isValidID($0.id) }
                     remoteRaw = rawCatalog(data)
                     catalogError = nil
+                    refreshedAt = Date()
                     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     try? data.write(to: cacheURL, options: .atomic)
                     DispatchQueue.main.async(execute: notifyUpdates)
@@ -858,7 +880,7 @@ final class PluginList: NSView {
             list.bottomAnchor.constraint(equalTo: document.bottomAnchor),
         ])
         reload()
-        PluginStore.refreshCatalog()
+        PluginStore.refreshCatalog(maxAge: 300)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1111,6 +1133,7 @@ final class PluginPage: NSView {
 
 final class Highlighter {
     private let context = JSContext()!
+    private let queue = DispatchQueue(label: "\(appName).highlight", qos: .userInitiated)
     private let function: JSValue
     private let paletteFunction: JSValue?
     private let name: String
@@ -1147,14 +1170,23 @@ final class Highlighter {
 
     static func needsWindow(_ length: Int) -> Bool { length > windowThreshold }
 
-    func spans(_ text: String, file: URL, visible: NSRange? = nil) -> [(range: NSRange, color: NSColor)] {
-        guard failures < Self.maxFailures else { return [] }
+    private struct Job {
+        let source: String
+        let offset: Int
+        let length: Int
+        let ext: String
+        let name: String
+        let palette: [NSColor]
+    }
+
+    private func prepare(_ text: String, file: URL, visible: NSRange?) -> Job? {
+        guard failures < Self.maxFailures else { return nil }
         let whole = text as NSString
         let length = whole.length
         var source = text
         var offset = 0
         if Self.needsWindow(length) {
-            guard let visible else { return [] }
+            guard let visible else { return nil }
             let start = max(visible.location - Self.windowMargin, 0)
             let end = min(NSMaxRange(visible) + Self.windowMargin, length)
             let range = whole.lineRange(for: NSRange(location: start, length: max(end - start, 0)))
@@ -1165,30 +1197,57 @@ final class Highlighter {
         if let custom = Settings.tokenPalette {
             for (i, color) in custom.enumerated() where palette.indices.contains(i) { if let color { palette[i] = color } }
         }
+        return Job(source: source, offset: offset, length: length, ext: file.pathExtension.lowercased(),
+                   name: file.lastPathComponent.lowercased(), palette: palette)
+    }
+
+    private func evaluate(_ job: Job) -> (spans: [(range: NSRange, color: NSColor)], exception: String?) {
         context.exception = nil
-        let result = function.call(withArguments: [source, file.pathExtension.lowercased(), file.lastPathComponent.lowercased()])
-        if let exception = context.exception {
-            failures += 1
-            if !reported {
-                reported = true
-                PluginFault.report(name, exception.toString(), stopped: failures >= Self.maxFailures)
-            } else if failures >= Self.maxFailures {
-                PluginFault.report(name, exception.toString(), stopped: true)
-            }
-            return []
-        }
-        failures = 0
-        guard let numbers = result?.toArray() as? [NSNumber] else { return [] }
+        let result = function.call(withArguments: [job.source, job.ext, job.name])
+        if let exception = context.exception { return ([], exception.toString()) }
+        guard let numbers = result?.toArray() as? [NSNumber] else { return ([], nil) }
         var spans: [(range: NSRange, color: NSColor)] = []
         spans.reserveCapacity(numbers.count / 3)
         var i = 0
         while i + 2 < numbers.count {
-            let start = numbers[i].intValue + offset, count = numbers[i + 1].intValue, kind = numbers[i + 2].intValue
+            let start = numbers[i].intValue + job.offset, count = numbers[i + 1].intValue, kind = numbers[i + 2].intValue
             i += 3
-            guard start >= offset, count > 0, start + count <= length, palette.indices.contains(kind) else { continue }
-            spans.append((NSRange(location: start, length: count), palette[kind]))
+            guard start >= job.offset, count > 0, start + count <= job.length, job.palette.indices.contains(kind) else { continue }
+            spans.append((NSRange(location: start, length: count), job.palette[kind]))
         }
-        return spans
+        return (spans, nil)
+    }
+
+    private func finish(_ exception: String?) {
+        guard let exception else {
+            failures = 0
+            return
+        }
+        failures += 1
+        if !reported {
+            reported = true
+            PluginFault.report(name, exception, stopped: failures >= Self.maxFailures)
+        } else if failures >= Self.maxFailures {
+            PluginFault.report(name, exception, stopped: true)
+        }
+    }
+
+    func spans(_ text: String, file: URL, visible: NSRange? = nil) -> [(range: NSRange, color: NSColor)] {
+        guard let job = prepare(text, file: file, visible: visible) else { return [] }
+        let result = queue.sync { evaluate(job) }
+        finish(result.exception)
+        return result.spans
+    }
+
+    func spans(_ text: String, file: URL, visible: NSRange?, completion: @escaping ([(range: NSRange, color: NSColor)]) -> Void) {
+        guard let job = prepare(text, file: file, visible: visible) else { return completion([]) }
+        queue.async {
+            let result = self.evaluate(job)
+            DispatchQueue.main.async {
+                self.finish(result.exception)
+                completion(result.spans)
+            }
+        }
     }
 }
 
@@ -1269,7 +1328,7 @@ final class PluginManagerView: NSView {
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .pluginsChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .settingsChanged, object: nil)
         reload()
-        PluginStore.refreshCatalog()
+        PluginStore.refreshCatalog(maxAge: 300)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1399,8 +1458,9 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     private let barTitle: NSTextField
     private let modeKey: String
     private let base: URL
-    private let context = JSContext()!
+    private let context: JSContext
     private let renderer: JSValue
+    private static var renderers: [String: (context: JSContext, render: JSValue)] = [:]
     private let split = NSSplitView()
     private let code: NSView
     private let preview: WKWebView
@@ -1415,9 +1475,17 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
 
     init?(info: PluginInfo, folder: URL, file: URL, code: NSView) {
         guard let script = try? String(contentsOf: folder.appendingPathComponent("main.js"), encoding: .utf8) else { return nil }
-        context.evaluateScript(script, withSourceURL: folder.appendingPathComponent("main.js"))
-        guard context.exception == nil, let render = context.objectForKeyedSubscript("render"), render.isObject else { return nil }
-        renderer = render
+        let key = folder.path + "\n" + script
+        if let cached = Self.renderers[key] {
+            (context, renderer) = cached
+        } else {
+            let context = JSContext()!
+            context.evaluateScript(script, withSourceURL: folder.appendingPathComponent("main.js"))
+            guard context.exception == nil, let render = context.objectForKeyedSubscript("render"), render.isObject else { return nil }
+            Self.renderers = Self.renderers.filter { !$0.key.hasPrefix(folder.path + "\n") }
+            Self.renderers[key] = (context, render)
+            (self.context, renderer) = (context, render)
+        }
         base = LocalFileScheme.url(for: file.deletingLastPathComponent())
         self.code = code
         id = info.id

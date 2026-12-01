@@ -80,7 +80,7 @@ private final class GuideView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let textView, unit > 0, let layout = textView.layoutManager, let container = textView.textContainer else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         guard text.length > 0 else { return }
         let origin = textView.textContainerOrigin
         let padding = container.lineFragmentPadding
@@ -146,7 +146,7 @@ final class IndentGuidesAddon: NSObject, TextAddon {
 
     private func measure() {
         guard let textView = code?.textView else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let setting = PluginStore.setting(Self.pluginID, "size")
         let fixed = setting.flatMap { Int($0) }
         let tabs = text.length > 0 && text.range(of: "\n\t").location != NSNotFound && text.range(of: "\n  ").location == NSNotFound
@@ -164,7 +164,7 @@ final class IndentGuidesAddon: NSObject, TextAddon {
             guides.activeLevel = nil
             return
         }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let caret = min(textView.selectedRange().location, text.length)
         guard text.length > 0 else { guides.activeLevel = nil; return }
         let line = text.lineRange(for: NSRange(location: caret, length: 0))

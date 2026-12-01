@@ -6,11 +6,14 @@ NAME="FlareStackIDE"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 BASE_VERSION="${VERSION#v}"
 VERSION="$BASE_VERSION${VERSION_SUFFIX:-}"
-ARCHS="${ARCHS:-arm64 x86_64}"
+ARCH="${TARGET_ARCH:-arm64}"
+ARCHS="${PLUGIN_ARCHS:-arm64 x86_64}"
 read -r -a ARCH_LIST <<< "$ARCHS"
-MAIN_ARCH="${ARCH_LIST[0]}"
+case "$ARCH" in arm64|x86_64) ;; *) echo "TARGET_ARCH は arm64 か x86_64: $ARCH" >&2; exit 1 ;; esac
+[[ " $ARCHS " == *" $ARCH "* ]] || { echo "PLUGIN_ARCHS に $ARCH がありません: $ARCHS" >&2; exit 1; }
+APP="$ROOT/build/$ARCH/$NAME.app"
 ICONSET="$ROOT/build/AppIcon.iconset"
-STEPS=$((6 + 2 * ${#ARCH_LIST[@]}))
+STEPS=$((7 + ${#ARCH_LIST[@]}))
 STEP=0
 
 progress() {
@@ -29,20 +32,28 @@ progress "準備"
 rm -rf "$ICONSET" "$ROOT/build/$NAME.app" "$ROOT/build/module/$NAME.swiftmodule"
 mkdir -p "$ICONSET"
 
-for arch in "${ARCH_LIST[@]}"; do
-    APP="$ROOT/build/$arch/$NAME.app"
-    MODULE="$ROOT/build/module/$arch"
-    progress "コンパイル中 (swiftc, $arch)"
-    rm -rf "$APP" "$MODULE"
-    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$MODULE"
-    swiftc -target "$arch-apple-macos13" -O -enable-testing -module-name "$NAME" -emit-executable \
-        -emit-module-path "$MODULE/$NAME.swiftmodule" "$ROOT"/Sources/*.swift \
-        -o "$APP/Contents/MacOS/$NAME" -Xlinker -export_dynamic
+progress "コンパイル中 (swiftc, $ARCH)"
+MODULE="$ROOT/build/module/$ARCH"
+rm -rf "$APP" "$MODULE"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$MODULE"
+swiftc -target "$ARCH-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-executable \
+    -emit-module-path "$MODULE/$NAME.swiftmodule" "$ROOT"/Sources/*.swift \
+    -o "$APP/Contents/MacOS/$NAME" -Xlinker -export_dynamic
 
-    SERVICE="$APP/Contents/XPCServices/FlareStackPluginHost.xpc/Contents"
-    mkdir -p "$SERVICE/MacOS"
-    swiftc -target "$arch-apple-macos13" -O -module-name FlareStackPluginHost "$ROOT"/Worker/*.swift -o "$SERVICE/MacOS/FlareStackPluginHost"
-    cat > "$SERVICE/Info.plist" <<PLIST
+for arch in "${ARCH_LIST[@]}"; do
+    [ "$arch" = "$ARCH" ] && continue
+    progress "プラグイン用の swiftmodule ($arch)"
+    MODULE="$ROOT/build/module/$arch"
+    rm -rf "$MODULE"
+    mkdir -p "$MODULE"
+    swiftc -target "$arch-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-module \
+        -emit-module-path "$MODULE/$NAME.swiftmodule" "$ROOT"/Sources/*.swift
+done
+
+SERVICE="$APP/Contents/XPCServices/FlareStackPluginHost.xpc/Contents"
+mkdir -p "$SERVICE/MacOS"
+swiftc -target "$ARCH-apple-macos13" -O -wmo -module-name FlareStackPluginHost "$ROOT"/Worker/*.swift -o "$SERVICE/MacOS/FlareStackPluginHost"
+cat > "$SERVICE/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -60,7 +71,6 @@ for arch in "${ARCH_LIST[@]}"; do
 </dict>
 </plist>
 PLIST
-done
 
 progress "プラグインのコンパイル (plugins/*/plugin.dylib)"
 STAMPS="$ROOT/build/plugin-stamps"
@@ -83,10 +93,10 @@ for dir in "$ROOT"/plugins/*/; do
         out="$OBJS/$arch/$id.dylib"
         mkdir -p "$OBJS/$arch"
         if grep -q '"abi": *"c"' "$dir/plugin.json" 2>/dev/null; then
-            swiftc -target "$arch-apple-macos13" -O -emit-library -module-name "FSPlugin_${id//-/_}" \
+            swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" \
                 "${sources[@]}" "$ROOT"/PluginKit/CAPI/*.swift -o "$out"
         else
-            swiftc -target "$arch-apple-macos13" -O -emit-library -module-name "FSPlugin_${id//-/_}" -I "$ROOT/build/module/$arch" \
+            swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" -I "$ROOT/build/module/$arch" \
                 "${sources[@]}" "$ROOT"/PluginKit/*.swift -o "$out" -Xlinker -undefined -Xlinker dynamic_lookup
         fi
         slices+=("$out")
@@ -94,7 +104,7 @@ for dir in "$ROOT"/plugins/*/; do
     lipo -create "${slices[@]}" -output "$dir/plugin.dylib"
     printf '%s' "$stamp" > "$STAMPS/$id"
 done
-MODULE="$ROOT/build/module/$MAIN_ARCH"
+MODULE="$ROOT/build/module/$ARCH"
 
 json() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
 jsonlist() { local out="" a; for a in "$@"; do out+="${out:+,}$(json "$a")"; done; printf '%s' "$out"; }
@@ -111,14 +121,14 @@ emit() {
 }
 {
     printf '['
-    emit "$(jsonlist swiftc -target "$MAIN_ARCH-apple-macos13" -sdk "$SDK" -enable-testing -module-name "$NAME" "$ROOT"/Sources/*.swift)" "$ROOT"/Sources/*.swift
+    emit "$(jsonlist swiftc -target "$ARCH-apple-macos13" -sdk "$SDK" -enable-testing -module-name "$NAME" "$ROOT"/Sources/*.swift)" "$ROOT"/Sources/*.swift
     kit=("$ROOT"/PluginKit/*.swift)
     pending=("${kit[@]}")
     for dir in "$ROOT"/plugins/*/; do
         sources=("$dir"*.swift)
         [ -e "${sources[0]}" ] || continue
         id="$(basename "$dir")"
-        emit "$(jsonlist swiftc -target "$MAIN_ARCH-apple-macos13" -sdk "$SDK" -module-name "FSPlugin_${id//-/_}" -I "$MODULE" "${sources[@]}" "${kit[@]}")" \
+        emit "$(jsonlist swiftc -target "$ARCH-apple-macos13" -sdk "$SDK" -module-name "FSPlugin_${id//-/_}" -I "$MODULE" "${sources[@]}" "${kit[@]}")" \
             "${sources[@]}" ${pending[@]+"${pending[@]}"}
         pending=()
     done
@@ -176,41 +186,33 @@ cat > "$ROOT/build/Info.plist" <<PLIST
 </plist>
 PLIST
 
-for arch in "${ARCH_LIST[@]}"; do
-    APP="$ROOT/build/$arch/$NAME.app"
-    cp "$ROOT/build/Info.plist" "$APP/Contents/Info.plist"
-    cp "$ROOT/build/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-    cp "$ROOT/data/pics/interpolate.png" "$APP/Contents/Resources/interpolate.png"
-    if [ -n "${BUNDLE_PLUGINS:-}" ]; then
-        BUNDLED="$APP/Contents/Resources/Plugins"
-        mkdir -p "$BUNDLED"
-        for dir in "$ROOT"/plugins/*/; do
-            [ -f "$dir/plugin.json" ] || continue
-            id="$(basename "$dir")"
-            ditto "$dir" "$BUNDLED/$id"
-            find "$BUNDLED/$id" -name '*.swift' -delete
-        done
-        date +%s > "$BUNDLED/.build-stamp"
-    fi
-done
+cp "$ROOT/build/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/build/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$ROOT/data/pics/interpolate.png" "$APP/Contents/Resources/interpolate.png"
+if [ -n "${BUNDLE_PLUGINS:-}" ]; then
+    BUNDLED="$APP/Contents/Resources/Plugins"
+    mkdir -p "$BUNDLED"
+    for dir in "$ROOT"/plugins/*/; do
+        [ -f "$dir/plugin.json" ] || continue
+        id="$(basename "$dir")"
+        ditto "$dir" "$BUNDLED/$id"
+        find "$BUNDLED/$id" -name '*.swift' -delete
+    done
+    date +%s > "$BUNDLED/.build-stamp"
+fi
 rm -f "$ROOT/build/Info.plist" "$ROOT/build/AppIcon.icns"
 
-DMGS=()
-for arch in "${ARCH_LIST[@]}"; do
-    progress "dmg 作成中 ($arch)"
-    APP="$ROOT/build/$arch/$NAME.app"
-    DMG="$ROOT/$NAME-$BASE_VERSION-$arch${VERSION_SUFFIX:-}.dmg"
-    STAGE="$ROOT/build/dmg-$arch"
-    rm -rf "$STAGE" "$DMG" "$DMG.sig"
-    mkdir -p "$STAGE"
-    cp -R "$APP" "$STAGE/"
-    ln -s /Applications "$STAGE/Applications"
-    hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" 2> >(grep -v deprecated >&2) >/dev/null
-    rm -rf "$STAGE"
-    swift "$ROOT/tools/manifest.swift" --sign "$DMG"
-    DMGS+=("$DMG")
-done
+progress "dmg 作成中 ($ARCH)"
+DMG="$ROOT/$NAME-$BASE_VERSION-$ARCH${VERSION_SUFFIX:-}.dmg"
+STAGE="$ROOT/build/dmg-$ARCH"
+rm -rf "$STAGE" "$DMG" "$DMG.sig"
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" 2> >(grep -v deprecated >&2) >/dev/null
+rm -rf "$STAGE"
+swift "$ROOT/tools/manifest.swift" --sign "$DMG"
 progress "完了"
 
-for arch in "${ARCH_LIST[@]}"; do echo "Built $ROOT/build/$arch/$NAME.app ($VERSION, $arch)"; done
-for dmg in "${DMGS[@]}"; do echo "Built $dmg"; done
+echo "Built $APP ($VERSION, $ARCH)"
+echo "Built $DMG"

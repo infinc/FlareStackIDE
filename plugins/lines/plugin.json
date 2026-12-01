@@ -1,7 +1,7 @@
 {
   "id": "lines",
   "name": "Lines",
-  "version": "1.11",
+  "version": "1.12",
   "author": "FlareStackIDE",
   "symbol": "list.number",
   "summary": "ファイル編集画面の左側に行数を表示",
@@ -14,9 +14,9 @@
     { "key": "width", "title": "列の幅", "type": "number", "min": 24, "max": 120 },
     { "key": "lineSpacing", "title": "行間", "type": "number", "min": 0, "max": 20 }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
     "README.md": "7ef1acc83e6eb36e98f05ffc90e3a29b98a36327aafada9d87379915496af899",
-    "plugin.dylib": "8d7db6d5c2d4058b0a430305ab3b4d39ac97ea14c1b0cacbbc0911207834addc"
+    "plugin.dylib": "684c81561b55187055bf6dd78f51aa81a8ff838714d5f84e69f58999825ca3e9"
   }
 }

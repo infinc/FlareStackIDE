@@ -57,6 +57,7 @@ final class StickyView: NSView {
 final class StickyScrollAddon: NSObject, TextAddon {
     private weak var code: CodeEditing?
     private let view: StickyView
+    private var shown: (headers: [Int], frame: NSRect)?
     private var scopes: [StickyScope] = []
     private var starts = [0]
     private var work: DispatchWorkItem?
@@ -72,19 +73,18 @@ final class StickyScrollAddon: NSObject, TextAddon {
         clip.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: NSView.boundsDidChangeNotification, object: clip)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: NSView.frameDidChangeNotification, object: clip)
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .settingsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: .settingsChanged, object: nil)
         analyze()
     }
 
     private func analyze() {
         guard let textView = code?.textView else { return }
-        let text = textView.string
-        let ns = text as NSString
         starts = [0]
         scopes = []
-        if ns.length <= Highlighter.limit {
+        shown = nil
+        if textView.codeLength <= Highlighter.limit {
             starts = LineIndex.starts(of: textView)
-            scopes = StickyScopes.find(in: text)
+            scopes = StickyScopes.find(in: textView.string)
         }
         refresh()
     }
@@ -103,7 +103,7 @@ final class StickyScrollAddon: NSObject, TextAddon {
 
     private func attributed(_ line: Int) -> NSAttributedString {
         guard let textView = code?.textView, let layout = textView.layoutManager else { return NSAttributedString() }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let start = starts[line]
         let end = line + 1 < starts.count ? starts[line + 1] - 1 : text.length
         let range = NSRange(location: start, length: max(end - start, 0))
@@ -118,15 +118,26 @@ final class StickyScrollAddon: NSObject, TextAddon {
         return result
     }
 
+    @objc private func settingsChanged() {
+        shown = nil
+        refresh()
+    }
+
     @objc private func refresh() {
         guard let code else { return }
         let clip = code.scrollView.contentView
         let top = clip.bounds.minY
-        guard !scopes.isEmpty, top > 0 else { return view.show([], frame: clip.frame) }
+        guard !scopes.isEmpty, top > 0 else {
+            shown = nil
+            return view.show([], frame: clip.frame)
+        }
         var active: [StickyScope] = []
         for _ in 0..<3 {
             active = StickyScopes.active(scopes, line: line(atY: top + CGFloat(active.count) * Settings.lineHeight))
         }
+        let key = (active.map(\.header), clip.frame)
+        if let shown, shown.headers == key.0, shown.frame == key.1 { return }
+        shown = key
         view.show(active.map { ($0.header, attributed($0.header)) }, frame: clip.frame)
     }
 
