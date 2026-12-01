@@ -1,7 +1,7 @@
 {
   "id": "font-preview",
   "name": "Font Preview",
-  "version": "1.1",
+  "version": "1.3",
   "author": "FlareStackIDE",
   "symbol": "textformat",
   "summary": "フォントファイルの見本・文字・グリフを表示",
@@ -12,9 +12,9 @@
   "settings": [
     { "key": "sample", "title": "見本の文字", "type": "string", "default": "The quick brown fox jumps over the lazy dog. 0123456789" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
-    "README.md": "83a0d78de838f209bc8cbfc0e6288c8b5672b2c55b44262c5525bbff8d26d4d8",
-    "plugin.dylib": "92f705b5b3c566cc91efe6e2bcb6ea90054d7057d0a83d7f3544b42b4a23a23c"
+    "README.md": "09c8b3616a712a9bab423d1e7fb9889de2a0c7f822ef8579d35f4309d5c235af",
+    "plugin.dylib": "6c73940c1c6a48abe976ecdc812da3a2d014078677e1b470254a97e097454cdf"
   }
 }

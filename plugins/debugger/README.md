@@ -1,6 +1,6 @@
 # Debugger
 
-Debug Adapter Protocol（DAP）でデバッガとつなぎ、ブレークポイントで止めて、呼び出し履歴・変数・式の評価を確かめます。
+Debug Adapter Protocol（DAP）でデバッガとつなぎ、ブレークポイントで止めて、呼び出し履歴・変数・式の評価を確かめるプラグインです。
 
 ## 使い方
 
@@ -11,14 +11,28 @@ Debug Adapter Protocol（DAP）でデバッガとつなぎ、ブレークポイ�
 
 デバッグコンソールの入力欄に式を書いて Enter を押すと、選んでいるフレームで評価します。
 
+## 条件付きブレークポイント・ログポイント
+
+行番号を右クリックすると、その行のブレークポイントを編集できます。
+
+| 項目 | 内容 |
+|---|---|
+| 条件 | 式が真のときだけ止まる（例: `x > 3`） |
+| 回数 | 指定した回数に達したときに止まる（例: `5`） |
+| ログ | 止まらずにデバッグコンソールへ出力する（例: `x = {x}`） |
+
+条件付きは中に白い点のある赤い丸、ログポイントは赤いひし形で表示します。デバッガーが対応していない項目は、デバッグ中は入力できません（デバッガーにも送りません）。
+
 ## 対応している言語
 
 | 種類 | デバッガ | 準備 |
 |---|---|---|
 | Python（.py） | debugpy | `python3 -m pip install debugpy` |
-| Swift / C / C++ / Objective-C / Rust / Go など | lldb-dap（Xcode に同梱） | デバッグ情報付きでビルドした実行ファイル（`swiftc -g` など）。開始のときに選び、プロジェクトごとに覚えます |
+| Go（.go） | Delve（`dlv dap`） | `go install github.com/go-delve/delve/cmd/dlv@latest`。今のファイルのフォルダをパッケージとしてビルドして実行します。dlv がなければ lldb-dap を使います |
+| JavaScript（.js / .mjs / .cjs） | vscode-js-debug（v1.140.1 で確認） | Node.js と、[vscode-js-debug の Releases](https://github.com/microsoft/vscode-js-debug/releases) の `js-debug-dap-v1.140.1.tar.gz` を展開したもの。設定「js-debug（dapDebugServer.js）のパス」に `js-debug/src/dapDebugServer.js` を入れます。TypeScript は未対応 |
+| Swift / C / C++ / Objective-C / Rust など | lldb-dap（Xcode に同梱） | デバッグ情報付きでビルドした実行ファイル（`swiftc -g` など）。開始のときに選び、プロジェクトごとに覚えます |
 
-Python のコマンドと lldb-dap の場所は、プラグインの設定で変えられます。
+Python のコマンド・dlv・js-debug・lldb-dap の場所は、プラグインの設定で変えられます。Delve と js-debug とは 127.0.0.1 の空いているポートで TCP でつなぎます（外部には公開しません）。js-debug は実行するプログラムごとに子セッション（同じポートへの2本目の接続）を作るので、ブレークポイント・停止・変数は子セッションで扱います。
 
 ## 制限
 
@@ -26,6 +40,22 @@ Python のコマンドと lldb-dap の場所は、プラグインの設定で変
 - 編集で行がずれても、ブレークポイントの行番号は自動では動きません
 
 ## 更新履歴
+
+### v1.3
+
+- Intel Mac（x86_64）への対応
+
+### v1.2
+
+- README の文章の見直し
+
+### v1.1
+
+- 行番号の右クリックで条件付きブレークポイント・回数の条件・ログポイントを編集
+- Go を Delve（dlv dap、TCP）でデバッグ
+- JavaScript を vscode-js-debug でデバッグ（startDebugging の子セッションに対応）
+- デバッグコンソールに telemetry の出力を出さない
+- デバッガーが応答しないときのタイムアウト（10秒、起動は30秒）
 
 ### v1.0
 

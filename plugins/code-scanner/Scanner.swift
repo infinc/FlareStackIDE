@@ -87,6 +87,7 @@ final class CodeScanner {
     static let marksChanged = PluginEvent.lineMarks
     static let marksRequest = PluginEvent.lineMarksRequest
     private let context = JSContext()!
+    private let queue = DispatchQueue(label: "\(appName).code-scanner", qos: .utility)
     private let checker: JSValue?
     private let diagnose: JSValue?
     private let parse: JSValue?
@@ -123,19 +124,29 @@ final class CodeScanner {
         let ext = url.pathExtension.lowercased(), name = url.lastPathComponent.lowercased()
         let token = (generation[url] ?? 0) + 1
         generation[url] = token
-        context.exception = nil
-        let local = items(diagnose?.call(withArguments: [text, ext, name, url.deletingLastPathComponent().path]))
-        let spec = ExternalDiagnostics.handles(url) ? nil : checker?.call(withArguments: [ext, name]).flatMap { $0.isObject ? $0.toDictionary() : nil }
-        guard let args = spec?["args"] as? [String], !args.isEmpty else {
-            return completion(Self.convert(local, text: text, url: url))
-        }
-        let format = spec?["format"] as? String ?? "gcc"
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let output = Self.run(args, text: text, url: url)
+        let external = ExternalDiagnostics.handles(url)
+        let finish = { [weak self] (result: [Diagnostic]) in
             DispatchQueue.main.async {
                 guard let self, self.generation[url] == token else { return }
-                let parsed = output.map { self.items(self.parse?.call(withArguments: [$0, format, url.lastPathComponent])) } ?? []
-                completion(Self.convert(local + parsed, text: text, url: url))
+                completion(result)
+            }
+        }
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.context.exception = nil
+            let local = self.items(self.diagnose?.call(withArguments: [text, ext, name, url.deletingLastPathComponent().path]))
+            let spec = external ? nil : self.checker?.call(withArguments: [ext, name]).flatMap { $0.isObject ? $0.toDictionary() : nil }
+            guard let args = spec?["args"] as? [String], !args.isEmpty else {
+                return finish(Self.convert(local, text: text, url: url))
+            }
+            let format = spec?["format"] as? String ?? "gcc"
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let output = Self.run(args, text: text, url: url)
+                self?.queue.async { [weak self] in
+                    guard let self else { return }
+                    let parsed = output.map { self.items(self.parse?.call(withArguments: [$0, format, url.lastPathComponent])) } ?? []
+                    finish(Self.convert(local + parsed, text: text, url: url))
+                }
             }
         }
     }

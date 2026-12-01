@@ -1,16 +1,16 @@
 {
   "id": "interpolate-code",
   "name": "Interpolate Code",
-  "version": "1.6",
+  "version": "1.9",
   "author": "FlareStackIDE",
   "symbol": "curlybraces",
   "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
   "fileExtensions": [],
   "category": "編集",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
-    "README.md": "b03536e7aff3e33886fa7d0f469d1d2911ef2ab99c1091f43bc523f9b8b57c5b",
-    "plugin.dylib": "710ac39ef71a5c4683dfd2d80a9bd5c260c7c696ce8e925700ff13b624ffe7b8"
+    "README.md": "16b98aaa894fac9ddf6e3b7b0ab8a88bc3f3034685001b9b54856ac0d3f30ff8",
+    "plugin.dylib": "86a6db5287a09142a397670da9b0498aa033a7f13b768d5872897a001ffb1a74"
   }
 }

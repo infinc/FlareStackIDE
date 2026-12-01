@@ -84,7 +84,7 @@ extension EditorWindowController {
 
     func treeDiffers(_ paths: Set<String>) -> Bool {
         guard !paths.isEmpty else { return false }
-        let base = realpath(root.url.path, nil).map { defer { free($0) }; return String(cString: $0) } ?? root.url.standardizedFileURL.path
+        let base = realpath(root.url.path, nil).map { resolved in defer { free(resolved) }; return String(cString: resolved) } ?? root.url.standardizedFileURL.path
         var info = stat()
         let exists = { (path: String) in lstat(path, &info) == 0 }
         guard root.isDirectory else {

@@ -103,21 +103,38 @@ enum ProjectSearch {
         }
     }
 
-    static func apply(_ plan: [Replacement]) throws -> [URL: Data] {
+    struct Applied {
         var originals: [URL: Data] = [:]
-        for item in plan {
-            let data = try TextFile.write(item.text, to: item.url, format: item.format, atomically: true)
-            LocalHistory.record(item.url, data: data, merge: false, previous: item.original)
-            originals[item.url] = item.original
-        }
-        return originals
+        var written: [URL: Data] = [:]
+        var skipped: [URL] = []
     }
 
-    static func restore(_ originals: [URL: Data]) throws {
-        for (url, data) in originals {
+    static func apply(_ plan: [Replacement]) throws -> Applied {
+        var applied = Applied()
+        for item in plan {
+            guard (try? Data(contentsOf: item.url)) == item.original else {
+                applied.skipped.append(item.url)
+                continue
+            }
+            let data = try TextFile.write(item.text, to: item.url, format: item.format, atomically: true)
+            LocalHistory.record(item.url, data: data, merge: false, previous: item.original)
+            applied.originals[item.url] = item.original
+            applied.written[item.url] = data
+        }
+        return applied
+    }
+
+    static func restore(_ applied: Applied) throws -> [URL] {
+        var skipped: [URL] = []
+        for (url, data) in applied.originals {
+            guard (try? Data(contentsOf: url)) == applied.written[url] else {
+                skipped.append(url)
+                continue
+            }
             try data.write(to: url, options: .atomic)
             LocalHistory.record(url, data: data, merge: false)
         }
+        return skipped
     }
 }
 

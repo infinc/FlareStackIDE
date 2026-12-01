@@ -56,6 +56,20 @@ enum HostAPI {
 
     fileprivate static func copy(_ text: String?) -> UnsafeMutablePointer<CChar>? { text.flatMap { strdup($0) } }
 
+    fileprivate static func caller() -> String? {
+        for address in Thread.callStackReturnAddresses.dropFirst() {
+            var info = Dl_info()
+            guard let pointer = UnsafeRawPointer(bitPattern: address.uintValue), dladdr(pointer, &info) != 0, let name = info.dli_fname else { continue }
+            let parts = String(cString: name).split(separator: "/")
+            if parts.count >= 3, parts[parts.count - 1] == NativePlugins.binary, parts[parts.count - 3] == "Plugins" {
+                return String(parts[parts.count - 2])
+            }
+        }
+        return nil
+    }
+
+    fileprivate static func allows(_ plugin: String) -> Bool { caller().map { $0 == plugin } ?? true }
+
     fileprivate static func register(_ id: String, _ title: String, _ callback: Callback, _ context: UnsafeMutableRawPointer?) -> Int32 {
         guard let plugin = loading else { return -1 }
         commands.removeAll { $0.plugin == plugin && $0.id == id }
@@ -123,7 +137,7 @@ func flarestackHostOpenLocation(_ path: UnsafePointer<CChar>?, _ line: Int32, _ 
 
 @_cdecl("flarestack_host_setting")
 func flarestackHostSetting(_ plugin: UnsafePointer<CChar>?, _ key: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
-    guard let plugin = HostAPI.text(plugin), let key = HostAPI.text(key) else { return nil }
+    guard let plugin = HostAPI.text(plugin), let key = HostAPI.text(key), HostAPI.allows(plugin) else { return nil }
     return HostAPI.copy(PluginStore.setting(plugin, key))
 }
 
@@ -138,6 +152,9 @@ func flarestackHostPostEvent(_ name: UnsafePointer<CChar>?, _ json: UnsafePointe
 func flarestackHostWorkerCall(_ plugin: UnsafePointer<CChar>?, _ json: UnsafePointer<CChar>?,
                               _ reply: HostAPI.WorkerReply?, _ context: UnsafeMutableRawPointer?) {
     guard let plugin = HostAPI.text(plugin), let reply else { return }
+    guard HostAPI.allows(plugin) else {
+        return "\(plugin) のワーカーは呼び出せません".withCString { reply(context, nil, $0) }
+    }
     let request = HostAPI.text(json).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
     PluginWorker.call(plugin, request) { result in
         switch result {

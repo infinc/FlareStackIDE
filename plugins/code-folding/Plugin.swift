@@ -48,7 +48,7 @@ final class FoldChip: NSButton {
     }
 }
 
-final class CodeFoldingAddon: NSObject, TextAddon {
+final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
     static let pluginID = "code-folding"
     private static let marks = PluginEvent.foldMarks
     private static let marksRequest = PluginEvent.foldMarksRequest
@@ -85,7 +85,7 @@ final class CodeFoldingAddon: NSObject, TextAddon {
 
     private func range(of region: FoldRegion) -> NSRange? {
         guard let textView = code?.textView, region.start < region.end, region.end <= starts.count else { return nil }
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         let from = starts[region.start] - 1
         let to = region.end < starts.count ? starts[region.end] - 1 : length
         return to > from ? NSRange(location: from, length: to - from) : nil
@@ -95,7 +95,7 @@ final class CodeFoldingAddon: NSObject, TextAddon {
         work?.cancel()
         work = nil
         reloadStarts()
-        guard let textView = code?.textView, let url = code?.fileURL, (textView.string as NSString).length <= Highlighter.limit else {
+        guard let textView = code?.textView, let url = code?.fileURL, textView.codeLength <= Highlighter.limit else {
             regions = []
             return
         }
@@ -204,6 +204,15 @@ final class CodeFoldingAddon: NSObject, TextAddon {
         guard let found = regions.first(where: { $0.start == line }) else { return }
         fold(found)
         apply()
+    }
+
+    var commands: [PaletteCommand] {
+        [
+            PaletteCommand(id: "code-folding.fold", title: "カーソル位置を折りたたむ", detail: "⌥⌘←") { [weak self] in self?.foldAtCaret() },
+            PaletteCommand(id: "code-folding.unfold", title: "カーソル位置を展開", detail: "⌥⌘→") { [weak self] in self?.unfoldAtCaret() },
+            PaletteCommand(id: "code-folding.foldAll", title: "すべて折りたたむ", detail: "⇧⌥⌘←") { [weak self] in self?.foldAll() },
+            PaletteCommand(id: "code-folding.unfoldAll", title: "すべて展開", detail: "⇧⌥⌘→") { [weak self] in self?.unfoldAll() },
+        ]
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {

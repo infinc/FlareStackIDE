@@ -99,12 +99,13 @@ extension NativePlugin {
 
 enum NativePlugins {
     static let binary = "plugin.dylib"
-    static let apiVersion = 5
+    static let apiVersion = 6
     private typealias Entry = @convention(c) () -> Void
     private static var loaded: [String: (plugin: NativePlugin?, version: String)] = [:]
     private static var registering: NativePlugin?
     private static var restartNoted: Set<String> = []
     private static var requested: Set<String> = []
+    private static var verified: [String: (version: String, reason: String?)] = [:]
 
     static func register(_ plugin: NativePlugin) { registering = plugin }
 
@@ -137,6 +138,28 @@ enum NativePlugins {
         return plugins
     }
 
+    static func prewarm() {
+        let targets = loadOrder.compactMap { id -> (id: String, info: PluginInfo, folder: URL)? in
+            guard loaded[id] == nil, let info = PluginStore.installed(id), info.loadOnOpen != true, !PluginGuard.isDisabled(id) else { return nil }
+            let folder = PluginStore.folder(id)
+            guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(binary).path) else { return nil }
+            return (id, info, folder)
+        }
+        guard !targets.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var reasons = [String?](repeating: nil, count: targets.count)
+            reasons.withUnsafeMutableBufferPointer { buffer in
+                DispatchQueue.concurrentPerform(iterations: targets.count) { i in
+                    buffer[i] = PluginTrust.verifyInstalled(targets[i].folder, info: targets[i].info, files: [binary])
+                }
+            }
+            DispatchQueue.main.async {
+                for (i, target) in targets.enumerated() { verified[target.id] = (target.info.version, reasons[i]) }
+                _ = active
+            }
+        }
+    }
+
     private static func resolveActive() -> [NativePlugin] {
         loadOrder.compactMap { id in
             guard let info = PluginStore.installed(id) else { return nil }
@@ -155,7 +178,8 @@ enum NativePlugins {
             }
             let file = PluginStore.folder(id).appendingPathComponent(binary)
             guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-            if let reason = PluginStore.compatibility(info) ?? PluginTrust.verifyInstalled(PluginStore.folder(id), info: info, files: [binary]) {
+            let prior = verified.removeValue(forKey: id).flatMap { $0.version == info.version ? $0 : nil }
+            if let reason = PluginStore.compatibility(info) ?? (prior.map { $0.reason } ?? PluginTrust.verifyInstalled(PluginStore.folder(id), info: info, files: [binary])) {
                 loaded[id] = (nil, info.version)
                 Toasts.post("\(info.name) を読み込みませんでした", message: reason)
                 return nil
@@ -194,14 +218,21 @@ enum NativePlugins {
 
     static func fileWindow(for url: URL) -> FileWindow? { active.lazy.compactMap { $0.fileWindow(for: url) }.first }
 
+    static func request(for url: URL) {
+        let ext = url.pathExtension.lowercased()
+        let wanted = Set(PluginStore.installedIDs.filter {
+            guard let info = PluginStore.installed($0) else { return false }
+            return info.loadOnOpen == true && info.fileExtensions.contains(ext)
+        })
+        guard !wanted.isSubset(of: requested) else { return }
+        requested.formUnion(wanted)
+        invalidate()
+    }
+
     static func viewer(for url: URL) -> EditorExtension? {
         let ext = url.pathExtension.lowercased()
         let listed = Set(PluginStore.installedIDs.filter { PluginStore.installed($0)?.fileExtensions.contains(ext) == true })
-        let wanted = listed.filter { PluginStore.installed($0)?.loadOnOpen == true }
-        if !wanted.isSubset(of: requested) {
-            requested.formUnion(wanted)
-            invalidate()
-        }
+        request(for: url)
         let viewers = active.compactMap { $0 as? FileViewing & NativePlugin }
         let ordered = viewers.filter { listed.contains($0.id) } + viewers.filter { !listed.contains($0.id) }
         return ordered.lazy.compactMap { $0.viewer(for: url) }.first

@@ -9,3 +9,27 @@
 日本語の漢字と仮名
 あア漢
 左からトリガー・拡張子
+コピーできません: 
+応答がありません（10秒）
+接続できません: 
+結果が JSON ではありません
+[伏せ字]
+[メール]
+RGB 16進数 hex color background
+クラッシュ 報告 Issue GitHub crash report
+トースト toast notification size
+トースト toast test
+トースト 秒 toast notification duration
+リセット reset
+リセット reset default
+四角 棒線 cursor terminal
+大タブ アイコン 幅 サイドバー sidebar width
+大タブ 高さ ツールバー toolbar height
+折り返し wrap
+文字 色 foreground text color
+文字の大きさ pt size
+書体 等幅 font typeface
+点滅 cursor blink terminal
+背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface
+行の高さ line spacing height
+English 英語 日本語 language

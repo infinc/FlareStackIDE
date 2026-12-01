@@ -16,18 +16,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         PluginGuard.install()
-        PluginStore.installBundled()
         ButtonHover.install()
         showSplash()
         NotificationCenter.default.addObserver(self, selector: #selector(appUpdateChanged), name: .appUpdateChanged, object: nil)
         AppUpdate.shared.check()
+        PluginStore.installBundled {
+            PluginStore.refreshCatalog()
+            NativePlugins.prewarm()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.splash?.orderOut(nil)
             self?.splash = nil
             guard let self else { return }
             self.showMainWindow()
             self.launched = true
-            PluginStore.refreshCatalog()
             PluginStore.startPeriodicCheck()
             let urls = self.pendingURLs
             self.pendingURLs = []
@@ -351,7 +353,10 @@ func buildMainMenu() -> NSMenu {
     viewMenu.addItem(.separator())
     viewMenu.addItem(withTitle: "VS Code テーマを読み込む…", action: #selector(ThemeImport.importClicked(_:)), keyEquivalent: "").target = ThemeImport.shared
 
-    for (title, submenu) in [(appName, appMenu), ("ファイル", fileMenu), ("編集", editMenu), ("表示", viewMenu)] {
+    let helpMenu = NSMenu(title: "ヘルプ")
+    helpMenu.addItem(withTitle: "キーボードショートカット", action: #selector(EditorWindowController.showShortcuts(_:)), keyEquivalent: "")
+
+    for (title, submenu) in [(appName, appMenu), ("ファイル", fileMenu), ("編集", editMenu), ("表示", viewMenu), ("ヘルプ", helpMenu)] {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.submenu = submenu
         main.addItem(item)
@@ -359,6 +364,9 @@ func buildMainMenu() -> NSMenu {
     return main
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--self-test") {
+    exit(SelfTest.run(Array(CommandLine.arguments[(index + 1)...])))
+}
 L10n.install()
 let app = NSApplication.shared
 let delegate = AppDelegate()

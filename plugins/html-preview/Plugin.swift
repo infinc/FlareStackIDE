@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 @testable import FlareStackIDE
 
@@ -19,7 +20,7 @@ final class HTMLPreview: NSObject, EditorExtension, WKNavigationDelegate {
     private static let id = HTMLPreviewPlugin.pluginID
     private static let modeKey = "Plugin.\(id).Mode"
     private static let ruleID = "\(id).block"
-    private static let rules = #"[{"trigger":{"url-filter":"^(https?|wss?|ftp|file|blob):"},"action":{"type":"block"}}]"#
+    private static let rules = "[" + ["^https?:", "^wss?:", "^ftp:", "^file:", "^blob:"].map { #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
     private static var compiledRules: WKContentRuleList?
     private static let markers = [".git", "package.json"]
 
@@ -280,7 +281,13 @@ final class HTMLPreview: NSObject, EditorExtension, WKNavigationDelegate {
         if action.navigationType == .linkActivated, let url = action.request.url {
             if url.scheme == LocalFileScheme.scheme,
                let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path {
-                NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                let file = URL(fileURLWithPath: path)
+                let type = UTType(filenameExtension: file.pathExtension)
+                if let type, [UTType.html, .image, .pdf, .plainText].contains(where: type.conforms), !type.conforms(to: .script) {
+                    NSWorkspace.shared.open(file)
+                } else {
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                }
             } else if ["http", "https", "mailto"].contains(url.scheme ?? "") {
                 NSWorkspace.shared.open(url)
             }

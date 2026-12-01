@@ -1,7 +1,8 @@
 import Foundation
 
 enum Refactor {
-    private static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", "build", ".build", ".idea"]
+    private static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", "build", ".build", ".idea", "venv", ".venv",
+                                                "__pycache__", ".tox", ".mypy_cache", ".pytest_cache", "dist", "Pods", "DerivedData", "vendor", "target"]
     private static let importLine = try! NSRegularExpression(
         pattern: #"^\s*(import|from|#include|#import|@import|require|use|using|include)\b.*$|^.*\b(require|import)\s*\(.*$"#,
         options: [.anchorsMatchLines])
@@ -13,6 +14,8 @@ enum Refactor {
         let oldStem = old.deletingPathExtension().lastPathComponent
         let newStem = new.deletingPathExtension().lastPathComponent
         let e = NSRegularExpression.escapedPattern(for:)
+        let root = canonical(base), oldDir = (canonical(old) as NSString).deletingLastPathComponent
+        let python = old.pathExtension == "py" && new.pathExtension == "py" && oldStem != newStem
 
         var rules: [(NSRegularExpression, String)] = []
         if let regex = try? NSRegularExpression(pattern: #"(?<![\w.\-/])"# + e(oldName) + #"(?![\w\-])"#) {
@@ -24,12 +27,72 @@ enum Refactor {
         }
 
         for file in textFiles(in: base) {
+            let dir = (canonical(file) as NSString).deletingLastPathComponent
+            let isPython = file.pathExtension == "py"
+            guard isPython ? python : dir == oldDir else { continue }
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            let result = rewriteImports(text, rules)
-            guard result != text, (try? result.write(to: file, atomically: true, encoding: .utf8)) != nil else { continue }
+            let result = isPython
+                ? rewritePython(text, from: oldStem, to: newStem, dir: dir, oldDir: oldDir, root: root)
+                : rewriteImports(text, rules)
+            guard result != text, save(result, to: file, previous: text) else { continue }
             changed.insert(file.standardizedFileURL)
         }
         return changed.count
+    }
+
+    static func rewritePython(_ text: String, from oldStem: String, to newStem: String, dir: String, oldDir: String, root: String) -> String {
+        let e = NSRegularExpression.escapedPattern(for:)
+        guard let fromLine = try? NSRegularExpression(pattern: #"^(\s*from\s+)([\w.]+)(\s+import\s+)(.*)$"#, options: [.anchorsMatchLines]),
+              let importLine = try? NSRegularExpression(pattern: #"^(\s*import\s+)(.*)$"#, options: [.anchorsMatchLines]),
+              let word = try? NSRegularExpression(pattern: #"(?<![\w.])"# + e(oldStem) + #"(?![\w.])"#) else { return text }
+        let template = NSRegularExpression.escapedTemplate(for: newStem)
+        let sibling = dir == oldDir
+        func names(_ part: String) -> String {
+            word.stringByReplacingMatches(in: part, range: NSRange(location: 0, length: (part as NSString).length), withTemplate: template)
+        }
+        func folder(_ module: String) -> String? {
+            guard module.hasPrefix(".") else { return root + "/" + module.replacingOccurrences(of: ".", with: "/") }
+            let dots = module.prefix { $0 == "." }.count
+            var path = dir
+            for _ in 1..<dots { path = (path as NSString).deletingLastPathComponent }
+            let rest = module.dropFirst(dots)
+            return rest.isEmpty ? path : path + "/" + rest.replacingOccurrences(of: ".", with: "/")
+        }
+
+        let ns = text as NSString
+        var result = text
+        for match in fromLine.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let head = ns.substring(with: match.range(at: 1)), module = ns.substring(with: match.range(at: 2))
+            let glue = ns.substring(with: match.range(at: 3)), list = ns.substring(with: match.range(at: 4))
+            var newModule = module, newList = list
+            let target = folder(module)
+            if target == oldDir {
+                newList = names(list)
+            } else if module.hasPrefix("."), target == oldDir + "/" + oldStem {
+                newModule = String(module.dropLast(oldStem.count)) + newStem
+            } else if sibling, module == oldStem {
+                newModule = newStem
+            }
+            guard newModule != module || newList != list, let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: head + newModule + glue + newList)
+        }
+        guard sibling else { return result }
+        let current = result as NSString
+        for match in importLine.matches(in: result, range: NSRange(location: 0, length: current.length)).reversed() {
+            let head = current.substring(with: match.range(at: 1)), list = current.substring(with: match.range(at: 2))
+            let replaced = names(list)
+            guard replaced != list, let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: head + replaced)
+        }
+        return result
+    }
+
+    @discardableResult
+    private static func save(_ text: String, to file: URL, previous: String) -> Bool {
+        let data = Data(text.utf8)
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+        LocalHistory.record(file, data: data, merge: false, previous: Data(previous.utf8))
+        return true
     }
 
     private static let pathToken = try! NSRegularExpression(pattern: #"(?<=["'`(<])[^"'`()<>\s]+(?=["'`)>])"#)
@@ -89,7 +152,7 @@ enum Refactor {
                 result.replaceSubrange(current, with: value)
             }
             if file.pathExtension == "py" { result = moveModules(result, root: root, oldPath: oldPath, newPath: newPath, isDirectory: isDirectory) }
-            guard result != text, (try? result.write(to: file, atomically: true, encoding: .utf8)) != nil else { continue }
+            guard result != text, save(result, to: file, previous: text) else { continue }
             changed.insert(file.standardizedFileURL)
         }
         return changed
@@ -173,7 +236,10 @@ enum Refactor {
         guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { return [] }
         var files: [URL] = []
         for case let url as URL in walker {
-            if skipped.contains(url.lastPathComponent) { walker.skipDescendants(); continue }
+            if skipped.contains(url.lastPathComponent) || FileManager.default.fileExists(atPath: url.appendingPathComponent("pyvenv.cfg").path) {
+                walker.skipDescendants()
+                continue
+            }
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                   values.isRegularFile == true, (values.fileSize ?? 0) < 2_000_000,
                   let data = try? Data(contentsOf: url), !data.contains(0) else { continue }

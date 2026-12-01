@@ -1,16 +1,163 @@
 import AppKit
 
-private final class HiddenRanges {
+final class HiddenRanges {
     let ranges: [NSRange]
-    init(_ ranges: [NSRange]) { self.ranges = ranges }
-    func contains(_ index: Int) -> Bool { ranges.contains { NSLocationInRange(index, $0) } }
+    private let merged: [NSRange]
+
+    init(_ ranges: [NSRange]) {
+        self.ranges = ranges
+        var merged: [NSRange] = []
+        for range in ranges.sorted(by: { $0.location < $1.location }) where range.length > 0 {
+            if let last = merged.last, range.location <= NSMaxRange(last) {
+                merged[merged.count - 1] = NSUnionRange(last, range)
+            } else {
+                merged.append(range)
+            }
+        }
+        self.merged = merged
+    }
+
+    func contains(_ index: Int) -> Bool {
+        var low = 0, high = merged.count
+        while low < high {
+            let mid = (low + high) / 2
+            if NSMaxRange(merged[mid]) <= index { low = mid + 1 } else { high = mid }
+        }
+        return low < merged.count && NSLocationInRange(index, merged[low])
+    }
+}
+
+final class HighlightState {
+    var spans: [(range: NSRange, color: NSColor)] = []
+    var generation = 0
+    private(set) var edits = 0
+    private var length = 0
+    private var edited: NSRange?
+    weak var storage: NSTextStorage?
+    private var observer: NSObjectProtocol?
+
+    func watch(_ storage: NSTextStorage) {
+        guard storage !== self.storage else { return }
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        self.storage = storage
+        reset(length: storage.length)
+        observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { [weak self] _ in
+            guard storage.editedMask.contains(.editedCharacters) else { return }
+            self?.noteEdit(storage.editedRange, delta: storage.changeInLength)
+        }
+    }
+
+    func reset(length: Int) {
+        spans = []
+        edited = nil
+        self.length = length
+    }
+
+    private func noteEdit(_ range: NSRange, delta: Int) {
+        edits += 1
+        guard let old = edited else {
+            edited = range
+            return
+        }
+        let start = min(old.location, range.location)
+        let end = max(NSMaxRange(old) + max(delta, 0), NSMaxRange(range))
+        edited = NSRange(location: start, length: end - start)
+    }
+
+    private static func same(_ a: (range: NSRange, color: NSColor), _ b: (range: NSRange, color: NSColor), shift: Int = 0) -> Bool {
+        a.range.location + shift == b.range.location && a.range.length == b.range.length && a.color == b.color
+    }
+
+    func apply(_ new: [(range: NSRange, color: NSColor)], to layout: NSLayoutManager, length: Int) {
+        let whole = NSRange(location: 0, length: length)
+        let old = spans
+        let delta = length - self.length
+        var dirty = whole
+        if !old.isEmpty {
+            let limit = min(old.count, new.count)
+            var head = 0
+            while head < limit, Self.same(old[head], new[head]), edited.map({ NSMaxRange(old[head].range) <= $0.location }) ?? true { head += 1 }
+            var tail = 0
+            while tail < limit - head, Self.same(old[old.count - 1 - tail], new[new.count - 1 - tail], shift: delta),
+                  edited.map({ new[new.count - 1 - tail].range.location >= NSMaxRange($0) }) ?? true { tail += 1 }
+            var start = Int.max, end = Int.min
+            func cover(_ location: Int, _ upper: Int) {
+                start = min(start, location)
+                end = max(end, upper)
+            }
+            for span in old[head..<(old.count - tail)] {
+                cover(min(span.range.location, span.range.location + delta), max(NSMaxRange(span.range), NSMaxRange(span.range) + delta))
+            }
+            for span in new[head..<(new.count - tail)] { cover(span.range.location, NSMaxRange(span.range)) }
+            if let edited { cover(edited.location, NSMaxRange(edited)) }
+            guard start < end else {
+                spans = new
+                self.length = length
+                edited = nil
+                return
+            }
+            dirty = NSIntersectionRange(NSRange(location: max(start, 0), length: end - max(start, 0)), whole)
+        }
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: dirty)
+        for span in new {
+            let clipped = NSIntersectionRange(span.range, dirty)
+            if clipped.length > 0 { layout.addTemporaryAttribute(.foregroundColor, value: span.color, forCharacterRange: clipped) }
+        }
+        spans = new
+        self.length = length
+        edited = nil
+    }
+
+    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 }
 
 private final class BackgroundMarks {
     var owners: [String: [(range: NSRange, color: NSColor)]] = [:]
+    weak var storage: NSTextStorage?
+    var stale = true
+    private var observer: NSObjectProtocol?
+
+    func watch(_ storage: NSTextStorage) {
+        guard storage !== self.storage else { return }
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        self.storage = storage
+        stale = true
+        observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { [weak self] _ in
+            if storage.editedMask.contains(.editedCharacters) { self?.stale = true }
+        }
+    }
+
+    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+}
+
+extension NSTextView {
+    var codeLength: Int { textStorage?.length ?? 0 }
+    var codeText: NSString { textStorage?.mutableString ?? NSString() }
 }
 
 final class FixedLineHeights: NSObject, NSLayoutManagerDelegate {
+    private struct Metrics {
+        let height: CGFloat
+        let spacing: CGFloat
+        let baseline: CGFloat
+    }
+
+    private static var cached: Metrics?
+    private static let reset: Void = {
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in cached = nil }
+    }()
+
+    private static var metrics: Metrics {
+        _ = reset
+        if let cached { return cached }
+        let font = Settings.font
+        let height = Settings.lineHeight
+        let value = Metrics(height: height, spacing: Settings.lineSpacing,
+                            baseline: (height - (font.ascender - font.descender)) / 2 + font.ascender)
+        cached = value
+        return value
+    }
+
     private let hidden = NSMapTable<NSTextStorage, HiddenRanges>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
 
     func setHidden(_ ranges: [NSRange], for textView: NSTextView, invalidating: Bool = true) {
@@ -55,11 +202,10 @@ final class FixedLineHeights: NSObject, NSLayoutManagerDelegate {
     func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
                        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
                        in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
-        let font = Settings.font
-        let height = Settings.lineHeight
-        lineFragmentRect.pointee.size.height = height + Settings.lineSpacing
-        lineFragmentUsedRect.pointee.size.height = height
-        baselineOffset.pointee = (height - (font.ascender - font.descender)) / 2 + font.ascender
+        let metrics = Self.metrics
+        lineFragmentRect.pointee.size.height = metrics.height + metrics.spacing
+        lineFragmentUsedRect.pointee.size.height = metrics.height
+        baselineOffset.pointee = metrics.baseline
         return true
     }
 }
@@ -103,18 +249,31 @@ enum CodeView {
         guard let layout = textView.layoutManager, let storage = textView.textStorage else { return }
         let table = backgrounds.object(forKey: textView) ?? BackgroundMarks()
         backgrounds.setObject(table, forKey: textView)
+        table.watch(storage)
+        let old = table.owners[owner] ?? []
         table.owners[owner] = marks.isEmpty ? nil : marks
-        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
+        let whole = NSRange(location: 0, length: storage.length)
+        let dirty: [NSRange]
+        if table.stale || old.count + marks.count > 32 {
+            dirty = [whole]
+            table.stale = false
+        } else {
+            dirty = (old + marks).map { NSIntersectionRange($0.range, whole) }.filter { $0.length > 0 }
+        }
+        dirty.forEach { layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: $0) }
         for key in table.owners.keys.sorted() {
             for mark in table.owners[key] ?? [] where NSMaxRange(mark.range) <= storage.length {
-                layout.addTemporaryAttribute(.backgroundColor, value: mark.color, forCharacterRange: mark.range)
+                for area in dirty {
+                    let clipped = NSIntersectionRange(mark.range, area)
+                    if clipped.length > 0 { layout.addTemporaryAttribute(.backgroundColor, value: mark.color, forCharacterRange: clipped) }
+                }
             }
         }
     }
 
     static func center(_ textView: NSTextView, on range: NSRange) {
         guard let layout = textView.layoutManager, let container = textView.textContainer, let scroll = textView.enclosingScrollView else { return }
-        layout.ensureLayout(for: container)
+        layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(NSMaxRange(range), textView.codeLength)))
         textView.sizeToFit()
         let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         let rect = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: 0, dy: textView.textContainerOrigin.y)
@@ -126,6 +285,7 @@ enum CodeView {
 
     static func configure(_ textView: NSTextView, scroll: NSScrollView) {
         textView.layoutManager?.delegate = lineHeights
+        textView.layoutManager?.allowsNonContiguousLayout = true
         textView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         textView.isRichText = false
         textView.allowsUndo = true
@@ -188,6 +348,7 @@ enum CodeView {
     static func replaceLayoutManager(_ textView: NSTextView, with layout: NSLayoutManager) {
         let rulers = textView.enclosingScrollView?.rulersVisible
         layout.delegate = lineHeights
+        layout.allowsNonContiguousLayout = true
         textView.textContainer?.replaceLayoutManager(layout)
         if let rulers { textView.enclosingScrollView?.rulersVisible = rulers }
     }
@@ -201,14 +362,46 @@ enum CodeView {
         return layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
     }
 
+    private static let highlightStates = NSMapTable<NSTextView, HighlightState>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+
+    private static func highlightState(_ textView: NSTextView) -> HighlightState? {
+        guard let storage = textView.textStorage else { return nil }
+        let state = highlightStates.object(forKey: textView) ?? HighlightState()
+        highlightStates.setObject(state, forKey: textView)
+        state.watch(storage)
+        return state
+    }
+
     static func highlight(_ textView: NSTextView, with highlighter: Highlighter?, file: URL?) {
-        guard let layout = textView.layoutManager else { return }
-        let text = textView.string
-        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: (text as NSString).length))
+        guard let layout = textView.layoutManager, let state = highlightState(textView) else { return }
+        state.generation += 1
+        let length = textView.codeLength
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: length))
+        state.reset(length: length)
         guard let highlighter, let file else { return }
-        let visible = Highlighter.needsWindow((text as NSString).length) ? visibleRange(textView) : nil
-        for span in highlighter.spans(text, file: file, visible: visible) {
+        let visible = Highlighter.needsWindow(length) ? visibleRange(textView) : nil
+        let spans = highlighter.spans(textView.string, file: file, visible: visible)
+        for span in spans {
             layout.addTemporaryAttribute(.foregroundColor, value: span.color, forCharacterRange: span.range)
+        }
+        state.spans = spans
+    }
+
+    static func highlightLater(_ textView: NSTextView, with highlighter: Highlighter?, file: URL?, then done: @escaping () -> Void) {
+        guard let highlighter, let file, let state = highlightState(textView) else {
+            highlight(textView, with: highlighter, file: file)
+            return done()
+        }
+        state.generation += 1
+        let generation = state.generation, edits = state.edits
+        let length = textView.codeLength
+        let visible = Highlighter.needsWindow(length) ? visibleRange(textView) : nil
+        highlighter.spans(textView.string, file: file, visible: visible) { [weak textView] spans in
+            guard let textView, state.generation == generation, state.edits == edits,
+                  state.storage === textView.textStorage, textView.codeLength == length,
+                  let layout = textView.layoutManager else { return }
+            state.apply(spans, to: layout, length: length)
+            done()
         }
     }
 
@@ -335,7 +528,10 @@ final class SplitPane: NSView, NSTextViewDelegate {
     }
 
     private func syncAddons() {
-        if let current, LargeFile.isLimited(current.url) { addons.detachAll() } else { addons.sync() }
+        guard let current else { return addons.sync() }
+        if LargeFile.isLimited(current.url) { return addons.detachAll() }
+        NativePlugins.request(for: current.url)
+        addons.sync()
     }
 
     @objc private func largeFileAllowed(_ notification: Notification) {
@@ -452,7 +648,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
     }
 
     func reloadExternal(_ changed: (URL) -> Bool) {
-        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) {
+        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) && buffer.changedOnDisk {
             guard let text = buffer.diskText() else { continue }
             if buffer === current {
                 guard text != textView.string, !textView.hasMarkedText() else { continue }
@@ -527,7 +723,22 @@ final class SplitPane: NSView, NSTextViewDelegate {
         guard let ext else { return detachExtension() }
         host(ext.body, in: bodyHost)
         layoutExtensionBar()
+        if let split = ext.body as? NSSplitView {
+            NotificationCenter.default.addObserver(self, selector: #selector(codeResized), name: NSSplitView.didResizeSubviewsNotification, object: split)
+        }
+        codeResized()
         ext.update(text: textView.string)
+    }
+
+    private var codeInset: CGFloat {
+        guard ext != nil, scroll.isDescendant(of: bodyHost) else { return 0 }
+        return max(0, bodyHost.bounds.maxX - scroll.convert(scroll.bounds, to: bodyHost).maxX)
+    }
+
+    @objc private func codeResized() {
+        let inset = codeInset
+        overlayTrailing.forEach { $0.constant = -4 - overlayInset - inset }
+        floatConstraints.first { $0.firstItem === ext?.bar && $0.firstAttribute == .trailing }?.constant = -18 - overlayInset - inset
     }
 
     private func layoutExtensionBar() {
@@ -549,7 +760,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
         let ruler = scroll.rulersVisible ? scroll.verticalRulerView?.ruleThickness ?? 0 : 0
         floatConstraints = [
             bar.heightAnchor.constraint(equalToConstant: 28),
-            corner.right ? bar.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -18 - overlayInset)
+            corner.right ? bar.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -18 - overlayInset - codeInset)
                 : bar.leadingAnchor.constraint(equalTo: bodyHost.leadingAnchor, constant: 18 + ruler),
         ]
         if corner.top {
@@ -570,9 +781,11 @@ final class SplitPane: NSView, NSTextViewDelegate {
         floatConstraints = []
         ext?.bar.removeFromSuperview()
         ext = nil
+        NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification, object: nil)
         barHost.subviews.forEach { $0.removeFromSuperview() }
         barHeight.constant = 0
         host(scroll, in: bodyHost)
+        codeResized()
     }
 
     private func recolor() {
@@ -583,15 +796,23 @@ final class SplitPane: NSView, NSTextViewDelegate {
         addons.decorate(layout)
     }
 
+    private func recolorLater() {
+        recolorWork = nil
+        CodeView.highlightLater(textView, with: highlighter, file: current?.url) { [weak self] in
+            guard let self, let layout = self.textView.layoutManager else { return }
+            self.addons.decorate(layout)
+        }
+    }
+
     private func scheduleRecolor() {
         recolorWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.recolor() }
+        let work = DispatchWorkItem { [weak self] in self?.recolorLater() }
         recolorWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
     @objc private func scrolled() {
-        guard highlighter != nil, Highlighter.needsWindow((textView.string as NSString).length) else { return }
+        guard highlighter != nil, Highlighter.needsWindow(textView.codeLength) else { return }
         scheduleRecolor()
     }
 
@@ -610,10 +831,11 @@ final class SplitPane: NSView, NSTextViewDelegate {
         addons.each { $0.textChanged() }
         if highlighter != nil { scheduleRecolor() }
         guard let current, current.editable else { return }
-        current.text = textView.string
-        ext?.update(text: current.text)
+        ext?.update(text: textView.string)
         if Settings.autosaveImmediate {
-            current.scheduleSave { [weak self] in self?.onChange?() }
+            current.scheduleSave(prepare: { [weak self, weak current] in
+                if let self, let current, self.current === current { self.storeCurrent() }
+            }) { [weak self] in self?.onChange?() }
         } else {
             current.dirty = true
         }
@@ -660,7 +882,7 @@ extension SplitPane: OverlayHosting {
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
         overlays.append(view)
-        let trailing = view.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -4 - overlayInset)
+        let trailing = view.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -4 - overlayInset - codeInset)
         overlayTrailing.append(trailing)
         NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: bodyHost.topAnchor, constant: 4), trailing])
         if ext?.floating == true { layoutExtensionBar() }
@@ -676,7 +898,7 @@ extension SplitPane: OverlayHosting {
 
     func setOverlayInset(_ inset: CGFloat) {
         overlayInset = inset
-        overlayTrailing.forEach { $0.constant = -4 - inset }
+        overlayTrailing.forEach { $0.constant = -4 - inset - codeInset }
         if ext?.floating == true { layoutExtensionBar() }
     }
 }

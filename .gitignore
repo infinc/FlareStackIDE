@@ -6,7 +6,6 @@ build/
 *.dmg
 
 release.md
-debug_build.sh
 CLAUDE.md
 
 venv/
@@ -20,3 +19,5 @@ plugins/*/plugin.dylib
 worker/.wrangler/
 
 .wrangler/
+.claude/
+.yomiyasu/

@@ -66,6 +66,14 @@ enum Git {
             if (states[key]?.rawValue ?? -1) < state.rawValue { states[key] = state }
         }
 
+        let group = DispatchGroup()
+        var statusOutput = ""
+        var branchName = ""
+        DispatchQueue.global(qos: .utility).async(group: group) {
+            statusOutput = run(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=matching"], in: dir) ?? ""
+        }
+        DispatchQueue.global(qos: .utility).async(group: group) { branchName = branch(in: dir) ?? "" }
+
         let range: [String]?
         if hasUpstream(dir) {
             range = ["@{u}..HEAD"]
@@ -80,7 +88,8 @@ enum Git {
         lines(["log"] + (range ?? ["HEAD"]) + ["--since=24.hours", "--diff-filter=A", "--name-only", "--format="], in: dir)
             .forEach { mark($0, .added) }
 
-        let entries = (run(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=matching"], in: dir) ?? "")
+        group.wait()
+        let entries = statusOutput
             .split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
         var i = 0
         while i < entries.count {
@@ -98,7 +107,7 @@ enum Git {
             else if x == "A" { mark(path, .added) }
             else { mark(path, .modified) }
         }
-        return GitSnapshot(top: topPath, branch: branch(in: dir) ?? "", states: states, untrackedDirs: untrackedDirs)
+        return GitSnapshot(top: topPath, branch: branchName, states: states, untrackedDirs: untrackedDirs)
     }
 
     static func overview(for dir: URL) -> GitOverview? {

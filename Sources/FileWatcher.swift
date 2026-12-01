@@ -7,6 +7,10 @@ struct FileChanges {
     var modified: Set<String> = []
 
     var isEmpty: Bool { structural.isEmpty && !rescan && modified.isEmpty }
+
+    var gitOnly: Bool {
+        !rescan && structural.union(modified).allSatisfy { $0.contains("/.git/") || $0.hasSuffix("/.git") }
+    }
 }
 
 final class FileWatcher {

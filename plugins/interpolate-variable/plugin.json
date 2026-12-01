@@ -1,7 +1,7 @@
 {
   "id": "interpolate-variable",
   "name": "Interpolate Variable",
-  "version": "1.5",
+  "version": "1.8",
   "author": "FlareStackIDE",
   "symbol": "text.badge.plus",
   "summary": "入力中の変数名・モジュール名の候補を表示して補完",
@@ -11,9 +11,9 @@
   "settings": [
     { "key": "acceptKey", "title": "補完するキー", "type": "choice", "options": ["Tab", "Enter"], "default": "Tab" }
   ],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
-    "README.md": "a7b70fd688c7c79ae17f9fe487072ee87d822791b3ce846d15bb570453ea5c75",
-    "plugin.dylib": "84f3b5b2065cf0d208f8251ceae5b4438a2f03326567bb704d03fb60004cc422"
+    "README.md": "c6dfce1a190da6ba4c88936b87110808e6ca7c4a4299724ad4bdfeaff8f7042f",
+    "plugin.dylib": "7e5218ece7597a0fdbe45c331816cccc737ebc4f866c4c972178195698788ccd"
   }
 }

@@ -20,7 +20,22 @@ enum L10n {
     private(set) static var english = false
     private static var exact: [String: String] = [:]
     private static var reverse: [String: String] = [:]
-    private static var templates: [(regex: NSRegularExpression, value: String)] = []
+    private final class Template {
+        let prefix: String
+        let suffix: String
+        let pattern: String
+        let value: String
+        lazy var regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators])
+
+        init(_ parts: [String], value: String) {
+            prefix = parts.first ?? ""
+            suffix = parts.count > 1 ? parts.last ?? "" : ""
+            pattern = "^" + parts.map(NSRegularExpression.escapedPattern).joined(separator: "(.+?)") + "$"
+            self.value = value
+        }
+    }
+
+    private static var templates: [Template] = []
     private static var cache: [String: String] = [:]
     private static let japanese = try! NSRegularExpression(pattern: "[\\u3001\\u3002\\u3040-\\u30FF\\u3400-\\u9FFF\\uFF01-\\uFF5E]")
     private static let separators = ["\n", "　·　", " · ", "：", ": ", "、"]
@@ -79,16 +94,13 @@ enum L10n {
             guard parts.count == 2 else { continue }
             let source = unescape(parts[0]), target = unescape(parts[1])
             if source.contains("{}") {
-                let pattern = source.components(separatedBy: "{}").map(NSRegularExpression.escapedPattern).joined(separator: "(.+?)")
-                if let regex = try? NSRegularExpression(pattern: "^" + pattern + "$", options: [.dotMatchesLineSeparators]) {
-                    templates.append((regex, target))
-                }
+                templates.append(Template(source.components(separatedBy: "{}"), value: target))
             } else {
                 exact[source] = target
                 reverse[target] = source
             }
         }
-        templates.sort { $0.regex.pattern.count > $1.regex.pattern.count }
+        templates.sort { $0.pattern.count > $1.pattern.count }
     }
 
     private static func unescape(_ text: String) -> String {
@@ -115,8 +127,9 @@ enum L10n {
     private static func lookup(_ text: String) -> String {
         if let found = exact[text] { return found }
         let range = NSRange(location: 0, length: (text as NSString).length)
-        for (regex, value) in templates {
-            guard let match = regex.firstMatch(in: text, range: range) else { continue }
+        for template in templates where text.hasPrefix(template.prefix) && text.hasSuffix(template.suffix) {
+            guard let match = template.regex?.firstMatch(in: text, range: range) else { continue }
+            let value = template.value
             let groups = (1..<match.numberOfRanges).map { (text as NSString).substring(with: match.range(at: $0)) }
             var output = value
             for (i, group) in groups.enumerated() {

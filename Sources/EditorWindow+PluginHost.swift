@@ -17,7 +17,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
 
     func reveal(_ url: URL, range: NSRange) {
         if current?.url != url { open(url) }
-        guard current?.url == url, NSMaxRange(range) <= (textView.string as NSString).length else { return }
+        guard current?.url == url, NSMaxRange(range) <= textView.codeLength else { return }
         window?.makeFirstResponder(textView)
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
@@ -30,7 +30,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
 
     func setOverlayInset(_ inset: CGFloat) {
         overlayInset = inset
-        overlayTrailing.forEach { $0.constant = -4 - inset }
+        overlayTrailing.forEach { $0.constant = -4 - inset - codeInset }
         if ext?.floating == true { layoutExtensionBar() }
     }
 
@@ -38,7 +38,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
         view.translatesAutoresizingMaskIntoConstraints = false
         view.identifier = Self.overlayID
         bodyHost.superview?.addSubview(view)
-        let trailing = view.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -4 - overlayInset)
+        let trailing = view.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -4 - overlayInset - codeInset)
         overlayTrailing.append(trailing)
         NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: bodyHost.topAnchor, constant: 4), trailing])
         if ext?.floating == true { layoutExtensionBar() }

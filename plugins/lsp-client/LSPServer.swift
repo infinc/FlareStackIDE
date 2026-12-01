@@ -152,6 +152,11 @@ final class LSPServer {
     private var queued: [() -> Void] = []
     private var stopping = false
     private(set) var capabilities: [String: Any] = [:]
+
+    var incremental: Bool {
+        if let kind = capabilities["textDocumentSync"] as? Int { return kind == 2 }
+        return (capabilities["textDocumentSync"] as? [String: Any])?["change"] as? Int == 2
+    }
     var onApplyEdit: (([String: Any]) -> Bool)?
 
     init(root: URL, language: String) {

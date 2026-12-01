@@ -1,0 +1,3 @@
+# Sources/ 以外でテストに含めるファイル（ルートからのパス）
+PluginKit/Shared/ContentLengthPipe.swift
+plugins/debugger/DAPSocket.swift

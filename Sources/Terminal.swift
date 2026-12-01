@@ -296,7 +296,7 @@ final class TerminalEmulator {
             let line = screen.remove(at: first)
             if first == 0, mainScreen == nil {
                 scrollback.append(line)
-                if scrollback.count > scrollbackLimit { scrollback.removeFirst(scrollback.count - scrollbackLimit) }
+                if scrollback.count > scrollbackLimit + 512 { scrollback.removeFirst(scrollback.count - scrollbackLimit) }
             }
             screen.insert(blankLine(), at: bottom)
         }

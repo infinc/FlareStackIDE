@@ -3,7 +3,12 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
-    const key = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    let key;
+    try {
+      key = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    } catch {
+      return new Response("Not Found", { status: 404 });
+    }
     if (!key.startsWith("plugins/") || key.endsWith("/") || key.split("/").includes("..")) {
       return new Response("Not Found", { status: 404 });
     }

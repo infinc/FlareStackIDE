@@ -170,7 +170,7 @@ final class CodeScannerAddon: WindowAddon {
         badge.update(errors: mine.filter { $0.severity == .error }.count, warnings: mine.filter { $0.severity == .warning }.count)
         refreshProblems()
 
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         let marks = mine.filter { NSMaxRange($0.range) <= length }.map(\.mark)
         (textView.layoutManager as? DiagnosticLayoutManager)?.marks = marks
         hover.hide()
@@ -342,7 +342,7 @@ final class SplitScannerAddon: TextAddon {
         badge.isHidden = pane.fileURL == nil
         let all = shown
         badge.update(errors: all.filter { $0.severity == .error }.count, warnings: all.filter { $0.severity == .warning }.count)
-        let length = (textView.string as NSString).length
+        let length = textView.codeLength
         (textView.layoutManager as? DiagnosticLayoutManager)?.marks = all.filter { NSMaxRange($0.range) <= length }.map(\.mark)
         hover.hide()
         textView.needsDisplay = true
@@ -353,7 +353,7 @@ final class SplitScannerAddon: TextAddon {
     func reveal(_ item: Diagnostic) -> Bool {
         guard let pane, pane.contains(item.url) else { return false }
         pane.select(item.url)
-        guard pane.fileURL == item.url, NSMaxRange(item.range) <= (pane.textView.string as NSString).length else { return true }
+        guard pane.fileURL == item.url, NSMaxRange(item.range) <= pane.textView.codeLength else { return true }
         pane.textView.setSelectedRange(item.range)
         pane.textView.scrollRangeToVisible(item.range)
         pane.textView.showFindIndicator(for: item.range)

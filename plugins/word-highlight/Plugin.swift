@@ -77,7 +77,7 @@ final class WordHighlightAddon: NSObject, TextAddon {
     func selectionChanged() {
         guard let textView = code?.textView, let event = NSApp.currentEvent,
               event.type == .leftMouseDown || event.type == .leftMouseUp, event.window === textView.window else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         guard textView.selectedRange().length == 0, text.length <= Highlighter.limit,
               let target = WordFinder.word(in: text, at: textView.selectedRange().location) else { return clear() }
         let ranges = WordFinder.ranges(of: target, in: text)

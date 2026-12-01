@@ -14,9 +14,7 @@ struct BracketScan {
     }
 
     private(set) var brackets: [Bracket] = []
-    private(set) var index: [Int: Int] = [:]
 
-    private static let opens: [unichar: unichar] = [40: 41, 91: 93, 123: 125]
     private static let closes: [unichar: unichar] = [41: 40, 93: 91, 125: 123]
 
     private static func comments(for ext: String) -> (line: [String], block: Bool) {
@@ -38,60 +36,60 @@ struct BracketScan {
         let style = Self.comments(for: ext)
         let prose = ["md", "markdown", "mdown", "mkd", "txt", "csv", "tsv", ""].contains(ext)
         let length = text.length
-        var stack: [(position: Int, char: unichar)] = []
+        var chars = [unichar](repeating: 0, count: length)
+        chars.withUnsafeMutableBufferPointer { text.getCharacters($0.baseAddress!, range: NSRange(location: 0, length: length)) }
+        let lineTokens = style.line.map { Array($0.utf16) }
+        let blockOpen = Array("/*".utf16), blockClose = Array("*/".utf16)
+        var stack: [(position: Int, char: unichar, slot: Int)] = []
         var i = 0
-        func starts(_ token: String, at position: Int) -> Bool {
-            let units = Array(token.utf16)
+        func starts(_ units: [unichar], at position: Int) -> Bool {
             guard position + units.count <= length else { return false }
-            for (k, unit) in units.enumerated() where text.character(at: position + k) != unit { return false }
+            for k in 0..<units.count where chars[position + k] != units[k] { return false }
             return true
         }
         func lineEnd(from position: Int) -> Int {
             var j = position
-            while j < length, text.character(at: j) != 10 { j += 1 }
+            while j < length, chars[j] != 10 { j += 1 }
             return j
         }
         while i < length {
-            let c = text.character(at: i)
+            let c = chars[i]
             if !prose {
-                if style.line.contains(where: { starts($0, at: i) }) {
+                if !lineTokens.isEmpty, lineTokens.contains(where: { $0.first == c && starts($0, at: i) }) {
                     i = lineEnd(from: i)
                     continue
                 }
-                if style.block, starts("/*", at: i) {
-                    let found = text.range(of: "*/", options: .literal, range: NSRange(location: i + 2, length: length - i - 2))
-                    i = found.location == NSNotFound ? length : NSMaxRange(found)
+                if style.block, c == 47, starts(blockOpen, at: i) {
+                    var j = i + 2
+                    while j < length, !starts(blockClose, at: j) { j += 1 }
+                    i = j < length ? j + 2 : length
                     continue
                 }
                 if c == 34 || c == 39 || c == 96 {
                     var j = i + 1
                     var closed = false
                     while j < length {
-                        let d = text.character(at: j)
+                        let d = chars[j]
                         if d == 92 { j += 2; continue }
                         if d == c { closed = true; break }
                         if d == 10 && c != 96 { break }
                         j += 1
                     }
-                    if closed, ext != "rs" || c != 39 || j - i <= 2 || text.character(at: i + 1) == 92 {
+                    if closed, ext != "rs" || c != 39 || j - i <= 2 || chars[i + 1] == 92 {
                         i = j + 1
                         continue
                     }
                 }
             }
-            if Self.opens[c] != nil {
-                index[i] = brackets.count
-                brackets.append(Bracket(location: i, depth: stack.count, pair: nil))
-                stack.append((i, c))
+            if c == 40 || c == 91 || c == 123 {
+                stack.append((i, c, brackets.count))
+                brackets.append(Bracket(location: i, depth: stack.count - 1, pair: nil))
             } else if let open = Self.closes[c] {
                 if let top = stack.last, top.char == open {
                     stack.removeLast()
-                    let opener = index[top.position]!
-                    index[i] = brackets.count
                     brackets.append(Bracket(location: i, depth: stack.count, pair: top.position))
-                    brackets[opener].pair = i
+                    brackets[top.slot].pair = i
                 } else {
-                    index[i] = brackets.count
                     brackets.append(Bracket(location: i, depth: stack.count, pair: nil))
                 }
             }
@@ -99,7 +97,14 @@ struct BracketScan {
         }
     }
 
-    func bracket(at location: Int) -> Bracket? { index[location].map { brackets[$0] } }
+    func bracket(at location: Int) -> Bracket? {
+        var low = 0, high = brackets.count
+        while low < high {
+            let mid = (low + high) / 2
+            if brackets[mid].location < location { low = mid + 1 } else { high = mid }
+        }
+        return low < brackets.count && brackets[low].location == location ? brackets[low] : nil
+    }
 }
 
 final class BracketColorizerAddon: TextAddon, TextDecorating {
@@ -128,7 +133,7 @@ final class BracketColorizerAddon: TextAddon, TextDecorating {
 
     func decorate(_ layout: NSLayoutManager) {
         guard let textView = code?.textView, textView.layoutManager === layout else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         guard text.length <= Highlighter.limit, code?.fileURL != nil else {
             scan = nil
             CodeView.setBackgrounds([], owner: Self.pluginID, in: textView)
@@ -188,7 +193,7 @@ final class BracketColorizerAddon: TextAddon, TextDecorating {
         guard let textView = code?.textView else { return }
         CodeView.setBackgrounds([], owner: Self.pluginID, in: textView)
         if let layout = textView.layoutManager, let scan {
-            for bracket in scan.brackets where bracket.location < (textView.string as NSString).length {
+            for bracket in scan.brackets where bracket.location < textView.codeLength {
                 layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: bracket.location, length: 1))
             }
         }

@@ -1,7 +1,7 @@
 {
   "id": "diagram-preview",
   "name": "Diagram Preview",
-  "version": "1.1",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "point.3.connected.trianglepath.dotted",
   "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",
@@ -9,10 +9,10 @@
   "category": "ビューア",
   "loadOnOpen": true,
   "files": ["plugin.dylib", "mermaid.min.js", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
-    "README.md": "e7075f5e93649d76972e30569fefad75b3df1fd1110225637efaae65ba222232",
+    "README.md": "917ca800eb92bc6f2f8965e2b0444e84ddd6595d8a93f3bca1993e856979235d",
     "mermaid.min.js": "a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e",
-    "plugin.dylib": "352adf49c9d46040112e6561c70312050ce2385b37591cc598beef52f6c78290"
+    "plugin.dylib": "e2611561ad30239f669c0eae288e9dcb50ce8505882d64b652ab54f36811b507"
   }
 }

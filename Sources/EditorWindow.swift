@@ -108,6 +108,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         }
         watcher = FileWatcher(path: baseDirectory.path) { [weak self] changes in
             guard let self else { return }
+            if changes.gitOnly, Date() < self.gitQuietUntil { return }
             if !changes.modified.isEmpty { self.reloadExternal(changes.modified) }
             if changes.rescan || self.treeDiffers(changes.structural) {
                 self.reloadTree()
@@ -116,8 +117,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
                 self.scheduleGitRefresh()
             }
         }
-        PluginStore.refreshCatalog()
+        PluginStore.refreshCatalog(maxAge: 300)
     }
+
+    private var gitQuietUntil = Date.distantPast
 
     var baseDirectory: URL { root.isDirectory ? root.url : root.url.deletingLastPathComponent() }
 
@@ -505,7 +508,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     private func lineRange(_ line: Int) -> NSRange {
-        let text = textView.string as NSString
+        let text = textView.codeText
         let starts = LineIndex.starts(of: textView)
         let start = starts[min(max(line - 1, 0), starts.count - 1)]
         return text.lineRange(for: NSRange(location: min(start, text.length), length: 0))
@@ -515,7 +518,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         if selectedURL != url { open(url) }
         window?.makeKeyAndOrderFront(nil)
         guard current?.url == url else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let range = lineRange(line)
         let end = NSMaxRange(range) - (text.substring(with: range).hasSuffix("\n") ? 1 : 0)
         let target = NSRange(location: min(range.location + max((column ?? 1) - 1, 0), end), length: 0)
@@ -529,7 +532,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         if selectedURL != url { open(url) }
         window?.makeKeyAndOrderFront(nil)
         guard let line, current?.url == url else { return }
-        let text = textView.string as NSString
+        let text = textView.codeText
         let lineRange = self.lineRange(line)
         let found = text.range(of: query, options: .caseInsensitive, range: lineRange)
         let target = found.location == NSNotFound ? NSRange(location: lineRange.location, length: 0) : found
@@ -668,6 +671,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.gitRefreshing = false
+                self.gitQuietUntil = Date().addingTimeInterval(1)
                 guard Settings.gitEnabled else { return }
                 self.git = snapshot
                 self.branchLabel.stringValue = snapshot?.branch ?? ""
@@ -799,6 +803,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             textAddons.detachAll()
             windowAddons.detachAll()
         } else {
+            if let current { NativePlugins.request(for: current.url) }
             textAddons.sync()
             windowAddons.sync()
         }
@@ -834,7 +839,23 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         guard let ext else { return detachExtension() }
         show(ext.body, in: bodyHost)
         layoutExtensionBar()
+        NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification, object: nil)
+        if let split = ext.body as? NSSplitView {
+            NotificationCenter.default.addObserver(self, selector: #selector(codeResized), name: NSSplitView.didResizeSubviewsNotification, object: split)
+        }
+        codeResized()
         ext.update(text: textView.string)
+    }
+
+    var codeInset: CGFloat {
+        guard ext != nil, editorScroll.isDescendant(of: bodyHost) else { return 0 }
+        return max(0, bodyHost.bounds.maxX - editorScroll.convert(editorScroll.bounds, to: bodyHost).maxX)
+    }
+
+    @objc private func codeResized() {
+        let inset = codeInset
+        overlayTrailing.forEach { $0.constant = -4 - overlayInset - inset }
+        floatConstraints.first { $0.firstItem === ext?.bar && $0.firstAttribute == .trailing }?.constant = -18 - overlayInset - inset
     }
 
     func layoutExtensionBar() {
@@ -852,7 +873,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             let ruler = editorScroll.rulersVisible ? editorScroll.verticalRulerView?.ruleThickness ?? 0 : 0
             floatConstraints = [
                 bar.heightAnchor.constraint(equalToConstant: 28),
-                corner.right ? bar.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -18 - overlayInset)
+                corner.right ? bar.trailingAnchor.constraint(equalTo: bodyHost.trailingAnchor, constant: -18 - overlayInset - codeInset)
                     : bar.leadingAnchor.constraint(equalTo: bodyHost.leadingAnchor, constant: 18 + ruler),
             ]
             if corner.top {
@@ -877,9 +898,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         floatConstraints = []
         ext?.bar.removeFromSuperview()
         ext = nil
+        NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification, object: nil)
         barHost.subviews.forEach { $0.removeFromSuperview() }
         barHeight.constant = 0
         show(editorScroll, in: bodyHost)
+        codeResized()
     }
 
     func showEmpty() {
@@ -939,14 +962,23 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     @objc private func editorScrolled() {
-        guard highlighter != nil, Highlighter.needsWindow((textView.string as NSString).length) else { return }
+        guard highlighter != nil, Highlighter.needsWindow(textView.codeLength) else { return }
         scheduleRecolor()
+    }
+
+    private func recolorLater() {
+        recolorWork = nil
+        CodeView.highlightLater(textView, with: highlighter, file: current?.url) { [weak self] in
+            guard let self, let layout = self.textView.layoutManager else { return }
+            self.textAddons.decorate(layout)
+            self.windowAddons.each { $0.decorate(layout) }
+        }
     }
 
     private func scheduleRecolor() {
         guard highlighter != nil else { return }
         recolorWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.recolor() }
+        let work = DispatchWorkItem { [weak self] in self?.recolorLater() }
         recolorWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
@@ -1040,8 +1072,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         scheduleRecolor()
         guard let current else { return }
         if Settings.autosaveImmediate, current.editable {
-            current.text = textView.string
-            current.scheduleSave { [weak self] in
+            current.scheduleSave(prepare: { [weak self, weak current] in
+                if let self, let current, self.current === current { self.storeCurrent() }
+            }) { [weak self] in
                 self?.updateTitle()
                 self?.scheduleGitRefresh()
             }
@@ -1055,11 +1088,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     func reloadExternal(_ paths: Set<String>) {
         let changed = { (url: URL) -> Bool in
-            let real = realpath(url.path, nil).map { defer { free($0) }; return String(cString: $0) }
+            let real = realpath(url.path, nil).map { ptr in defer { free(ptr) }; return String(cString: ptr) }
             return paths.contains(url.standardizedFileURL.path) || real.map(paths.contains) == true
         }
         splitPane?.reloadExternal(changed)
-        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) {
+        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) && buffer.changedOnDisk {
             guard let text = buffer.diskText() else { continue }
             guard buffer === current else {
                 buffer.text = text

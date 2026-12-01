@@ -2,7 +2,7 @@
 
 軽量で使いやすい macOS 向けのテキストエディタ・IDE です。必要なものだけをプラグインで足していけます。
 <br>
-動作環境: macOS 13 以降（Apple シリコン）
+動作環境: macOS 13 以降（Apple シリコン / Intel。dmg は `-arm64.dmg` と `-x86_64.dmg` に分かれています）
 ライセンス: [LICENSE](LICENSE) を参照してください
 
 ## 目次
@@ -23,7 +23,7 @@ Githubからクローン中の画面
 
 <img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/cf1a92e7-252e-4ee8-af33-dca0800cdfab" />
 
-ディクレクトリ・Git フィード展開中の画面
+ディレクトリ・Git フィード展開中の画面
 
 <img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/84850640-24e3-4fd7-9e04-54d7486eed55" />
 
@@ -31,7 +31,7 @@ Githubからクローン中の画面
 
 <img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/199f8a1d-7208-40e3-b58a-46947b6567d5" />
 
-テーマ ダーク、かつプラグイン・Git Actions (Git Actions プラグイン) フィード展開中の画面
+テーマ ダークで、プラグイン・Git Actions (Git Actions プラグイン) フィード展開中の画面
 
 <img width="720" height="450" alt="image" src="https://github.com/user-attachments/assets/352daf02-eb1e-4219-a4c4-ab9f27a3db04" />
 
@@ -82,7 +82,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 ### 保存とファイル形式
 
 - 自動保存: 即時 / 3・10・30・60 秒ごと / オフから選べます。上のバーのクラウドマークを押すと、すぐに保存します
-- 文字コードと改行コードの判別: UTF-8・UTF-8 BOM・UTF-16・Shift_JIS・EUC-JP・ISO-2022-JP・Latin-1 と、LF・CRLF・CR を判別します。上のバーのパスの右の表示（例: `UTF-8 · LF`）から、文字コードを指定して開き直す・変えて保存する・改行コードを変えることができます
+- 文字コードと改行コードの判別: UTF-8・UTF-8 BOM・UTF-16・Shift_JIS・EUC-JP・ISO-2022-JP・Latin-1 と、LF・CRLF・CR を判別します。上のバーのパスの右の表示（例: `UTF-8 · LF`）から、文字コードを指定して開き直したり、文字コードを変えて保存したり、改行コードを変えたりできます
 - ローカル履歴: 左上のプロジェクト名から「プロジェクトの設定…」を開いてオンにします（初期はオフ）。保存のたびにファイルのバージョンを残し、タブやディレクトリの右クリック「ローカル履歴…」から以前のバージョンに戻せます
 
 ### 表示と設定
@@ -115,7 +115,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 
 ## プラグイン
 
-左のアイコン列のパズルボタンからインストールできます。検索欄の下のメニューでカテゴリ（「表示」「編集」「言語・補完」「Git」「実行・ツール」「ビューア」「ウィンドウ・タブ」）を絞り込めます。歯車メニューの「プラグイン」で更新・削除・設定ができます。
+左のアイコン列のパズルボタンからインストールできます。検索欄の下のメニューでカテゴリ（「表示」「編集」「言語・補完」「Git」「実行・ツール」「ビューア」「ウィンドウ・タブ」）で絞り込めます。歯車メニューの「プラグイン」で更新・削除・設定ができます。
 
 全部で47個あります。カテゴリごとに分けて載せます。
 
@@ -214,7 +214,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 
 ### 安全のための確認
 
-- 署名とハッシュ: カタログ（`index.json` と `index.sig`）と各プラグインの `plugin.json`（`plugin.sig`）は Ed25519 で署名してあり、本体に埋め込んだ公開鍵で確認します。`plugin.json` の `hashes` に各ファイルの SHA-256 が入っていて、ダウンロードしたファイルと読み込む前の `plugin.dylib` を照合します。一致しなければインストールも読み込みもしません
+- 署名とハッシュ: カタログ（`index.json` と `index.sig`）と各プラグインの `plugin.json`（`plugin.sig`）は Ed25519 で署名してあり、本体に埋め込んだ公開鍵で確認します。`plugin.json` の `hashes` に各ファイルの SHA-256 が入っていて、ダウンロードしたファイルと読み込む前の `plugin.dylib` をこの値と照合します。一致しなければインストールも読み込みもしません
 - 互換性: Swift のプラグインは `plugin.json` の `apiVersion` が本体の `NativePlugins.apiVersion` と一致するときだけ読み込みます。合わないものはフィードに「非対応」と表示します
 - 依存関係: `plugin.json` の `requires` に書いたプラグイン（例: Light Editor・Code Folding・Bookmarks → Lines）を先にインストールします。依存されているプラグインを削除するときは確認を出します
 - 権限: `plugin.json` の `permissions` を、インストールの前に表示して許可を求めます。更新で権限が増えたときも確認し、自動更新はしません。プラグインの説明ページにも権限が表示されます
@@ -224,7 +224,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
   - `clipboard`: クリップボードの読み取り
 - クラッシュの切り離し: プラグインが原因で本体が終了すると、次の起動時に通知します。続けて2回終了したプラグインは読み込みを止めます（通知か、歯車メニューの「プラグイン」の「有効にする」で戻せます）。JavaScript のプラグインはエラーを通知し、エラーが続くと再起動まで止めます
 - クラッシュの報告: 通知の「Issue に報告」で GitHub の Issue に報告できます。初期画面の設定でオンにすると自動で報告します。同じプラグイン・同じバージョンの Issue があれば、そこにコメントを足します。送るのはプラグイン名・バージョン・macOS のバージョン・クラッシュした関数名だけです
-- 再起動: Swift のプラグインを更新したときの通知の「今すぐ再起動」で、開いているファイルを保存してから再起動します
+- 再起動: Swift のプラグインを更新したときに出る通知の「今すぐ再起動」を押すと、開いているファイルを保存してから再起動します
 - 署名のないプラグイン: 開発中に試すときは、歯車メニューの「プラグイン」で「署名のないプラグインを許可」をオンにします
 
 ## ビルド
@@ -235,9 +235,9 @@ Xcode のコマンドラインツール（`swiftc`）が必要です。
 ./build.sh
 ```
 
-`build/FlareStackIDE.app` と `FlareStackIDE-<バージョン>.dmg` ができます。バージョンは `VERSION` で管理しています。
+`build/<arch>/FlareStackIDE.app` と `FlareStackIDE-<バージョン>-<arch>.dmg` が arm64 と x86_64 の両方できます。バージョンは `VERSION` で管理しています。片方だけ作るときは `ARCHS=arm64 ./build.sh` のように指定します（公開用には両方が必要です）。
 
-同時に `plugins/<id>/*.swift` と、プラグインどうしで共有する `PluginKit/*.swift`（通知名の定数 `PluginEvent`）を本体に合わせてコンパイルし、`plugins/<id>/plugin.dylib` を作ります（dmg には入りません）。続けて `tools/manifest.swift` が各 `plugin.json` の `hashes`・`apiVersion` と `index.json` を更新し、`plugin.sig` / `index.sig` に署名します。古い本体と組み合わさって読み込めないときは、アップデートを促す通知が出ます。
+同時に `plugins/<id>/*.swift` と、プラグインどうしで共有する `PluginKit/*.swift`（通知名の定数 `PluginEvent`）を本体に合わせてコンパイルし、arm64 と x86_64 の両方を入れた `plugins/<id>/plugin.dylib` を作ります（dmg には入りません）。続けて `tools/manifest.swift` が各 `plugin.json` の `hashes`・`apiVersion` と `index.json` を更新し、`plugin.sig` / `index.sig` に署名します。プラグインが古い本体で読み込めないときは、アップデートを促す通知が出ます。
 
 ### プラグインの公開
 
@@ -267,4 +267,4 @@ swift tools/manifest.swift --keygen
 ./debug_build.sh
 ```
 
-`FlareStackIDE-<バージョン>-debug.dmg` ができます。
+`FlareStackIDE-<バージョン>-<arch>-debug.dmg` ができます。

@@ -8,6 +8,8 @@ final class DebuggerPlugin: NativePlugin {
         didSet { NotificationCenter.default.post(name: locationChanged, object: nil) }
     }
 
+    static weak var session: DAPSession?
+
     let id = DebuggerPlugin.pluginID
     func textAddon(for code: CodeEditing) -> TextAddon? { DebuggerTextAddon(code: code) }
     func windowAddon(for editor: EditorWindowController) -> WindowAddon? { DebuggerWindowAddon(editor: editor) }
@@ -32,15 +34,46 @@ enum BreakpointStore {
     static func toggle(_ path: String, line: Int) {
         var current = all
         var lines = current[path] ?? []
-        if lines.remove(line) == nil { lines.insert(line) }
+        if lines.remove(line) == nil { lines.insert(line) } else { setCondition(nil, path: path, line: line, notify: false) }
         current[path] = lines
         save(current)
         NotificationCenter.default.post(name: changed, object: nil, userInfo: ["path": path])
     }
 
+    static func set(_ path: String, line: Int, condition: BreakpointCondition?) {
+        var current = all
+        var lines = current[path] ?? []
+        if condition == nil { lines.remove(line) } else { lines.insert(line) }
+        current[path] = lines
+        save(current)
+        setCondition(condition?.isEmpty == true ? nil : condition, path: path, line: line, notify: false)
+        NotificationCenter.default.post(name: changed, object: nil, userInfo: ["path": path])
+    }
+
     static func clear() {
         save([:])
+        UserDefaults.standard.removeObject(forKey: conditionsKey)
         NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    private static let conditionsKey = "Plugin.debugger.conditions"
+
+    static func conditions(_ path: String) -> [Int: BreakpointCondition] {
+        let raw = UserDefaults.standard.dictionary(forKey: conditionsKey)?[path] as? [String: [String: String]] ?? [:]
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in Int(key).map { ($0, BreakpointCondition(value)) } })
+    }
+
+    static func kinds(_ path: String) -> [Int: String] {
+        conditions(path).mapValues { $0.logMessage.isEmpty ? "condition" : "log" }
+    }
+
+    private static func setCondition(_ condition: BreakpointCondition?, path: String, line: Int, notify: Bool) {
+        var raw = UserDefaults.standard.dictionary(forKey: conditionsKey) as? [String: [String: [String: String]]] ?? [:]
+        var lines = raw[path] ?? [:]
+        lines[String(line)] = condition?.dictionary
+        raw[path] = lines.isEmpty ? nil : lines
+        UserDefaults.standard.set(raw, forKey: conditionsKey)
+        if notify { NotificationCenter.default.post(name: changed, object: nil, userInfo: ["path": path]) }
     }
 
     private static func save(_ value: [String: Set<Int>]) {
@@ -65,16 +98,42 @@ final class DebuggerTextAddon: NSObject, TextAddon {
 
     private var path: String? { code?.fileURL.map(canonicalPath) }
 
+    private var popover: NSPopover?
+
     @objc private func rulerClicked(_ note: Notification) {
-        guard note.userInfo?["option"] as? Bool == true, note.userInfo?["zone"] as? String == "line",
-              let line = note.userInfo?["line"] as? Int, let path else { return }
+        guard let line = note.userInfo?["line"] as? Int, let path else { return }
+        if note.userInfo?["zone"] as? String == "menu" {
+            guard let view = note.userInfo?["view"] as? NSView, let rect = (note.userInfo?["rect"] as? NSValue)?.rectValue else { return }
+            return edit(path: path, line: line, from: view, rect: rect)
+        }
+        guard note.userInfo?["option"] as? Bool == true, note.userInfo?["zone"] as? String == "line" else { return }
         BreakpointStore.toggle(path, line: line)
+    }
+
+    private func edit(path: String, line: Int, from view: NSView, rect: NSRect) {
+        popover?.close()
+        let editor = BreakpointEditor(line: line, exists: BreakpointStore.lines(path).contains(line),
+                                      condition: BreakpointStore.conditions(path)[line] ?? BreakpointCondition())
+        let made = NSPopover()
+        made.behavior = .transient
+        made.contentViewController = editor
+        editor.onDone = { [weak made] result in
+            switch result {
+            case .save(let condition)?: BreakpointStore.set(path, line: line, condition: condition)
+            case .remove?: BreakpointStore.set(path, line: line, condition: nil)
+            case nil: break
+            }
+            made?.close()
+        }
+        popover = made
+        made.show(relativeTo: rect, of: view, preferredEdge: .maxX)
     }
 
     @objc private func publish() {
         guard let textView = code?.textView else { return }
         let lines = path.map(BreakpointStore.lines) ?? []
-        NotificationCenter.default.post(name: PluginEvent.breakpoints, object: textView, userInfo: ["lines": lines])
+        let kinds = path.map(BreakpointStore.kinds)?.filter { lines.contains($0.key) } ?? [:]
+        NotificationCenter.default.post(name: PluginEvent.breakpoints, object: textView, userInfo: ["lines": lines, "kinds": kinds])
         let current = DebuggerPlugin.location.flatMap { $0.path == path ? $0.line : nil }
         NotificationCenter.default.post(name: PluginEvent.debugLine, object: textView, userInfo: current.map { ["line": $0] })
         var marks: [(range: NSRange, color: NSColor)] = []
@@ -197,11 +256,15 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
         let adapter: Result<DebugAdapter, Error>
         if DebugAdapter.pythonExtensions.contains(ext) {
             adapter = DebugAdapter.python(file: file, root: root)
+        } else if DebugAdapter.nodeExtensions.contains(ext) {
+            adapter = DebugAdapter.node(file: file, root: URL(fileURLWithPath: canonicalPath(root)))
+        } else if ext == "go", DebugAdapter.delve != nil {
+            adapter = DebugAdapter.go(file: file, root: root)
         } else if DebugAdapter.nativeExtensions.contains(ext) {
             guard let program = chooseProgram(root: root) else { return }
             adapter = DebugAdapter.lldb(program: program, root: root)
         } else {
-            Toasts.post("このファイルはデバッグできません", message: "Python（debugpy）と、ビルドした実行ファイル（lldb-dap）に対応しています",
+            Toasts.post("このファイルはデバッグできません", message: "Python（debugpy）・Go（dlv）・JavaScript（js-debug）と、ビルドした実行ファイル（lldb-dap）に対応しています",
                         in: editor.window)
             return
         }
@@ -232,7 +295,8 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
     private func start(_ adapter: DebugAdapter, root: URL) {
         session?.stop()
         view.reset()
-        let next = DAPSession(adapter: adapter) { BreakpointStore.all }
+        let next = DAPSession(adapter: adapter, breakpoints: { BreakpointStore.all }, conditions: BreakpointStore.conditions)
+        DebuggerPlugin.session = next
         next.onState = { [weak self, weak next] state in
             guard let self, let next, self.session === next else { return }
             if state != .stopped { DebuggerPlugin.location = nil }
@@ -240,6 +304,7 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
             if state == .ended {
                 self.view.append(L("\(adapter.name) を終了しました") + "\n", category: "console")
                 self.session = nil
+                if DebuggerPlugin.session === next { DebuggerPlugin.session = nil }
             }
             self.updateControls()
         }

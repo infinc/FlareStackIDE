@@ -1,16 +1,16 @@
 {
   "id": "outline",
   "name": "Outline",
-  "version": "1.0",
+  "version": "1.3",
   "author": "FlareStackIDE",
   "symbol": "list.bullet.indent",
   "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
   "fileExtensions": [],
   "category": "表示",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 5,
+  "apiVersion": 6,
   "hashes": {
-    "README.md": "2a49b041ea766f4274af997effa74037fef38ebfbbf7172f4755b7c05c255b4c",
-    "plugin.dylib": "5883cb47481edbe571752f63b16ca96c3bbbf29298b9bfd77544cdb0f50011d6"
+    "README.md": "954bb7865abd2b5a4381501b5309f17c117ba759bdfc266a23fbdf9289b5812c",
+    "plugin.dylib": "82ede5024d9bc73e0e564fdcaa921dd9bf8f41cf8191e38c99d99c3e16b40915"
   }
 }
