@@ -1,0 +1,85 @@
+name: バグレポート
+description: 不具合やクラッシュを報告する
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。ログやスクリーンショットにトークン・メールアドレス・個人のパスなどが含まれていないか、送る前に確認してください。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 概要
+      description: 何が起きたかを簡潔に
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1. ファイルを開く
+        2. …を押す
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する動作
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の動作
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FlareStackIDE のバージョン
+      placeholder: v1.x.x
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: CPU
+      options:
+        - Apple シリコン（arm64）
+        - Intel（x86_64）
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS のバージョン
+      placeholder: "例: macOS 15.2"
+    validations:
+      required: true
+  - type: input
+    id: plugins
+    attributes:
+      label: 関係しそうなプラグイン
+      description: 分かれば名前を。本体の問題なら空欄で構いません
+      placeholder: "例: lsp-client, git-blame"
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・クラッシュレポート
+      description: エラーメッセージや .ips の該当部分など
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: スクリーンショット・動画
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 確認事項
+      options:
+        - label: 既存の Issue に同じ報告がないことを確認した
+          required: true
+        - label: 最新版でも再現することを確認した
