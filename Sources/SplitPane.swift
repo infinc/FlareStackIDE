@@ -220,24 +220,84 @@ final class CodeScrollView: NSScrollView {
     }
 
     static func make() -> CodeScrollView {
-        let source = NSTextView.scrollableTextView()
         let scroll = CodeScrollView()
-        let document = source.documentView
-        source.documentView = nil
-        scroll.documentView = document
-        scroll.hasVerticalScroller = source.hasVerticalScroller
-        scroll.autohidesScrollers = source.autohidesScrollers
+        scroll.contentView = CodeClipView()
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let textView = CodeTextView(frame: .zero, textContainer: container)
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width, .height]
+        scroll.documentView = textView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = false
         return scroll
+    }
+
+    var gutterWidth: CGFloat { gutter?.frame.width ?? 0 }
+
+    override var backgroundColor: NSColor {
+        didSet {
+            wantsLayer = true
+            layer?.backgroundColor = backgroundColor.cgColor
+        }
     }
 
     override func tile() {
         super.tile()
+        (contentView as? CodeClipView)?.fitWidth()
         guard let gutter else { return }
         let width = gutter.frame.width
-        contentView.frame.size.width = max(contentView.frame.width - width, 0)
         verticalScroller?.frame.origin.x -= width
         horizontalScroller?.frame.size.width -= width
         gutter.frame = NSRect(x: bounds.maxX - width, y: 0, width: width, height: bounds.height)
+    }
+}
+
+final class CodeTextView: NSTextView {
+    override func scroll(_ point: NSPoint) {
+        var point = point
+        if let clip = enclosingScrollView?.contentView, clip.documentView === self, frame.minX == 0,
+           point.x <= 0, clip.bounds.minX < 0, clip.bounds.minX >= -clip.contentInsets.left - 0.5 {
+            point.x = clip.bounds.minX
+        }
+        super.scroll(point)
+    }
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        var rect = rect
+        if let clip = enclosingScrollView?.contentView, clip.documentView === self, frame.minX == 0,
+           clip.bounds.minX < 0, clip.bounds.minX >= -clip.contentInsets.left - 0.5 {
+            let left = clip.bounds.minX + clip.contentInsets.left
+            if rect.minX >= left, rect.minX < clip.bounds.maxX {
+                rect.origin.x = left
+                rect.size.width = 1
+            }
+        }
+        return super.scrollToVisible(rect)
+    }
+}
+
+final class CodeClipView: NSClipView {
+    private var fullWidth: CGFloat = 0
+
+    private var reserved: CGFloat { (superview as? CodeScrollView)?.gutterWidth ?? 0 }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        fullWidth = newSize.width
+        super.setFrameSize(NSSize(width: max(newSize.width - reserved, 0), height: newSize.height))
+    }
+
+    func fitWidth() {
+        guard fullWidth > 0 else { return }
+        let width = max(fullWidth - reserved, 0)
+        if abs(frame.width - width) > 0.5 { super.setFrameSize(NSSize(width: width, height: frame.height)) }
     }
 }
 

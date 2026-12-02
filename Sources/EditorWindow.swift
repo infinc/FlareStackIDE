@@ -78,6 +78,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     lazy var textAddons = TextAddons(code: self)
     lazy var windowAddons = WindowAddons(editor: self)
     private var resizingFullScreen = false
+    static let tabbingIdentifier = "FlareStackIDE.Editor"
 
     init(project: Project) {
         self.project = project
@@ -86,6 +87,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "\(project.name) — \(appName)"
+        window.tab.title = project.name
+        window.tabbingIdentifier = Self.tabbingIdentifier
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 600, height: 400)
         super.init(window: window)

@@ -78,6 +78,14 @@ OBJS="$ROOT/build/plugin-objs"
 mkdir -p "$STAMPS"
 MODULES=()
 for arch in "${ARCH_LIST[@]}"; do MODULES+=("$ROOT/build/module/$arch/$NAME.swiftmodule"); done
+without_compat_warning() {
+    local log status=0
+    log="$(mktemp)"
+    "$@" 2>"$log" || status=$?
+    grep -v "libswiftCompatibilityPacks.a': fat file missing arch" "$log" >&2 || true
+    rm -f "$log"
+    return "$status"
+}
 for dir in "$ROOT"/plugins/*/; do
     sources=("$dir"*.swift)
     [ -e "${sources[0]}" ] || continue
@@ -93,10 +101,10 @@ for dir in "$ROOT"/plugins/*/; do
         out="$OBJS/$arch/$id.dylib"
         mkdir -p "$OBJS/$arch"
         if grep -q '"abi": *"c"' "$dir/plugin.json" 2>/dev/null; then
-            swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" \
+            without_compat_warning swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" \
                 "${sources[@]}" "$ROOT"/PluginKit/CAPI/*.swift -o "$out"
         else
-            swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" -I "$ROOT/build/module/$arch" \
+            without_compat_warning swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" -I "$ROOT/build/module/$arch" \
                 "${sources[@]}" "$ROOT"/PluginKit/*.swift -o "$out" -Xlinker -undefined -Xlinker dynamic_lookup
         fi
         slices+=("$out")

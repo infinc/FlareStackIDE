@@ -46,7 +46,7 @@
   {
     "id": "lines",
     "name": "Lines",
-    "version": "1.12",
+    "version": "1.14",
     "author": "FlareStackIDE",
     "symbol": "list.number",
     "summary": "ファイル編集画面の左側に行数を表示",
@@ -150,7 +150,7 @@
   {
     "id": "scroll-assistant",
     "name": "Scroll Assistant",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "sidebar.right",
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",

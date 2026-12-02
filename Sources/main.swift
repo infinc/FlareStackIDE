@@ -220,8 +220,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     }
 
     @discardableResult
-    private func openEditor(_ project: Project) -> EditorWindowController {
+    private func openEditor(_ project: Project, tabbedWith host: NSWindow? = nil, separate: Bool = false) -> EditorWindowController {
         if let existing = editors.first(where: { $0.project.path == project.path }) {
+            if let window = existing.window {
+                if let host, host !== window, host.tabbedWindows?.contains(window) != true {
+                    host.addTabbedWindow(window, ordered: .above)
+                } else if separate, (window.tabbedWindows?.count ?? 0) > 1 {
+                    window.moveTabToNewWindow(nil)
+                }
+            }
             existing.window?.makeKeyAndOrderFront(nil)
             closeWelcome()
             return existing
@@ -244,14 +251,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
             guard let self, let editor else { return }
             ProjectStore.touch(target)
             self.welcome.reload()
-            let frame = editor.window?.styleMask.contains(.fullScreen) == true ? nil : editor.window?.frame
-            let opened = self.openEditor(target)
-            guard !newWindow, opened !== editor else { return }
-            if let frame { opened.window?.setFrame(frame, display: true) }
-            editor.window?.close()
+            self.openEditor(target, tabbedWith: newWindow ? nil : editor.window, separate: newWindow)
         }
         editors.append(editor)
-        editor.showWindow(nil)
+        if let host, let window = editor.window {
+            host.addTabbedWindow(window, ordered: .above)
+            window.makeKeyAndOrderFront(nil)
+        } else if separate, let window = editor.window {
+            window.tabbingMode = .disallowed
+            editor.showWindow(nil)
+            window.tabbingMode = .automatic
+        } else {
+            editor.showWindow(nil)
+        }
         closeWelcome()
         return editor
     }
