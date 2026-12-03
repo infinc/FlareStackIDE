@@ -261,6 +261,56 @@ final class CodeScrollView: NSScrollView {
 }
 
 final class CodeTextView: NSTextView {
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        guard hasMultipleCarets, replacementRange.location == NSNotFound else { return super.insertText(string, replacementRange: replacementRange) }
+        multiInsert((string as? NSAttributedString)?.string ?? (string as? String) ?? "")
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.insertNewline(sender) }
+        multiInsert("\n")
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.deleteBackward(sender) }
+        multiDeleteBackward()
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.deleteForward(sender) }
+        multiDeleteForward()
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.cancelOperation(sender) }
+        collapseCarets()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option, event.clickCount == 1 else { return super.mouseDown(with: event) }
+        let before = extraCarets.count > 1 ? extraCarets : (selectedRange().length == 0 ? [selectedRange().location] : [])
+        super.mouseDown(with: event)
+        guard selectedRanges.count == 1, selectedRange().length == 0, !before.isEmpty else { return }
+        let caret = selectedRange().location
+        setCarets(before.contains(caret) ? before.filter { $0 != caret }.ifEmpty([caret]) : before + [caret])
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        if !caretsAreAdjusting, !extraCarets.isEmpty { extraCarets = [] }
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawExtraCarets()
+    }
+
+    override func insertTab(_ sender: Any?) {
+        guard let unit = editorConfigIndent, unit != "\t" else { return super.insertTab(sender) }
+        let column = (string as NSString).substring(to: selectedRange().location).split(separator: "\n", omittingEmptySubsequences: false).last?.count ?? 0
+        insertText(String(repeating: " ", count: unit.count - column % unit.count), replacementRange: selectedRange())
+    }
+
     override func scroll(_ point: NSPoint) {
         var point = point
         if let clip = enclosingScrollView?.contentView, clip.documentView === self, frame.minX == 0,
@@ -574,6 +624,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
         current = buffer
         syncAddons()
         textView.string = buffer.text
+        textView.applyEditorConfig(for: url)
         CodeView.style(textView)
         textView.isEditable = buffer.editable
         highlighter = buffer.editable ? PluginStore.makeHighlighter(for: url) : nil
@@ -623,6 +674,12 @@ final class SplitPane: NSView, NSTextViewDelegate {
         left.target = self
         left.representedObject = url
         menu.addItem(left)
+        if (window?.windowController as? EditorWindowController)?.canAddPane == true {
+            let split = NSMenuItem(title: "新しい分割で開く", action: #selector(newSplitItem(_:)), keyEquivalent: "")
+            split.target = self
+            split.representedObject = url
+            menu.addItem(split)
+        }
         if let tab = tabs[url], let pin = tab.onPin { menu.addItem(TabItemView.pinItem(tab.pinned, pin)) }
         let close = NSMenuItem(title: "閉じる", action: #selector(closeItem(_:)), keyEquivalent: "")
         close.target = self

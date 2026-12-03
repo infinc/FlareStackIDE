@@ -10,32 +10,32 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     let root: FileNode
     let outline = TreeOutline()
     private let treeScroll = NSScrollView()
-    private let mainSplit = NSSplitView()
-    private let rightSplit = NSSplitView()
+    let mainSplit = NSSplitView()
+    let rightSplit = NSSplitView()
     let editorScroll = CodeScrollView.make()
     var textView: NSTextView { editorScroll.documentView as! NSTextView }
     let fileLabel = NSTextField(labelWithString: "")
     let formatButton = NSButton()
     private let placeholder = NSTextField(labelWithString: "左のディレクトリからファイルを選択してください")
-    private var folderButton: ToolStripButton!
-    private var pluginButton: ToolStripButton!
-    private var terminalButton: ToolStripButton!
-    private var gitButton: ToolStripButton!
-    private var terminalFeed: TerminalFeed?
-    private var gitFeed: FeedView?
-    private let gitPanel = GitPanel()
-    private let branchView = NSStackView()
-    private let branchLabel = NSTextField(labelWithString: "")
-    private var git: GitSnapshot?
-    private var gitRefreshing = false
-    private lazy var rootResolved = root.url.resolvingSymlinksInPath().path
-    private var treeFeed: FeedView!
-    private let leftPane = NSView()
+    var folderButton: ToolStripButton!
+    var pluginButton: ToolStripButton!
+    var terminalButton: ToolStripButton!
+    var gitButton: ToolStripButton!
+    var terminalFeed: TerminalFeed?
+    var gitFeed: FeedView?
+    let gitPanel = GitPanel()
+    let branchView = NSStackView()
+    let branchLabel = NSTextField(labelWithString: "")
+    var git: GitSnapshot?
+    var gitRefreshing = false
+    lazy var rootResolved = root.url.resolvingSymlinksInPath().path
+    var treeFeed: FeedView!
+    let leftPane = NSView()
     private let rightColumn = NSView()
     let topFeedHost = NSView()
     let topFeedLine = NSBox()
     var topFeedHeight: NSLayoutConstraint!
-    private var pluginFeed: FeedView?
+    var pluginFeed: FeedView?
     private let pluginPage = PluginPage()
     private let barHost = NSView()
     private var barHeight: NSLayoutConstraint!
@@ -60,7 +60,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var tabs: [URL: TabItemView] = [:]
     var buffers: [URL: Buffer] = [:]
     var current: Buffer?
-    private let cloudButton = NSButton()
+    let cloudButton = NSButton()
     let topButtons = NSStackView()
     private var shiftMonitor: Any?
     private var topDragMonitor: Any?
@@ -77,7 +77,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var pluginFeeds: [(feed: NSView, button: ToolStripButton?)] = []
     lazy var textAddons = TextAddons(code: self)
     lazy var windowAddons = WindowAddons(editor: self)
-    private var resizingFullScreen = false
+    var resizingFullScreen = false
     static let tabbingIdentifier = "FlareStackIDE.Editor"
 
     init(project: Project) {
@@ -123,7 +123,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         PluginStore.refreshCatalog(maxAge: 300)
     }
 
-    private var gitQuietUntil = Date.distantPast
+    var gitQuietUntil = Date.distantPast
 
     var baseDirectory: URL { root.isDirectory ? root.url : root.url.deletingLastPathComponent() }
 
@@ -496,7 +496,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         let collect: (AnyObject) -> Void = { if let provider = $0 as? CommandProviding { list += provider.commands } }
         windowAddons.each(collect)
         textAddons.each(collect)
-        splitPane?.addons.each(collect)
+        splitPanes.forEach { $0.addons.each(collect) }
         list += HostAPI.paletteCommands
         for button in stripButtons {
             guard let tip = button.toolTip, !tip.isEmpty else { continue }
@@ -543,160 +543,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textView.setSelectedRange(target)
         CodeView.center(textView, on: target)
         if target.length > 0 { textView.showFindIndicator(for: target) }
-    }
-
-    var feeds: [(feed: NSView, button: ToolStripButton?)] {
-        [(treeFeed as NSView?, folderButton), (pluginFeed, pluginButton), (terminalFeed, terminalButton), (gitFeed, gitButton)]
-            .compactMap { pair in pair.0.map { ($0, pair.1) } } + pluginFeeds
-    }
-
-    private func inUpper(_ view: NSView) -> Bool {
-        feeds.first { $0.feed === view }?.button?.isDescendant(of: upperColumn) ?? false
-    }
-
-    private func closeEmptyLeft() {
-        guard !leftPane.isHidden, leftPane.subviews.allSatisfy(\.isHidden) else { return }
-        leftPane.isHidden = true
-        mainSplit.adjustSubviews()
-    }
-
-    private func closeFeed(_ feed: NSView) {
-        feed.isHidden = true
-        feed.removeFromSuperview()
-    }
-
-    func showBottom(_ view: NSView) {
-        let upper = inUpper(view)
-        let height = rightSplit.arrangedSubviews.count > 1 ? editorSplit.frame.height : rightSplit.bounds.height * 0.62
-        for (feed, button) in feeds where inUpper(feed) == upper {
-            if feed !== view { closeFeed(feed) }
-            button?.active = feed === view
-        }
-        view.isHidden = false
-        if upper {
-            show(view, in: leftPane)
-            rightSplit.adjustSubviews()
-            guard leftPane.isHidden else { return }
-            leftPane.isHidden = false
-            mainSplit.adjustSubviews()
-            mainSplit.setPosition(260, ofDividerAt: 0)
-        } else {
-            if view.superview !== rightSplit {
-                view.translatesAutoresizingMaskIntoConstraints = true
-                rightSplit.addArrangedSubview(view)
-            }
-            closeEmptyLeft()
-            rightSplit.adjustSubviews()
-            rightSplit.setPosition(height, ofDividerAt: 0)
-        }
-    }
-
-    func hideBottom(_ view: NSView) {
-        feeds.first { $0.feed === view }?.button?.active = false
-        closeFeed(view)
-        closeEmptyLeft()
-        rightSplit.adjustSubviews()
-        window?.makeFirstResponder(textView)
-    }
-
-    func settleFeeds() {
-        feeds.filter { !$0.feed.isHidden && ($0.feed.superview === leftPane) != inUpper($0.feed) }.forEach { showBottom($0.feed) }
-    }
-
-    @objc private func toggleTerminal() {
-        if let feed = terminalFeed, !feed.isHidden {
-            hideBottom(feed)
-            terminalButton.active = false
-            return
-        }
-        let feed: TerminalFeed
-        if let existing = terminalFeed {
-            feed = existing
-        } else {
-            feed = TerminalFeed(cwd: baseDirectory.path)
-            feed.onRemove = { [weak self] in self?.toggleTerminal() }
-            feed.onEmpty = { [weak self, weak feed] in
-                guard let self, let feed, self.terminalFeed === feed else { return }
-                feed.removeFromSuperview()
-                self.terminalFeed = nil
-                self.terminalButton.active = false
-                self.closeEmptyLeft()
-                self.rightSplit.adjustSubviews()
-            }
-            terminalFeed = feed
-        }
-        terminalButton.active = true
-        showBottom(feed)
-        DispatchQueue.main.async { feed.focus() }
-    }
-
-    @objc private func toggleGit() {
-        if let feed = gitFeed, !feed.isHidden {
-            hideBottom(feed)
-            gitButton.active = false
-            return
-        }
-        let feed: FeedView
-        if let existing = gitFeed {
-            feed = existing
-        } else {
-            let reload = FeedView.barButton(symbol: "arrow.clockwise", tip: "再読み込み", target: self, action: #selector(reloadGitReport))
-            feed = FeedView(title: "Git", content: gitPanel, extras: [reload])
-            feed.onRemove = { [weak self] in self?.toggleGit() }
-            gitFeed = feed
-        }
-        gitButton.active = true
-        showBottom(feed)
-        reloadGitReport()
-    }
-
-    @objc func reloadGitReport() {
-        let dir = baseDirectory
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let overview = Git.overview(for: dir)
-            DispatchQueue.main.async { self?.gitPanel.show(overview) }
-        }
-    }
-
-    func refreshGit() {
-        guard Settings.gitEnabled else {
-            git = nil
-            branchView.isHidden = true
-            outline.reloadData(forRowIndexes: IndexSet(integersIn: 0..<outline.numberOfRows), columnIndexes: IndexSet(integer: 0))
-            colorTabs()
-            return
-        }
-        guard !gitRefreshing else { return }
-        gitRefreshing = true
-        let dir = baseDirectory
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let snapshot = Git.snapshot(for: dir)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.gitRefreshing = false
-                self.gitQuietUntil = Date().addingTimeInterval(1)
-                guard Settings.gitEnabled else { return }
-                self.git = snapshot
-                self.branchLabel.stringValue = snapshot?.branch ?? ""
-                self.branchView.isHidden = snapshot == nil
-                let rows = IndexSet(integersIn: 0..<self.outline.numberOfRows)
-                self.outline.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 0))
-                self.colorTabs()
-            }
-        }
-    }
-
-    private func colorTabs() {
-        tabs.forEach { $0.value.tint = gitState($0.key)?.color }
-        splitPane?.colorTabs()
-    }
-
-    func gitState(_ url: URL) -> GitFileState? {
-        guard let git, url.isFileURL else { return nil }
-        let path = url.standardizedFileURL.path
-        let base = root.url.standardizedFileURL.path
-        let resolved = path.hasPrefix(base) ? rootResolved + path.dropFirst(base.count) : path
-        return git.state(of: resolved)
     }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
@@ -764,7 +610,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             openPluginPage(id)
             return
         }
-        if let splitPane, splitPane.contains(url) { return splitPane.select(url) }
+        if let pane = splitPanes.first(where: { $0.contains(url) }) { return pane.select(url) }
         storeCurrent()
         let buffer = buffers[url] ?? Buffer(url: url)
         buffers[url] = buffer
@@ -774,6 +620,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         addTab(for: url, title: url.lastPathComponent)
         placeholder.isHidden = true
         textView.string = buffer.text
+        textView.applyEditorConfig(for: url)
         styleText()
         textView.isEditable = buffer.editable
         highlighter = buffer.editable ? PluginStore.makeHighlighter(for: url) : nil
@@ -936,7 +783,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     private func applyPlugins() {
         syncAddons()
-        splitPane?.applyPlugins()
+        splitPanes.forEach { $0.applyPlugins() }
     }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
@@ -994,7 +841,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         stripButtons.forEach { $0.applySize() }
         CodeView.applySettings(textView, scroll: editorScroll)
         recolor()
-        splitPane?.applySettings()
+        splitPanes.forEach { $0.applySettings() }
         if let ext {
             let wasFloating = ext.floating
             ext.applySettings()
@@ -1014,58 +861,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             gitButton.active = false
         }
         refreshGit()
-    }
-
-    private func addTab(for url: URL, title: String) {
-        if tabs[url] == nil {
-            let tab = TabItemView(title: title, closable: true)
-            tab.url = url
-            tab.toolTip = url.isFileURL ? url.path : title
-            tab.onSelect = { [weak self] in
-                guard let self, self.selectedURL != url else { return }
-                self.open(url)
-            }
-            tab.onClose = { [weak self] in self?.closeTab(url) }
-            if url.isFileURL { tab.contextMenu = { [weak self] in self?.tabMenu(url) } }
-            tab.draggable = true
-            tab.tint = gitState(url)?.color
-            tabs[url] = tab
-            fileTabs.stack.addArrangedSubview(tab)
-        }
-        tabs.forEach { $0.value.selected = $0.key == url }
-        if let tab = tabs[url] { fileTabs.reveal(tab) }
-    }
-
-    func closeTab(_ url: URL) {
-        guard let tab = tabs[url] else { return }
-        let index = fileTabs.stack.arrangedSubviews.filter { $0 is TabItemView }.firstIndex(of: tab) ?? 0
-        if selectedURL == url { storeCurrent() }
-        if let buffer = buffers[url], buffer.dirty, buffer.editable {
-            do {
-                try buffer.save()
-            } catch {
-                if let window { NSAlert(error: error).beginSheetModal(for: window) }
-                return
-            }
-        }
-        tab.removeFromSuperview()
-        tabs[url] = nil
-        buffers[url] = nil
-        windowAddons.each { $0.bufferClosed(url) }
-        guard selectedURL == url else { updateTitle(); return }
-        current = nil
-        let remaining = fileTabs.stack.arrangedSubviews.filter { $0 is TabItemView }
-        if !remaining.isEmpty,
-           let next = tabs.first(where: { $0.value === remaining[min(index, remaining.count - 1)] })?.key {
-            open(next)
-            return
-        }
-        showEmpty()
-    }
-
-    func storeCurrent() {
-        guard let current, current.editable else { return }
-        current.text = textView.string
     }
 
     func textDidChange(_ notification: Notification) {
@@ -1094,7 +889,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             let real = realpath(url.path, nil).map { ptr in defer { free(ptr) }; return String(cString: ptr) }
             return paths.contains(url.standardizedFileURL.path) || real.map(paths.contains) == true
         }
-        splitPane?.reloadExternal(changed)
+        splitPanes.forEach { $0.reloadExternal(changed) }
         for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) && buffer.changedOnDisk {
             guard let text = buffer.diskText() else { continue }
             guard buffer === current else {
@@ -1117,77 +912,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         let work = DispatchWorkItem { [weak self] in self?.refreshGit() }
         gitWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
-    }
-
-    func updateTitle() {
-        guard let current else { return updateCloud() }
-        let base = baseDirectory
-        var relative = current.url.path
-        if relative.hasPrefix(base.path + "/") { relative.removeFirst(base.path.count + 1) }
-        fileLabel.stringValue = relative.split(separator: "/").joined(separator: " > ")
-        updateCloud()
-    }
-
-    private func updateFormat() {
-        guard let current, selectedURL == current.url else { return formatButton.isHidden = true }
-        formatButton.isHidden = false
-        formatButton.attributedTitle = NSAttributedString(string: current.editable ? current.format.label : L("文字コード不明"), attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
-    }
-
-    func updateCloud() {
-        updateFormat()
-        let dirty = buffers.values.contains { $0.dirty } || splitPane?.dirty == true
-        cloudButton.image = Self.cloudImage(dirty ? "icloud.and.arrow.up" : "checkmark.icloud")
-        cloudButton.toolTip = (!dirty ? (Settings.autosaveEnabled ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
-        window?.isDocumentEdited = dirty
-    }
-
-    @discardableResult
-    func saveAll() -> Error? {
-        storeCurrent()
-        if let error = splitPane?.saveAll() {
-            updateTitle()
-            return error
-        }
-        let dirty = buffers.values.filter { $0.dirty && $0.editable }
-        guard !dirty.isEmpty else {
-            updateTitle()
-            return nil
-        }
-        defer { refreshGit() }
-        for buffer in dirty {
-            do {
-                try buffer.save()
-            } catch {
-                updateTitle()
-                return error
-            }
-        }
-        updateTitle()
-        return nil
-    }
-
-    static func cloudImage(_ symbol: String) -> NSImage {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: "自動保存")!
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))!
-    }
-
-    @objc private func autosave() {
-        if let error = saveAll(), let window, window.attachedSheet == nil {
-            NSAlert(error: error).beginSheetModal(for: window)
-        }
-        refreshGit()
-    }
-
-    @objc private func cloudClicked() {
-        if let error = saveAll() { return showError(error) }
-        refreshGit()
-        Toasts.hint("保存しました", under: cloudButton)
-    }
-
-    @objc func saveDocument(_ sender: Any?) {
-        autosave()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -1222,46 +946,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     func windowDidResignKey(_ notification: Notification) { textAddons.each { $0.dismiss() } }
 
-    private static let frameKey = "Editor.LastFrame"
-    private static let fullScreenKey = "Editor.FullScreen"
-
-    private func restoreFrame() {
-        guard let window else { return }
-        let saved = UserDefaults.standard.string(forKey: Self.frameKey).map(NSRectFromString) ?? .zero
-        guard saved.width >= window.minSize.width, saved.height >= window.minSize.height else { return window.center() }
-        window.setFrame(window.constrainFrameRect(saved, to: window.screen ?? NSScreen.main), display: false)
-    }
-
-    override func showWindow(_ sender: Any?) {
-        super.showWindow(sender)
-        guard UserDefaults.standard.bool(forKey: Self.fullScreenKey), let window, !window.styleMask.contains(.fullScreen) else { return }
-        DispatchQueue.main.async { window.toggleFullScreen(nil) }
-    }
-
-    private func saveFrame() {
-        guard let window, !resizingFullScreen, !window.styleMask.contains(.fullScreen) else { return }
-        UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.frameKey)
-    }
-
-    func windowDidResize(_ notification: Notification) { saveFrame() }
-
-    func windowDidMove(_ notification: Notification) { saveFrame() }
-
-    func windowWillEnterFullScreen(_ notification: Notification) { resizingFullScreen = true }
-
-    func windowDidEnterFullScreen(_ notification: Notification) {
-        resizingFullScreen = false
-        UserDefaults.standard.set(true, forKey: Self.fullScreenKey)
-    }
-
-    func windowWillExitFullScreen(_ notification: Notification) { resizingFullScreen = true }
-
-    func windowDidExitFullScreen(_ notification: Notification) {
-        resizingFullScreen = false
-        UserDefaults.standard.set(false, forKey: Self.fullScreenKey)
-        saveFrame()
-    }
-
     func windowWillClose(_ notification: Notification) {
         if let shiftMonitor { NSEvent.removeMonitor(shiftMonitor) }
         shiftMonitor = nil
@@ -1269,7 +953,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         topDragMonitor = nil
         textAddons.detachAll()
         windowAddons.detachAll()
-        splitPane?.detachAddons()
+        splitPanes.forEach { $0.detachAddons() }
+        forgetExtraPanes()
         searchPanel?.close()
         watcher?.stop()
         cloning?.cancel()

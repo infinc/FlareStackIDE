@@ -124,6 +124,41 @@ enum LSPHub {
         return nil
     }
 
+    private static func installServer(_ spec: LSPServerSpec, id: String) {
+        let progress = Toasts.progress("\(spec.name) の言語サーバーをインストール中…")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            process.arguments = ["-lc", spec.install]
+            process.environment = LoginShell.environment
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            process.standardInput = FileHandle.nullDevice
+            var output = ""
+            var status: Int32 = -1
+            do {
+                try process.run()
+                output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                status = process.terminationStatus
+            } catch {
+                output = error.localizedDescription
+            }
+            DispatchQueue.main.async {
+                guard status == 0 else {
+                    progress?.finish("インストールに失敗しました", failed: true)
+                    Toasts.post("\(spec.name) の言語サーバーをインストールできませんでした",
+                                message: String(output.split(separator: "\n").suffix(3).joined(separator: "\n")))
+                    return
+                }
+                progress?.finish("インストールしました")
+                missing.remove(id)
+                NotificationCenter.default.post(name: reopen, object: nil)
+            }
+        }
+    }
+
     static func server(for url: URL, root: URL) -> LSPServer? {
         guard let spec = LSPLanguage.server(for: url), let language = LSPLanguage.language(for: url) else { return nil }
         let id = key(root, spec.id)
@@ -140,7 +175,13 @@ enum LSPHub {
             missing.insert(id)
             documents = documents.filter { $0.value.server !== server }
             postFiles()
-            Toasts.post("\(spec.name) の言語サーバーが見つかりません", message: "ターミナルで \(spec.install) を実行してから、プロジェクトを開き直してください")
+            Toasts.post("\(spec.name) の言語サーバーが見つかりません", message: spec.install, actions: [
+                ("インストールする", { installServer(spec, id: id) }),
+                ("コマンドをコピー", {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(spec.install, forType: .string)
+                }),
+            ])
         }
         server.onApplyEdit = { edit in
             guard let editor = NSApp.keyWindow?.windowController as? EditorWindowController else { return false }
@@ -840,6 +881,52 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         reveal(url, range)
     }
 
+    private func workspaceSymbol() {
+        guard let doc, let textView = code?.textView else { return }
+        guard doc.server.capabilities["workspaceSymbolProvider"] != nil else {
+            Toasts.post("この言語サーバーはワークスペースのシンボル検索に対応していません", in: textView.window)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "ワークスペースのシンボルを検索"
+        alert.informativeText = "クラス・関数などの名前（一部でよい）"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        if let word = wordRange(at: textView.selectedRange().location), word.length > 0 {
+            field.stringValue = (textView.string as NSString).substring(with: word)
+        }
+        alert.accessoryView = field
+        alert.addButton(withTitle: "検索")
+        alert.addButton(withTitle: "キャンセル")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let query = field.stringValue.trimmingCharacters(in: .whitespaces)
+        doc.server.request("workspace/symbol", ["query": query]) { [weak self, weak textView] result in
+            guard let self, let textView else { return }
+            let symbols = (result as? [[String: Any]] ?? []).compactMap { item -> (name: String, location: (url: URL, range: NSRange, line: Int, snippet: String))? in
+                guard let name = item["name"] as? String, let location = Self.locations(item["location"]).first, let resolved = self.resolve(location) else { return nil }
+                return (name, resolved)
+            }
+            guard !symbols.isEmpty else {
+                Toasts.post("シンボルが見つかりませんでした", in: textView.window)
+                return
+            }
+            let menu = NSMenu()
+            let header = NSMenuItem(title: "シンボル \(symbols.count) 件", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for symbol in symbols.prefix(100) {
+                let entry = NSMenuItem(title: "\(symbol.name)　\(symbol.location.url.lastPathComponent):\(symbol.location.line)",
+                                       action: #selector(self.referenceChosen(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = [symbol.location.url, NSValue(range: symbol.location.range)]
+                menu.addItem(entry)
+            }
+            let caret = textView.firstRect(forCharacterRange: textView.selectedRange(), actualRange: nil)
+            let point = textView.window?.convertPoint(fromScreen: NSPoint(x: caret.minX, y: caret.minY)) ?? .zero
+            menu.popUp(positioning: nil, at: textView.convert(point, from: nil), in: textView)
+        }
+    }
+
     private func rename() {
         guard let doc, let textView = code?.textView else { return }
         let caret = textView.selectedRange().location
@@ -1030,6 +1117,7 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
             PaletteCommand(id: "lsp.references", title: "LSP: 参照を検索", detail: "⇧F12") { [weak self] in self?.findReferences() },
             PaletteCommand(id: "lsp.rename", title: "LSP: 名前の変更", detail: "F2") { [weak self] in self?.rename() },
             PaletteCommand(id: "lsp.quickfix", title: "LSP: クイックフィックス", detail: "⌥↩") { [weak self] in self?.quickFix() },
+            PaletteCommand(id: "lsp.workspaceSymbol", title: "LSP: ワークスペースのシンボルを検索") { [weak self] in self?.workspaceSymbol() },
             PaletteCommand(id: "lsp.restart", title: "LSP: 言語サーバーを再起動") { [weak self] in self?.restart() },
         ]
     }

@@ -175,6 +175,8 @@ final class DragReorder {
 }
 
 final class TabItemView: NSView, NSTextFieldDelegate {
+    static var droppedOutside: ((TabItemView, NSPoint) -> Void)?
+
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var onRename: ((String) -> Void)?
@@ -284,8 +286,12 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         pressTimer = nil
         pressed = false
         if let reorder {
+            let point = event.locationInWindow
+            let frame = convert(bounds, to: nil)
+            let outside = point.y < frame.minY - 80 || window.map { !$0.contentLayoutRect.contains(point) } == true
             reorder.end()
             onMove?()
+            if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
         }
         reorder = nil
         dragStart = nil

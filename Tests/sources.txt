@@ -1,3 +1,7 @@
 # Sources/ 以外でテストに含めるファイル（ルートからのパス）
 PluginKit/Shared/ContentLengthPipe.swift
 plugins/debugger/DAPSocket.swift
+plugins/diff-viewer/DiffModel.swift
+plugins/test-runner/TestModel.swift
+plugins/debugger/LaunchOptions.swift
+plugins/git-blame/BlameCore.swift

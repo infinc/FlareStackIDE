@@ -51,6 +51,11 @@ final class Buffer {
             text = file.text
             format = file.format
             editable = true
+            if data.isEmpty {
+                let config = EditorConfig.of(url)
+                if let ending = config.endOfLine { format.lineEnding = ending }
+                if let charset = config.charset { format.encoding = charset }
+            }
             if data.count <= LocalHistory.maxBytes { baseline = Data(data) }
         } else {
             text = "このファイルは表示できません。"

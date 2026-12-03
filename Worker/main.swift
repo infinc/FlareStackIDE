@@ -12,7 +12,7 @@ final class Worker: NSObject, PluginWorkerProtocol {
 
     func run(_ library: String, request: Data, reply: @escaping (Data?, String?) -> Void) {
         let path = URL(fileURLWithPath: library).standardizedFileURL.resolvingSymlinksInPath().path
-        guard path.hasPrefix(Self.root), path.hasSuffix("/plugin.dylib") else { return reply(nil, "読み込めない場所です") }
+        guard path.hasPrefix(Self.root), (path.hasSuffix("/plugin.dylib") || path.hasSuffix("/worker.dylib")) else { return reply(nil, "読み込めない場所です") }
         guard let handle = handles[path] ?? dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
             return reply(nil, dlerror().map { String(cString: $0) } ?? "dlopen")
         }

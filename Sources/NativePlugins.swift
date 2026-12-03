@@ -128,6 +128,7 @@ enum NativePlugins {
     }
 
     private static var activeCache: [NativePlugin]?
+    static var enabled = true
 
     static func invalidate() { activeCache = nil }
 
@@ -161,7 +162,8 @@ enum NativePlugins {
     }
 
     private static func resolveActive() -> [NativePlugin] {
-        loadOrder.compactMap { id in
+        guard enabled else { return [] }
+        return loadOrder.compactMap { id -> NativePlugin? in
             guard let info = PluginStore.installed(id) else { return nil }
             if info.loadOnOpen == true, loaded[id] == nil, !requested.contains(id) { return nil }
             if let entry = loaded[id] {
@@ -186,9 +188,9 @@ enum NativePlugins {
             }
             PluginGuard.loaded(id)
             if HostAPI.isCABI(PluginStore.rawManifest(id)) {
-                _ = HostAPI.load(file, id: id, name: info.name)
-                loaded[id] = (nil, info.version)
-                return nil
+                let bridge = HostAPI.load(file, id: id, name: info.name) ? CAPIPlugin(id: id) : nil
+                loaded[id] = (bridge, info.version)
+                return bridge
             }
             let plugin = load(file, name: info.name)
             loaded[id] = (plugin, info.version)

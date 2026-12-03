@@ -150,6 +150,31 @@ enum Settings {
         changed()
     }
 
+    struct ThemeSnapshot {
+        let colors: [String]
+        let foreground: Any?
+        let palette: [String]?
+    }
+
+    static func themeSnapshot() -> ThemeSnapshot {
+        ThemeSnapshot(colors: Surface.allCases.map(surfaceHex), foreground: defaults.object(forKey: "Editor.Foreground"),
+                      palette: defaults.stringArray(forKey: paletteKey))
+    }
+
+    static func restoreTheme(_ snapshot: ThemeSnapshot) {
+        for (surface, hex) in zip(Surface.allCases, snapshot.colors) { defaults.set(hex, forKey: surface.key) }
+        defaults.set(snapshot.foreground, forKey: "Editor.Foreground")
+        defaults.set(snapshot.palette, forKey: paletteKey)
+        changed()
+    }
+
+    static func previewTheme(_ theme: UserTheme) {
+        for (surface, hex) in zip(Surface.allCases, theme.colors) { defaults.set(hex, forKey: surface.key) }
+        defaults.set(theme.foreground, forKey: "Editor.Foreground")
+        defaults.set(theme.palette.isEmpty ? nil : theme.palette, forKey: paletteKey)
+        changed()
+    }
+
     static var tokenPalette: [NSColor?]? { defaults.stringArray(forKey: paletteKey)?.map { NSColor(hex: $0) } }
 
     static var backgroundHex: String {
@@ -224,6 +249,16 @@ enum Settings {
     }
 
     static var autosaveImmediate: Bool { autosaveEnabled && autosaveInterval == 0 }
+
+    static var trimTrailingWhitespace: Bool {
+        get { value("Base.TrimTrailingWhitespace", false) }
+        set { set(newValue, "Base.TrimTrailingWhitespace") }
+    }
+
+    static var insertFinalNewline: Bool {
+        get { value("Base.InsertFinalNewline", false) }
+        set { set(newValue, "Base.InsertFinalNewline") }
+    }
 
     static var largeFileLimit: Int {
         get { value("Editor.LargeFileLimit", 1_000_000) }
@@ -478,17 +513,34 @@ final class EditorSettingsMenu: NSObject {
         let theme = NSMenuItem(title: "テーマ", action: nil, keyEquivalent: "")
         theme.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: "テーマ")
         let themes = NSMenu()
+        themes.delegate = ThemePreview.shared
         for (i, entry) in Settings.themes.enumerated() {
-            themes.addItem(item(entry.name, #selector(themeClicked(_:)), i, checked: Settings.themeIndex == i, image: NSColor.swatch(entry.colors)))
+            themes.addItem(item(entry.name, #selector(themeClicked(_:)), BuiltinThemeChoice(index: i), checked: Settings.themeIndex == i, image: NSColor.swatch(entry.colors)))
         }
         let users = Settings.userThemes
         if !users.isEmpty {
             themes.addItem(.separator())
             let current = Settings.userThemeIndex
             for (i, entry) in users.enumerated() {
-                themes.addItem(item(entry.name, #selector(userThemeClicked(_:)), i, checked: current == i, image: NSColor.swatch(entry.colors)))
+                themes.addItem(item(entry.name, #selector(userThemeClicked(_:)), UserThemeChoice(index: i), checked: current == i, image: NSColor.swatch(entry.colors)))
             }
         }
+        themes.addItem(.separator())
+        let gallery = NSMenuItem(title: "ギャラリー", action: nil, keyEquivalent: "")
+        gallery.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
+        let galleryMenu = NSMenu()
+        galleryMenu.delegate = ThemePreview.shared
+        if ThemeGallery.themes.isEmpty {
+            let none = NSMenuItem(title: ThemeGallery.loaded ? "テーマがありません" : "読み込み中…", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            galleryMenu.addItem(none)
+        }
+        for entry in ThemeGallery.themes {
+            galleryMenu.addItem(item(entry.name, #selector(galleryThemeClicked(_:)), GalleryThemeChoice(theme: entry), checked: users.contains(entry), image: NSColor.swatch(entry.colors)))
+        }
+        gallery.submenu = galleryMenu
+        themes.addItem(gallery)
+        if !ThemeGallery.loaded { ThemeGallery.load { [weak self] in if ThemeGallery.loaded { self?.build() } } }
         themes.addItem(.separator())
         let load = NSMenuItem(title: "VS Code テーマを読み込む…", action: #selector(ThemeImport.importClicked(_:)), keyEquivalent: "")
         load.target = ThemeImport.shared
@@ -527,9 +579,14 @@ final class EditorSettingsMenu: NSObject {
         Popups.show("plugins", title: "プラグイン", over: window) { PluginManagerView() }
     }
 
-    @objc private func themeClicked(_ sender: NSMenuItem) { Settings.applyTheme(sender.representedObject as? Int ?? 0) }
+    @objc private func themeClicked(_ sender: NSMenuItem) { Settings.applyTheme((sender.representedObject as? BuiltinThemeChoice)?.index ?? 0) }
 
-    @objc private func userThemeClicked(_ sender: NSMenuItem) { Settings.applyUserTheme(sender.representedObject as? Int ?? 0) }
+    @objc private func galleryThemeClicked(_ sender: NSMenuItem) {
+        guard let theme = (sender.representedObject as? GalleryThemeChoice)?.theme else { return }
+        Settings.addUserTheme(theme)
+    }
+
+    @objc private func userThemeClicked(_ sender: NSMenuItem) { Settings.applyUserTheme((sender.representedObject as? UserThemeChoice)?.index ?? 0) }
 
     @objc private func userThemeRemoved(_ sender: NSMenuItem) { Settings.removeUserTheme(sender.representedObject as? Int ?? -1) }
 
@@ -1011,6 +1068,8 @@ final class BaseSettingsView: NSView {
     private let projectAdd = NSPopUpButton()
     private let autosave = NSButton(checkboxWithTitle: "自動保存する", target: nil, action: nil)
     private let interval = NSPopUpButton()
+    private let trim = NSButton(checkboxWithTitle: "⌘S で行末の空白を消す", target: nil, action: nil)
+    private let finalNewline = NSButton(checkboxWithTitle: "⌘S で最終行に改行を足す", target: nil, action: nil)
     private let account = NSTextField(labelWithString: "")
     private let unlink = NSButton(title: "連携を解除", target: nil, action: nil)
     private let language = NSPopUpButton()
@@ -1028,6 +1087,10 @@ final class BaseSettingsView: NSView {
         interval.addItems(withTitles: Settings.autosaveIntervals.map(Settings.intervalTitle))
         interval.target = self
         interval.action = #selector(changed)
+        trim.target = self
+        trim.action = #selector(changed)
+        finalNewline.target = self
+        finalNewline.action = #selector(changed)
         account.textColor = .secondaryLabelColor
         unlink.bezelStyle = .rounded
         unlink.target = self
@@ -1062,7 +1125,7 @@ final class BaseSettingsView: NSView {
         let stack = NSStackView(views: [
             section("Git"), git, row([account, unlink]),
             section("プロジェクト"), row([NSTextField(labelWithString: "開いたファイル・フォルダを一覧に"), projectAdd]),
-            section("保存"), row([autosave, interval]),
+            section("保存"), row([autosave, interval]), row([trim, finalNewline]),
             section("言語"), row([NSTextField(labelWithString: "表示の言語（再起動後に反映）"), language]),
             section("設定ファイル"), row([NSTextField(labelWithString: "外観・エディタ・プラグインの設定を1つのファイルに"), exportButton, importButton, jsonButton]),
             section("クラッシュ報告"), crashReport, crashNote,
@@ -1073,10 +1136,10 @@ final class BaseSettingsView: NSView {
         stack.spacing = 10
         stack.setCustomSpacing(18, after: stack.views[2])
         stack.setCustomSpacing(18, after: stack.views[4])
-        stack.setCustomSpacing(18, after: stack.views[6])
-        stack.setCustomSpacing(18, after: stack.views[8])
-        stack.setCustomSpacing(18, after: stack.views[10])
-        stack.setCustomSpacing(24, after: stack.views[13])
+        stack.setCustomSpacing(18, after: stack.views[7])
+        stack.setCustomSpacing(18, after: stack.views[9])
+        stack.setCustomSpacing(18, after: stack.views[11])
+        stack.setCustomSpacing(24, after: stack.views[14])
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -1096,6 +1159,8 @@ final class BaseSettingsView: NSView {
         autosave.state = Settings.autosaveEnabled ? .on : .off
         interval.selectItem(at: Settings.autosaveIntervals.firstIndex(of: Settings.autosaveInterval) ?? 2)
         interval.isEnabled = Settings.autosaveEnabled
+        trim.state = Settings.trimTrailingWhitespace ? .on : .off
+        finalNewline.state = Settings.insertFinalNewline ? .on : .off
         language.selectItem(at: AppLanguage.allCases.firstIndex(of: L10n.language) ?? 0)
         crashReport.state = CrashReport.automatic ? .on : .off
         loadAccount()
@@ -1122,6 +1187,8 @@ final class BaseSettingsView: NSView {
         Settings.autosaveEnabled = autosave.state == .on
         Settings.autosaveInterval = Settings.autosaveIntervals[max(interval.indexOfSelectedItem, 0)]
         interval.isEnabled = Settings.autosaveEnabled
+        Settings.trimTrailingWhitespace = trim.state == .on
+        Settings.insertFinalNewline = finalNewline.state == .on
         CrashReport.automatic = crashReport.state == .on
     }
 

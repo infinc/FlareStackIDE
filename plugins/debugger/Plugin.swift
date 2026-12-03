@@ -4,6 +4,7 @@ import AppKit
 final class DebuggerPlugin: NativePlugin {
     static let pluginID = "debugger"
     static let locationChanged = Notification.Name("Debugger.locationChanged")
+    static let runnerDebug = Notification.Name("Runner.debugConfig")
     static var location: (path: String, line: Int)? {
         didSet { NotificationCenter.default.post(name: locationChanged, object: nil) }
     }
@@ -194,6 +195,7 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
         view.onSelectFrame = { [weak self] in self?.select(frame: $0) }
         view.onEvaluate = { [weak self] in self?.evaluate($0) }
         view.onExpand = { [weak self] reference, done in self?.session?.variables(reference, done) }
+        NotificationCenter.default.addObserver(self, selector: #selector(runnerDebugRequested(_:)), name: DebuggerPlugin.runnerDebug, object: nil)
         updateControls()
     }
 
@@ -250,27 +252,75 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
             Toasts.post("デバッグするファイルを開いてください", in: editor.window)
             return
         }
+        debug(file: file, options: LaunchOptions(cwd: editor.baseDirectory), title: nil)
+    }
+
+    private var runConfigs: [SharedRunConfig] {
+        guard let editor else { return [] }
+        return SharedRunConfig.load(project: editor.project.path).configs
+    }
+
+    @objc private func runnerDebugRequested(_ note: Notification) {
+        guard let editor, note.userInfo?["project"] as? String == editor.project.path,
+              let id = note.userInfo?["id"] as? String, let config = runConfigs.first(where: { $0.id == id }) else { return }
+        debug(config: config)
+    }
+
+    private func debug(config: SharedRunConfig) {
+        guard let editor else { return }
+        let base = editor.baseDirectory
+        guard let program = config.program(base: base) else {
+            Toasts.post("この起動構成はデバッグできません", message: "「\(config.name)」のスクリプトにファイルを指定してください（コマンドはデバッグできません）", in: editor.window)
+            return
+        }
+        debug(file: URL(fileURLWithPath: canonicalPath(program)), options: config.options(base: base), title: config.name)
+    }
+
+    private func debug(file: URL, options: LaunchOptions, title: String?) {
+        guard let editor else { return }
         if let error = editor.saveAll() { return editor.showError(error) }
         let root = editor.baseDirectory
         let ext = file.pathExtension.lowercased()
         let adapter: Result<DebugAdapter, Error>
         if DebugAdapter.pythonExtensions.contains(ext) {
-            adapter = DebugAdapter.python(file: file, root: root)
+            adapter = DebugAdapter.python(file: file, root: root, options: options)
         } else if DebugAdapter.nodeExtensions.contains(ext) {
-            adapter = DebugAdapter.node(file: file, root: URL(fileURLWithPath: canonicalPath(root)))
+            let canonicalRoot = URL(fileURLWithPath: canonicalPath(root))
+            if let server = DebugAdapter.configuredJSDebug ?? JSDebugInstaller.installed {
+                adapter = DebugAdapter.node(file: file, root: canonicalRoot, server: server, options: options)
+            } else {
+                Toasts.post("js-debug を取得しています…", message: "初回だけ。取得したファイルは署名済みのハッシュで確かめます", in: editor.window)
+                JSDebugInstaller.ensure { [weak self] result in
+                    guard let self else { return }
+                    switch result {
+                    case .success(let server):
+                        self.launch(DebugAdapter.node(file: file, root: canonicalRoot, server: server, options: options), root: root)
+                    case .failure(let error):
+                        Toasts.post("js-debug を用意できません", message: error.localizedDescription + "\n" + L("Debugger の設定「js-debug（dapDebugServer.js）のパス」に手で入れることもできます"),
+                                    in: self.editor?.window)
+                    }
+                }
+                return
+            }
         } else if ext == "go", DebugAdapter.delve != nil {
-            adapter = DebugAdapter.go(file: file, root: root)
+            adapter = DebugAdapter.go(file: file, root: root, options: options)
         } else if DebugAdapter.nativeExtensions.contains(ext) {
-            guard let program = chooseProgram(root: root) else { return }
-            adapter = DebugAdapter.lldb(program: program, root: root)
+            guard let program = title == nil ? chooseProgram(root: root) : file else { return }
+            adapter = DebugAdapter.lldb(program: program, root: root, options: options)
+        } else if title != nil, FileManager.default.isExecutableFile(atPath: file.path) {
+            adapter = DebugAdapter.lldb(program: file, root: root, options: options)
         } else {
-            Toasts.post("このファイルはデバッグできません", message: "Python（debugpy）・Go（dlv）・JavaScript（js-debug）と、ビルドした実行ファイル（lldb-dap）に対応しています",
+            Toasts.post("このファイルはデバッグできません", message: "Python（debugpy）・Go（dlv）・JavaScript / TypeScript（js-debug）と、ビルドした実行ファイル（lldb-dap）に対応しています",
                         in: editor.window)
             return
         }
+        launch(adapter, root: root)
+    }
+
+    private func launch(_ adapter: Result<DebugAdapter, Error>, root: URL) {
         switch adapter {
         case .failure(let error):
-            Toasts.post("デバッグを開始できません", message: error.localizedDescription, in: editor.window)
+            Toasts.post("デバッグを開始できません", message: error.localizedDescription, in: editor?.window)
         case .success(let adapter):
             start(adapter, root: root)
         }
@@ -373,6 +423,9 @@ final class DebuggerWindowAddon: NSObject, WindowAddon, CommandProviding {
 
     var commands: [PaletteCommand] {
         var list = [PaletteCommand(id: "debugger.start", title: "デバッグ: 今のファイルをデバッグ") { [weak self] in self?.startClicked() }]
+        list += runConfigs.map { config in
+            PaletteCommand(id: "debugger.config.\(config.id)", title: L("デバッグ: 起動構成「\(config.name)」をデバッグ")) { [weak self] in self?.debug(config: config) }
+        }
         if session != nil {
             list += [
                 PaletteCommand(id: "debugger.continue", title: "デバッグ: 続行") { [weak self] in self?.continueClicked() },

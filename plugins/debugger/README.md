@@ -29,17 +29,36 @@ Debug Adapter Protocol（DAP）でデバッガとつなぎ、ブレークポイ�
 |---|---|---|
 | Python（.py） | debugpy | `python3 -m pip install debugpy` |
 | Go（.go） | Delve（`dlv dap`） | `go install github.com/go-delve/delve/cmd/dlv@latest`。今のファイルのフォルダをパッケージとしてビルドして実行します。dlv がなければ lldb-dap を使います |
-| JavaScript（.js / .mjs / .cjs） | vscode-js-debug（v1.140.1 で確認） | Node.js と、[vscode-js-debug の Releases](https://github.com/microsoft/vscode-js-debug/releases) の `js-debug-dap-v1.140.1.tar.gz` を展開したもの。設定「js-debug（dapDebugServer.js）のパス」に `js-debug/src/dapDebugServer.js` を入れます。TypeScript は未対応 |
+| JavaScript（.js / .mjs / .cjs） | vscode-js-debug（v1.140.1） | Node.js だけ。js-debug は初回のデバッグで自動で取得します（下記） |
+| TypeScript（.ts / .mts / .cts / .tsx） | vscode-js-debug | プロジェクトか PATH の `tsx`（`npm install -D tsx`）、なければ Node.js 22.6 以上の型の除去（`.tsx` は tsx が必要）。ビルドした JS をソースマップ付きで動かしても、`.ts` のブレークポイントで止まります |
 | Swift / C / C++ / Objective-C / Rust など | lldb-dap（Xcode に同梱） | デバッグ情報付きでビルドした実行ファイル（`swiftc -g` など）。開始のときに選び、プロジェクトごとに覚えます |
+
+### js-debug の自動取得
+
+JavaScript / TypeScript を初めてデバッグするとき、`js-debug-dap-v1.140.1.tar.gz` を FlareStackIDE の配布元（R2）から、なければ vscode-js-debug の GitHub Releases から取得し、`~/Library/Application Support/FlareStackIDE/Tools/js-debug-1.140.1/` に展開します。取得したファイルは、このプラグインに入っている `js-debug.json`（プラグインの署名で守られている）の SHA-256 と大きさで確かめ、合わなければ使いません。設定「js-debug（dapDebugServer.js）のパス」を入れたときは、そちらを使います。
+
+## Runner の起動構成でデバッグ
+
+Runner の起動構成のうち、スクリプトにファイルを指定したものは、そのままデバッグできます。作業フォルダ・パラメータ・環境変数・.env ファイルも同じものを使います。
+
+- コマンドパレットの「デバッグ: 起動構成「…」をデバッグ」
+- Runner の ▶ の横のメニューの「デバッグ: …」（選んでいる起動構成）
+
+`go run .` のようなコマンドの起動構成はデバッグできません。
 
 Python のコマンド・dlv・js-debug・lldb-dap の場所は、プラグインの設定で変えられます。Delve と js-debug とは 127.0.0.1 の空いているポートで TCP でつなぎます（外部には公開しません）。js-debug は実行するプログラムごとに子セッション（同じポートへの2本目の接続）を作るので、ブレークポイント・停止・変数は子セッションで扱います。
 
 ## 制限
 
-- 起動構成は「今のファイル」だけです（Runner の起動構成との連携は今後の予定）
 - 編集で行がずれても、ブレークポイントの行番号は自動では動きません
 
 ## 更新履歴
+
+### v1.5
+
+- TypeScript のデバッグ（tsx か Node.js の型の除去）とソースマップ
+- js-debug を初回に自動で取得（署名済みのハッシュで確認）
+- Runner の起動構成でデバッグ（作業フォルダ・パラメータ・環境変数を共有）
 
 ### v1.3
 

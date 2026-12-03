@@ -232,6 +232,21 @@ h2 { font-family: var(--display); font-size: clamp(30px, 4.6vw, 48px); line-heig
 .chip:hover { color: var(--text); border-color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 .chip span { font-family: var(--mono); font-size: 11px; opacity: .6; margin-left: 4px; }
+.plugin-search { width: 100%; max-width: 420px; margin-top: 32px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 14px var(--sans); }
+.plugin-search:focus { outline: 2px solid var(--flare); outline-offset: 1px; }
+.filters + .plugins, .plugin-search + .filters { margin-top: 16px; }
+button.pl { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.pl small { display: block; margin-top: 8px; font: 11px var(--mono); color: var(--dim); }
+.plugin-dialog { width: min(720px, calc(100vw - 32px)); max-height: min(80vh, 760px); padding: 0; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); color: var(--text); }
+.plugin-dialog::backdrop { background: rgba(0,0,0,.55); }
+.dialog-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.dialog-head h3 { margin: 0; font: 600 17px var(--display); }
+.dialog-close { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-size: 18px; cursor: pointer; }
+.dialog-body { padding: 6px 18px 18px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.dialog-body table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; display: block; overflow-x: auto; }
+.dialog-body th, .dialog-body td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.dialog-body code { font: 12.5px var(--mono); background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
+.dialog-body .muted { color: var(--muted); }
 .plugins { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .pl {
   display: flex; flex-direction: column; gap: 4px;
@@ -864,12 +879,17 @@ node_modules/
       <div class="plug-head reveal">
         <div>
           <div class="eyebrow">Plugin Catalog</div>
-          <h2>47 のプラグインから、<br>選んで足す。</h2>
+          <h2><span id="plugin-count">48</span> のプラグインから、<br>選んで足す。</h2>
           <p class="sub">IDE の中のカタログから入れるだけ。プラグインは Cloudflare R2 から配布し、入れる前に署名を確認します。</p>
         </div>
       </div>
+      <input class="plugin-search reveal" id="plugin-search" type="search" placeholder="名前・機能で探す（例: git, preview）" aria-label="プラグインを探す">
       <div class="filters reveal" id="filters" role="group" aria-label="カテゴリで絞り込む"></div>
       <div class="plugins" id="plugin-grid"></div>
+      <dialog class="plugin-dialog" id="plugin-dialog" aria-labelledby="plugin-dialog-title">
+        <div class="dialog-head"><h3 id="plugin-dialog-title"></h3><button class="dialog-close" type="button" aria-label="閉じる">×</button></div>
+        <div class="dialog-body"></div>
+      </dialog>
     </div>
   </section>
 
@@ -1017,6 +1037,7 @@ const PLUGINS = [
   ["Git", "Git Blame", "カーソル行の作者・日付・コミットを表示"],
   ["Git", "Merge Resolver", "マージ競合をボタンで解決"],
   ["実行・ツール", "Runner", "起動構成を作って実行"],
+  ["実行・ツール", "Test Runner", "テストを実行して、失敗した行へ移動"],
   ["実行・ツール", "Debugger", "DAP でデバッグ。条件付きブレークポイント・ログポイント。Python・Go・JavaScript・Swift・C・Rust など"],
   ["実行・ツール", "Remote SSH", "リモートのフォルダを rsync で同期して編集"],
   ["実行・ツール", "HTTP Client", ".http / .rest のリクエストを送信"],
@@ -1036,28 +1057,102 @@ const PLUGINS = [
   ["ウィンドウ・タブ", "Session Restore", "タブとカーソル位置を次回も復元"],
   ["ウィンドウ・タブ", "File Tab Cleaner", "固定していないタブをまとめて閉じる"],
   ["ウィンドウ・タブ", "Zen Mode", "⌥⌘Z で編集画面だけを表示"],
+  ["Git", "Diff Viewer", "HEAD・ステージ・過去のコミットと左右 / インラインで比較"],
 ];
 
 const grid = document.getElementById("plugin-grid");
 const filters = document.getElementById("filters");
-const cats = ["すべて", ...new Set(PLUGINS.map(p => p[0]))];
+const search = document.getElementById("plugin-search");
+const dialog = document.getElementById("plugin-dialog");
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PERMS = { network: "通信", files: "ファイル", process: "外部コマンド", clipboard: "クリップボード" };
+let catalog = PLUGINS.map(([category, name, summary]) => ({ category, name, summary }));
+let activeCat = "すべて";
 
-grid.innerHTML = PLUGINS.map(([cat, name, desc]) =>
-  `<div class="pl" data-cat="${cat}"><div class="top"><b>${name}</b><i>${cat}</i></div><p>${desc}</p></div>`
-).join("");
+function renderCatalog() {
+  const cats = ["すべて", ...new Set(catalog.map(p => p.category))];
+  if (!cats.includes(activeCat)) activeCat = "すべて";
+  filters.innerHTML = cats.map(c => {
+    const n = c === "すべて" ? catalog.length : catalog.filter(p => p.category === c).length;
+    return `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${c === activeCat}">${esc(c)}<span>${n}</span></button>`;
+  }).join("");
+  grid.innerHTML = catalog.map((p, i) => {
+    const meta = [p.version ? `v${esc(p.version)}` : "", ...(p.permissions || []).map(x => esc(PERMS[x] || x))].filter(Boolean).join(" · ");
+    const tag = p.id ? "button" : "div";
+    return `<${tag} class="pl" ${p.id ? `type="button" data-index="${i}"` : ""} data-cat="${esc(p.category)}" data-text="${esc((p.name + " " + p.summary + " " + (p.id || "")).toLowerCase())}">` +
+      `<div class="top"><b>${esc(p.name)}</b><i>${esc(p.category)}</i></div><p>${esc(p.summary)}</p>${meta ? `<small>${meta}</small>` : ""}</${tag}>`;
+  }).join("");
+  const count = document.getElementById("plugin-count");
+  if (count) count.textContent = catalog.length;
+  applyFilter();
+}
 
-filters.innerHTML = cats.map((c, i) => {
-  const n = i === 0 ? PLUGINS.length : PLUGINS.filter(p => p[0] === c).length;
-  return `<button class="chip" type="button" data-cat="${c}" aria-pressed="${i === 0}">${c}<span>${n}</span></button>`;
-}).join("");
+function applyFilter() {
+  const q = (search.value || "").trim().toLowerCase();
+  grid.querySelectorAll(".pl").forEach(el => {
+    el.hidden = (activeCat !== "すべて" && el.dataset.cat !== activeCat) || (q && !el.dataset.text.includes(q));
+  });
+}
+
+function renderMarkdown(md) {
+  const out = [];
+  let list = false, table = [];
+  const inline = t => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  const flushTable = () => {
+    if (!table.length) return;
+    const rows = table.filter(r => !/^\|?\s*-{2,}/.test(r)).map(r => r.replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim())));
+    out.push("<table>" + rows.map((r, i) => "<tr>" + r.map(c => i === 0 ? `<th>${c}</th>` : `<td>${c}</td>`).join("") + "</tr>").join("") + "</table>");
+    table = [];
+  };
+  for (const line of md.split("\n")) {
+    if (line.startsWith("|")) { table.push(line); continue; }
+    flushTable();
+    if (/^\s*- /.test(line)) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(line.replace(/^\s*- /, ""))}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    const h = line.match(/^(#{1,3}) (.*)/);
+    if (h) out.push(`<h${h[1].length + 2}>${inline(h[2])}</h${h[1].length + 2}>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  flushTable();
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+async function openPlugin(p) {
+  dialog.querySelector("h3").textContent = `${p.name}  v${p.version || ""}`;
+  const body = dialog.querySelector(".dialog-body");
+  body.innerHTML = `<p>${esc(p.summary)}</p><p class="muted">読み込み中…</p>`;
+  dialog.showModal();
+  try {
+    const res = await fetch(`/plugins/${encodeURIComponent(p.id)}/README.md`);
+    if (!res.ok) throw new Error(res.status);
+    body.innerHTML = renderMarkdown(await res.text());
+  } catch (e) {
+    body.innerHTML = `<p>${esc(p.summary)}</p><p class="muted">説明を読み込めませんでした。</p>`;
+  }
+}
 
 filters.addEventListener("click", e => {
   const b = e.target.closest(".chip");
   if (!b) return;
+  activeCat = b.dataset.cat;
   filters.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === b));
-  const c = b.dataset.cat;
-  grid.querySelectorAll(".pl").forEach(el => { el.hidden = c !== "すべて" && el.dataset.cat !== c; });
+  applyFilter();
 });
+search.addEventListener("input", applyFilter);
+grid.addEventListener("click", e => {
+  const el = e.target.closest(".pl[data-index]");
+  if (el) openPlugin(catalog[Number(el.dataset.index)]);
+});
+dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+
+renderCatalog();
+fetch("/plugins/index.json").then(r => r.ok ? r.json() : Promise.reject(r.status)).then(list => {
+  if (!Array.isArray(list) || !list.length) return;
+  catalog = list.map(p => ({ id: p.id, name: p.name, summary: p.summary, category: p.category, version: p.version, permissions: p.permissions || [] }));
+  renderCatalog();
+}).catch(() => {});
 
 document.querySelectorAll(".card").forEach(card => {
   card.addEventListener("pointermove", e => {

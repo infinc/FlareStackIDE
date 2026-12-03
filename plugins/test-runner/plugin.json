@@ -1,0 +1,17 @@
+{
+  "id": "test-runner",
+  "name": "Test Runner",
+  "version": "1.0",
+  "author": "FlareStackIDE",
+  "symbol": "checkmark.diamond",
+  "summary": "pytest・go test・swift test・cargo test・npm test を実行して、失敗した行へ移動",
+  "fileExtensions": [],
+  "category": "実行・ツール",
+  "permissions": ["process"],
+  "files": ["plugin.dylib", "README.md"],
+  "apiVersion": 6,
+  "hashes": {
+    "README.md": "0522fd301c5c2e238ae068186321987a1dd2e7227a5f0f46e220989fe50a1a0a",
+    "plugin.dylib": "8ceed1cd3be46443c64e5480b3462020daeff80a50c1e95782c928059f8e2645"
+  }
+}

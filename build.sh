@@ -112,6 +112,27 @@ for dir in "$ROOT"/plugins/*/; do
     lipo -create "${slices[@]}" -output "$dir/plugin.dylib"
     printf '%s' "$stamp" > "$STAMPS/$id"
 done
+for dir in "$ROOT"/plugins/*/; do
+    workers=("$dir"worker/*.swift)
+    [ -e "${workers[0]}" ] || continue
+    id="$(basename "$dir")"
+    shared=()
+    if [ -f "$dir/worker/shared.txt" ]; then
+        while IFS= read -r line; do [ -n "$line" ] && shared+=("$dir$line"); done < "$dir/worker/shared.txt"
+    fi
+    stamp="$( { printf '%s' "$ARCHS"; cat "${workers[@]}" ${shared[@]+"${shared[@]}"}; } | shasum -a 256 | cut -d' ' -f1)"
+    if [ -f "$dir/worker.dylib" ] && [ "$(cat "$STAMPS/$id.worker" 2>/dev/null)" = "$stamp" ]; then continue; fi
+    slices=()
+    for arch in "${ARCH_LIST[@]}"; do
+        out="$OBJS/$arch/$id.worker.dylib"
+        mkdir -p "$OBJS/$arch"
+        without_compat_warning swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSWorker_${id//-/_}" \
+            "${workers[@]}" ${shared[@]+"${shared[@]}"} -o "$out"
+        slices+=("$out")
+    done
+    lipo -create "${slices[@]}" -output "$dir/worker.dylib"
+    printf '%s' "$stamp" > "$STAMPS/$id.worker"
+done
 MODULE="$ROOT/build/module/$ARCH"
 
 json() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }

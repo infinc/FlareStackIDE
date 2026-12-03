@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Ember",
+    "colors": ["#1F1A17", "#241E1A", "#2C2420", "#342A25"],
+    "foreground": "#EDE0D4",
+    "palette": ["#8C7B6E", "#E9B872", "#F28C5A", "#E86A4F", "#F2C14E", "#7FB7BE", "#E86A4F", "#F2C14E", "#F28C5A", "#EDE0D4", "#7FB7BE", "#E9B872"]
+  },
+  {
+    "name": "Glacier",
+    "colors": ["#F4F8FB", "#EBF1F6", "#E1E9F0", "#D6E0E9"],
+    "foreground": "#24323F",
+    "palette": ["#7D8C99", "#2E7D5B", "#B5541C", "#3459A8", "#7A4EB0", "#0E7490", "#3459A8", "#7A4EB0", "#3459A8", "#24323F", "#0E7490", "#B5541C"]
+  },
+  {
+    "name": "Moss",
+    "colors": ["#1B201B", "#1F251F", "#262D26", "#2D352D"],
+    "foreground": "#D8E0D2",
+    "palette": ["#6F7D6A", "#B8CC85", "#E0A96D", "#8FBF9F", "#D4C27A", "#86B6C9", "#8FBF9F", "#D4C27A", "#B8CC85", "#D8E0D2", "#86B6C9", "#E0A96D"]
+  },
+  {
+    "name": "Dusk",
+    "colors": ["#1C1B29", "#211F30", "#28263A", "#302D44"],
+    "foreground": "#E2DEF2",
+    "palette": ["#7A7594", "#F2A7C3", "#F7C482", "#A99CF2", "#7FD1C8", "#8FB4F2", "#A99CF2", "#7FD1C8", "#F2A7C3", "#E2DEF2", "#8FB4F2", "#F7C482"]
+  },
+  {
+    "name": "Linen",
+    "colors": ["#FAF7F2", "#F3EEE6", "#EBE4D9", "#E2DACC"],
+    "foreground": "#3A332B",
+    "palette": ["#9A8F82", "#5F7A2E", "#A8551E", "#8A3B6B", "#2F6F86", "#7A5A12", "#8A3B6B", "#2F6F86", "#A8551E", "#3A332B", "#2F6F86", "#5F7A2E"]
+  }
+]
