@@ -25,9 +25,16 @@ extension EditorWindowController {
         let header = menuItem("改行コード", nil)
         header.isEnabled = false
         menu.addItem(header)
+        let mixed = current.editable && current.text.contains("\r")
+        if mixed {
+            let note = menuItem("混在（選ぶとすべての行をそろえます）", nil)
+            note.isEnabled = false
+            note.state = .on
+            menu.addItem(note)
+        }
         for ending in LineEnding.allCases {
             let item = menuItem(ending.title, #selector(lineEndingClicked(_:)), ending.rawValue)
-            item.state = current.editable && current.format.lineEnding == ending ? .on : .off
+            item.state = !mixed && current.editable && current.format.lineEnding == ending ? .on : .off
             item.isEnabled = current.editable
             menu.addItem(item)
         }
@@ -72,12 +79,22 @@ extension EditorWindowController {
 
     @objc private func lineEndingClicked(_ sender: NSMenuItem) {
         guard let ending = (sender.representedObject as? String).flatMap(LineEnding.init) else { return }
+        let text = textView.string
+        let unified = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if unified != text {
+            let whole = NSRange(location: 0, length: (text as NSString).length)
+            if textView.shouldChangeText(in: whole, replacementString: unified) {
+                textView.textStorage?.replaceCharacters(in: whole, with: unified)
+                textView.didChangeText()
+            }
+        }
         changeFormat { $0.lineEnding = ending }
     }
 
     func tabMenu(_ url: URL) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(menuItem("右に開く", #selector(openRightTab(_:)), url))
+        if canAddPane { menu.addItem(menuItem("新しい分割で開く", #selector(openNewSplitTab(_:)), url)) }
         if LocalHistory.isTracked(url) { menu.addItem(menuItem("ローカル履歴…", #selector(historyItem(_:)), url)) }
         if let tab = tabs[url], let pin = tab.onPin {
             menu.addItem(.separator())
@@ -117,36 +134,49 @@ extension EditorWindowController {
         updateCloud()
     }
 
-    private func makeSplitPane() -> SplitPane {
+    private func makeSplitPane() -> SplitPane { makePane(first: true) }
+
+    func makePane(first: Bool) -> SplitPane {
         let pane = SplitPane()
         pane.onChange = { [weak self] in self?.updateCloud() }
-        pane.onEmpty = { [weak self] in self?.closeSplit() }
+        pane.onEmpty = { [weak self, weak pane] in if let pane { self?.closePane(pane) } }
         pane.baseDirectory = { [weak self] in self?.projectDirectory }
         pane.tabColor = { [weak self] in self?.gitState($0)?.color }
-        pane.onMoveLeft = { [weak self] url in
-            guard let self, let buffer = self.splitPane?.take(url) else { return }
+        pane.onMoveLeft = { [weak self, weak pane] url in
+            guard let self, let buffer = pane?.take(url) else { return }
             self.storeCurrent()
             self.buffers[url] = buffer
             self.open(url)
         }
-        splitPane = pane
+        if first { splitPane = pane } else { extraPanes.append(pane) }
+        editorSplit.isVertical = !UserDefaults.standard.bool(forKey: "Editor.SplitStacked")
         editorSplit.addArrangedSubview(pane)
-        editorSplit.layoutSubtreeIfNeeded()
-        editorSplit.setPosition(editorSplit.bounds.width / 2, ofDividerAt: 0)
+        evenSplits(nil)
         return pane
     }
 
-    private func closeSplit() {
-        guard let pane = splitPane else { return }
-        splitPane = nil
+    @objc func toggleSplitOrientation(_ sender: Any?) {
+        let stacked = !UserDefaults.standard.bool(forKey: "Editor.SplitStacked")
+        UserDefaults.standard.set(stacked, forKey: "Editor.SplitStacked")
+        editorSplit.isVertical = !stacked
+        evenSplits(nil)
+    }
+
+    func closePane(_ pane: SplitPane) {
+        if pane === splitPane {
+            splitPane = extraPanes.first
+            if !extraPanes.isEmpty { extraPanes.removeFirst() }
+        } else {
+            extraPanes.removeAll { $0 === pane }
+        }
         pane.detachAddons()
         pane.removeFromSuperview()
-        editorSplit.adjustSubviews()
+        evenSplits(nil)
         updateCloud()
         window?.makeFirstResponder(textView)
     }
 
-    private func detachTab(_ url: URL) {
+    func detachTab(_ url: URL) {
         guard let tab = tabs[url] else { return }
         let index = fileTabs.stack.arrangedSubviews.filter { $0 is TabItemView }.firstIndex(of: tab) ?? 0
         tab.removeFromSuperview()

@@ -1,7 +1,7 @@
 import AppKit
 
 enum HostAPI {
-    static let version: Int32 = 1
+    static let version: Int32 = 2
     typealias Callback = @convention(c) (UnsafeMutableRawPointer?) -> Void
     typealias WorkerReply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Load = @convention(c) (Int32) -> Int32
@@ -15,7 +15,7 @@ enum HostAPI {
     }
 
     private(set) static var commands: [Command] = []
-    fileprivate static var loading: String?
+    static var loading: String?
 
     static func isCABI(_ manifest: [String: Any]?) -> Bool { manifest?["abi"] as? String == "c" }
 
@@ -47,16 +47,16 @@ enum HostAPI {
         }
     }
 
-    fileprivate static var editor: EditorWindowController? {
+    static var editor: EditorWindowController? {
         (NSApp.keyWindow?.windowController as? EditorWindowController)
             ?? NSApp.orderedWindows.lazy.compactMap { $0.windowController as? EditorWindowController }.first
     }
 
-    fileprivate static func text(_ pointer: UnsafePointer<CChar>?) -> String? { pointer.map { String(cString: $0) } }
+    static func text(_ pointer: UnsafePointer<CChar>?) -> String? { pointer.map { String(cString: $0) } }
 
-    fileprivate static func copy(_ text: String?) -> UnsafeMutablePointer<CChar>? { text.flatMap { strdup($0) } }
+    static func copy(_ text: String?) -> UnsafeMutablePointer<CChar>? { text.flatMap { strdup($0) } }
 
-    fileprivate static func caller() -> String? {
+    static func caller() -> String? {
         for address in Thread.callStackReturnAddresses.dropFirst() {
             var info = Dl_info()
             guard let pointer = UnsafeRawPointer(bitPattern: address.uintValue), dladdr(pointer, &info) != 0, let name = info.dli_fname else { continue }
@@ -68,7 +68,7 @@ enum HostAPI {
         return nil
     }
 
-    fileprivate static func allows(_ plugin: String) -> Bool { caller().map { $0 == plugin } ?? true }
+    fileprivate static func allows(_ plugin: String) -> Bool { caller() == plugin }
 
     fileprivate static func register(_ id: String, _ title: String, _ callback: Callback, _ context: UnsafeMutableRawPointer?) -> Int32 {
         guard let plugin = loading else { return -1 }

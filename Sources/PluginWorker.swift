@@ -22,13 +22,28 @@ enum PluginWorker {
         return made
     }
 
+    static let workerBinary = "worker.dylib"
+    private static var verifiedWorkers: [String: String] = [:]
+
+    static func hasWorker(_ id: String) -> Bool { PluginStore.installed(id)?.files?.contains(workerBinary) == true }
+
+    private static func library(_ id: String, info: PluginInfo) -> String? {
+        let folder = PluginStore.folder(id)
+        guard info.files?.contains(workerBinary) == true else { return folder.appendingPathComponent(NativePlugins.binary).path }
+        if verifiedWorkers[id] != info.version {
+            guard PluginTrust.verifyInstalled(folder, info: info, files: [workerBinary]) == nil else { return nil }
+            verifiedWorkers[id] = info.version
+        }
+        return folder.appendingPathComponent(workerBinary).path
+    }
+
     static func call(_ id: String, _ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {
         let finish = { (result: Result<[String: Any], Error>) in DispatchQueue.main.async { completion(result) } }
         guard !PluginGuard.isDisabled(id), let info = PluginStore.installed(id), info.isNative else {
             return finish(.failure(failure("\(id) は使えません")))
         }
         guard let body = try? JSONSerialization.data(withJSONObject: request) else { return finish(.failure(failure("要求を JSON にできません"))) }
-        let library = PluginStore.folder(id).appendingPathComponent(NativePlugins.binary).path
+        guard let library = library(id, info: info) else { return finish(.failure(failure("\(info.name) のワーカーの署名を確かめられません"))) }
         var done = false
         let proxy = connect().remoteObjectProxyWithErrorHandler { error in
             DispatchQueue.main.async {

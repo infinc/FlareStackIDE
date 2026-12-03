@@ -78,7 +78,6 @@ final class Minimap: NSView {
     private func applyHover() {
         let shown = hovering || dragging
         let tint = ButtonHover.tint(for: self)
-        layer?.backgroundColor = shown ? tint.withAlphaComponent(0.06).cgColor : nil
         thumb.layer?.backgroundColor = tint.withAlphaComponent(0.18).cgColor
         thumb.isHidden = !shown
     }

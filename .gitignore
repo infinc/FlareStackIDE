@@ -15,7 +15,9 @@ ARCHITECTURE.md
 graphify-out/
 
 plugins/*/plugin.dylib
+plugins/*/worker.dylib
 !plugins/word-count/plugin.dylib
+plugins/*/assets/
 worker/.wrangler/
 
 .wrangler/

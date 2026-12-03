@@ -17,6 +17,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         PluginGuard.install()
         ButtonHover.install()
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { _ in MenuKeys.apply() }
+        EditorWindowController.installSplitHooks()
+        TabItemView.droppedOutside = { [weak self] tab, point in
+            guard let url = tab.url, let editor = tab.window?.windowController as? EditorWindowController else { return }
+            let inside = tab.window?.frame.contains(point) == true
+            if inside {
+                if !editor.allSplitURLs.contains(url) { editor.openInNewSplit(url) }
+            } else if NativePlugins.active.contains(where: { $0.opensFiles }) {
+                if let error = editor.saveAll() { return editor.showError(error) }
+                editor.closeTab(url)
+                self?.openLight(url)
+            } else {
+                editor.openRight(url)
+            }
+        }
         showSplash()
         NotificationCenter.default.addObserver(self, selector: #selector(appUpdateChanged), name: .appUpdateChanged, object: nil)
         AppUpdate.shared.check()
@@ -63,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         if let project = askSaveProject(Project(name: url.lastPathComponent, path: url.path)) { openEditor(project) }
     }
 
-    private func openLight(_ url: URL) {
+    func openLight(_ url: URL) {
         if let existing = lightEditors.first(where: { $0.documentURL.standardizedFileURL == url.standardizedFileURL }) {
             existing.window?.makeKeyAndOrderFront(nil)
             return
@@ -220,8 +235,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     }
 
     @discardableResult
-    private func openEditor(_ project: Project) -> EditorWindowController {
+    private func openEditor(_ project: Project, tabbedWith host: NSWindow? = nil, separate: Bool = false) -> EditorWindowController {
         if let existing = editors.first(where: { $0.project.path == project.path }) {
+            if let window = existing.window {
+                if let host, host !== window, host.tabbedWindows?.contains(window) != true {
+                    host.addTabbedWindow(window, ordered: .above)
+                } else if separate, (window.tabbedWindows?.count ?? 0) > 1 {
+                    window.moveTabToNewWindow(nil)
+                }
+            }
             existing.window?.makeKeyAndOrderFront(nil)
             closeWelcome()
             return existing
@@ -244,14 +266,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
             guard let self, let editor else { return }
             ProjectStore.touch(target)
             self.welcome.reload()
-            let frame = editor.window?.styleMask.contains(.fullScreen) == true ? nil : editor.window?.frame
-            let opened = self.openEditor(target)
-            guard !newWindow, opened !== editor else { return }
-            if let frame { opened.window?.setFrame(frame, display: true) }
-            editor.window?.close()
+            self.openEditor(target, tabbedWith: newWindow ? nil : editor.window, separate: newWindow)
         }
         editors.append(editor)
-        editor.showWindow(nil)
+        if let host, let window = editor.window {
+            host.addTabbedWindow(window, ordered: .above)
+            window.makeKeyAndOrderFront(nil)
+        } else if separate, let window = editor.window {
+            window.tabbingMode = .disallowed
+            editor.showWindow(nil)
+            window.tabbingMode = .automatic
+        } else {
+            editor.showWindow(nil)
+        }
         closeWelcome()
         return editor
     }
@@ -342,12 +369,38 @@ func buildMainMenu() -> NSMenu {
     editMenu.addItem(withTitle: "検索…", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "f").tag = Int(NSFindPanelAction.showFindPanel.rawValue)
     let projectFind = editMenu.addItem(withTitle: "プロジェクト内を検索…", action: #selector(EditorWindowController.findInProject(_:)), keyEquivalent: "f")
     projectFind.keyEquivalentModifierMask = [.command, .shift]
+    editMenu.addItem(.separator())
+    let lineMenu = NSMenu(title: "行")
+    for (title, action, key, modifiers) in [
+        ("行を上へ移動", #selector(NSTextView.moveLinesUp(_:)), String(UnicodeScalar(NSUpArrowFunctionKey)!), NSEvent.ModifierFlags.option),
+        ("行を下へ移動", #selector(NSTextView.moveLinesDown(_:)), String(UnicodeScalar(NSDownArrowFunctionKey)!), .option),
+        ("行を複製", #selector(NSTextView.duplicateLines(_:)), String(UnicodeScalar(NSDownArrowFunctionKey)!), [.option, .shift]),
+        ("行を結合", #selector(NSTextView.joinLines(_:)), "j", .control),
+    ] {
+        lineMenu.addItem(withTitle: title, action: action, keyEquivalent: key).keyEquivalentModifierMask = modifiers
+    }
+    let lineItem = editMenu.addItem(withTitle: "行", action: nil, keyEquivalent: "")
+    lineItem.submenu = lineMenu
+    let cursorMenu = NSMenu(title: "複数カーソル")
+    for (title, action, key, modifiers) in [
+        ("次の一致を選択に追加", #selector(NSTextView.addNextOccurrence(_:)), "d", NSEvent.ModifierFlags.command),
+        ("すべての一致を選択", #selector(NSTextView.selectAllOccurrences(_:)), "l", [.command, .shift]),
+        ("選択した各行の末尾にカーソル", #selector(NSTextView.addCaretsToLineEnds(_:)), "i", [.option, .shift]),
+    ] {
+        cursorMenu.addItem(withTitle: title, action: action, keyEquivalent: key).keyEquivalentModifierMask = modifiers
+    }
+    let cursorItem = editMenu.addItem(withTitle: "複数カーソル", action: nil, keyEquivalent: "")
+    cursorItem.submenu = cursorMenu
 
     let viewMenu = NSMenu(title: "表示")
     let palette = viewMenu.addItem(withTitle: "コマンドパレット…", action: #selector(EditorWindowController.showCommandPalette(_:)),
                                    keyEquivalent: CommandPalette.defaultKey)
     palette.keyEquivalentModifierMask = CommandPalette.defaultModifiers
     CommandPalette.menuItem = palette
+    viewMenu.addItem(.separator())
+    viewMenu.addItem(withTitle: "分割を上下 / 左右に切り替え", action: #selector(EditorWindowController.toggleSplitOrientation(_:)), keyEquivalent: "")
+    viewMenu.addItem(withTitle: "今のファイルを新しい分割で開く", action: #selector(EditorWindowController.splitCurrentFile(_:)), keyEquivalent: "")
+    viewMenu.addItem(withTitle: "分割の幅をそろえる", action: #selector(EditorWindowController.evenSplits(_:)), keyEquivalent: "")
     viewMenu.addItem(.separator())
     Zoom.addItems(to: viewMenu)
     viewMenu.addItem(.separator())
@@ -372,5 +425,6 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.mainMenu = buildMainMenu()
+MenuKeys.apply()
 app.setActivationPolicy(.regular)
 app.run()

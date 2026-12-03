@@ -16,53 +16,33 @@ struct BlameLine {
 }
 
 enum GitBlame {
-    static func run(text: String, url: URL) -> [Int: BlameLine]? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["blame", "--porcelain", "--contents", "-", "--", url.lastPathComponent]
-        process.currentDirectoryURL = url.deletingLastPathComponent()
-        let input = Pipe(), output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        DispatchQueue.global(qos: .utility).async {
-            try? input.fileHandleForWriting.write(contentsOf: Data(text.utf8))
-            try? input.fileHandleForWriting.close()
+    private static var workerUnavailable = false
+
+    static func lines(_ raw: [Int: [String: Any]]) -> [Int: BlameLine] {
+        raw.compactMapValues { item in
+            guard let hash = item["hash"] as? String else { return nil }
+            return BlameLine(hash: hash, author: item["author"] as? String ?? "", time: Date(timeIntervalSince1970: (item["time"] as? NSNumber)?.doubleValue ?? 0),
+                             summary: item["summary"] as? String ?? "")
         }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return parse(String(decoding: data, as: UTF8.self))
     }
 
-    private static func parse(_ output: String) -> [Int: BlameLine] {
-        var commits: [String: (author: String, time: Double, summary: String)] = [:]
-        var result: [Int: BlameLine] = [:]
-        var hash = ""
-        var line = 0
-        for raw in output.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
-            if raw.hasPrefix("\t") {
-                if let info = commits[hash] {
-                    result[line] = BlameLine(hash: hash, author: info.author, time: Date(timeIntervalSince1970: info.time), summary: info.summary)
-                }
-                continue
-            }
-            let parts = raw.split(separator: " ", maxSplits: 3)
-            if parts.count >= 3, parts[0].count >= 40, parts[0].allSatisfy(\.isHexDigit), let final = Int(parts[2]) {
-                hash = String(parts[0])
-                line = final
-                if commits[hash] == nil { commits[hash] = ("", 0, "") }
-            } else if raw.hasPrefix("author ") {
-                commits[hash]?.author = String(raw.dropFirst(7))
-            } else if raw.hasPrefix("author-time ") {
-                commits[hash]?.time = Double(raw.dropFirst(12)) ?? 0
-            } else if raw.hasPrefix("summary ") {
-                commits[hash]?.summary = String(raw.dropFirst(8))
+    static func run(text: String, url: URL, completion: @escaping ([Int: BlameLine]) -> Void) {
+        let local = {
+            DispatchQueue.global(qos: .utility).async {
+                let found = BlameCore.run(text: text, path: url.path).map(lines) ?? [:]
+                DispatchQueue.main.async { completion(found) }
             }
         }
-        return result
+        guard !workerUnavailable else { return local() }
+        PluginWorker.call(GitBlameAddon.pluginID, ["text": text, "path": url.path]) { result in
+            switch result {
+            case .success(let value): completion(lines(BlameCore.decode(value)))
+            case .failure:
+                if PluginGuard.isDisabled(GitBlameAddon.pluginID) { return completion([:]) }
+                workerUnavailable = true
+                local()
+            }
+        }
     }
 }
 
@@ -117,13 +97,10 @@ final class GitBlameAddon: NSObject, TextAddon {
         guard Settings.gitEnabled, let code, let url = code.fileURL else { return }
         let text = code.textView.string
         guard (text as NSString).length <= Highlighter.limit else { return }
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let found = GitBlame.run(text: text, url: url) ?? [:]
-            DispatchQueue.main.async {
-                guard let self, token == self.generation else { return }
-                self.lines = found
-                self.update()
-            }
+        GitBlame.run(text: text, url: url) { [weak self] found in
+            guard let self, token == self.generation else { return }
+            self.lines = found
+            self.update()
         }
     }
 

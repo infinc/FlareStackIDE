@@ -49,6 +49,47 @@ enum Host {
         return plugin.withCString { plugin in key.withCString { take(call(plugin, $0)) } }
     }
 
+    typealias EventCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
+
+    @discardableResult
+    static func registerButton(_ id: String, symbol: String, tip: String, top: Bool = false, context: UnsafeMutableRawPointer? = nil, _ callback: Callback) -> Bool {
+        typealias Register = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafePointer<CChar>?, Callback?, UnsafeMutableRawPointer?) -> Int32
+        guard let call = function(top ? "register_top_button" : "register_button", as: Register.self) else { return false }
+        return id.withCString { id in symbol.withCString { symbol in tip.withCString { call(id, symbol, $0, callback, context) } } } == 0
+    }
+
+    @discardableResult
+    static func onEvent(_ name: String, context: UnsafeMutableRawPointer? = nil, _ callback: EventCallback) -> Bool {
+        typealias Listen = @convention(c) (UnsafePointer<CChar>?, EventCallback?, UnsafeMutableRawPointer?) -> Int32
+        guard let call = function("on_event", as: Listen.self) else { return false }
+        return name.withCString { call($0, callback, context) } == 0
+    }
+
+    @discardableResult
+    static func showFeed(_ id: String, title: String, text: String) -> Bool {
+        typealias Show = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
+        guard let call = function("feed_show", as: Show.self) else { return false }
+        return id.withCString { id in title.withCString { title in text.withCString { call(id, title, $0) } } } == 0
+    }
+
+    static func hideFeed(_ id: String) {
+        guard let call = function("feed_hide", as: (@convention(c) (UnsafePointer<CChar>?) -> Void).self) else { return }
+        id.withCString { call($0) }
+    }
+
+    @discardableResult
+    static func setLineMarks(_ marks: [(line: Int, color: String)]) -> Bool {
+        guard let call = function("set_line_marks", as: (@convention(c) (UnsafePointer<CChar>?) -> Int32).self) else { return false }
+        let list = marks.map { ["line": $0.line, "color": $0.color] as [String: Any] }
+        let json = (try? JSONSerialization.data(withJSONObject: list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return json.withCString { call($0) } == 0
+    }
+
+    static func perform(_ action: String) -> Int32 {
+        guard let call = function("perform", as: (@convention(c) (UnsafePointer<CChar>?) -> Int32).self) else { return -1 }
+        return action.withCString { call($0) }
+    }
+
     static func workerCall(_ plugin: String, _ json: String, context: UnsafeMutableRawPointer?, _ reply: WorkerReply) {
         typealias Call = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, WorkerReply?, UnsafeMutableRawPointer?) -> Void
         guard let call = function("worker_call", as: Call.self) else { return }

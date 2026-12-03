@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags: ["FlareStackIDE_v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "GitHub Releases と R2 に公開する"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: macos-latest
+            script: ./build.sh
+            native: arm64
+          - runner: macos-15-intel
+            script: ./x86_64/build.sh
+            native: x86_64
+    runs-on: ${{ matrix.runner }}
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "FlareStackIDE_$(tr -d '[:space:]' < VERSION)" = "${GITHUB_REF_NAME}"
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.FLARESTACK_SIGNING_KEY_B64 }}
+        run: |
+          test -n "$KEY" || { echo "secrets.FLARESTACK_SIGNING_KEY_B64 がありません"; exit 1; }
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/plugin-signing.key"
+          echo "FLARESTACK_SIGNING_KEY=$RUNNER_TEMP/plugin-signing.key" >> "$GITHUB_ENV"
+      - name: Build (${{ matrix.native }})
+        run: |
+          set -o pipefail
+          ${{ matrix.script }} 2>&1 | tee build.log
+          ! grep "^manifest:" build.log | grep "件（署名なし）"
+      - name: Self test
+        run: build/${{ matrix.native }}/FlareStackIDE.app/Contents/MacOS/FlareStackIDE --self-test plugins
+      - name: Local release check
+        if: matrix.native == 'arm64'
+        run: ./tools/release-check.sh --local
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/plugin-signing.key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg-${{ matrix.native }}
+          path: |
+            FlareStackIDE-*-${{ matrix.native }}.dmg
+            FlareStackIDE-*-${{ matrix.native }}.dmg.sig
+      - uses: actions/upload-artifact@v4
+        if: matrix.native == 'arm64'
+        with:
+          name: plugins
+          path: |
+            plugins/
+            !plugins/**/*.swift
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+    runs-on: macos-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect
+        run: |
+          cp artifacts/dmg-arm64/* artifacts/dmg-x86_64/* .
+          rsync -a artifacts/plugins/ plugins/
+      - name: GitHub Releases (arm64 first)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="FlareStackIDE_$(tr -d '[:space:]' < VERSION)"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes-file release.md --verify-tag
+          gh release upload "$tag" FlareStackIDE-*-arm64.dmg FlareStackIDE-*-arm64.dmg.sig --clobber
+          gh release upload "$tag" FlareStackIDE-*-x86_64.dmg FlareStackIDE-*-x86_64.dmg.sig --clobber
+      - name: Plugins to R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm install -g wrangler
+          ./tools/publish-plugins.sh
+      - name: Remote release check
+        run: ./tools/release-check.sh --remote

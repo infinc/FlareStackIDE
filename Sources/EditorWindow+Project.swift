@@ -5,6 +5,7 @@ extension EditorWindowController {
         projectButton.attributedTitle = NSAttributedString(string: project.name + " ", attributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.labelColor])
         window?.title = "\(project.name) — \(appName)"
+        window?.tab.title = project.name
     }
 
     func menuItem(_ title: String, _ action: Selector?, _ value: Any? = nil) -> NSMenuItem {
@@ -102,10 +103,6 @@ extension EditorWindowController {
         alert.addButton(withTitle: "キャンセル")
         let response = alert.runModal()
         guard response != .alertThirdButtonReturn else { return }
-        if response == .alertFirstButtonReturn, let error = saveAll() {
-            showError(error)
-            return
-        }
         onOpenProject?(other, response == .alertSecondButtonReturn)
     }
 

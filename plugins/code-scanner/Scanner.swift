@@ -86,103 +86,50 @@ final class CodeScanner {
     static let pluginID = "code-scanner"
     static let marksChanged = PluginEvent.lineMarks
     static let marksRequest = PluginEvent.lineMarksRequest
-    private let context = JSContext()!
     private let queue = DispatchQueue(label: "\(appName).code-scanner", qos: .utility)
-    private let checker: JSValue?
-    private let diagnose: JSValue?
-    private let parse: JSValue?
+    private let folder: URL
+    private lazy var engine = ScanEngine(folder: folder)
     private var generation: [URL: Int] = [:]
+    private static var workerUnavailable = false
 
     init?(folder: URL) {
-        let file = folder.appendingPathComponent("main.js")
-        guard let script = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-        let exists: @convention(block) (String, String) -> Bool = { path, dir in
-            FileManager.default.fileExists(atPath: URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: dir, isDirectory: true)).path)
-        }
-        context.setObject(exists, forKeyedSubscript: "fileExists" as NSString)
-        context.evaluateScript(script, withSourceURL: file)
-        guard context.exception == nil else { return nil }
-        let fn = { [context] (name: String) in context.objectForKeyedSubscript(name).flatMap { $0.isObject ? $0 : nil } }
-        checker = fn("checker")
-        diagnose = fn("diagnose")
-        parse = fn("parse")
+        guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("main.js").path) else { return nil }
+        self.folder = folder
     }
 
     static func make() -> CodeScanner? {
         PluginStore.isInstalled(pluginID) ? CodeScanner(folder: PluginStore.folder(pluginID)) : nil
     }
 
-    private static let searchPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
-        + (ProcessInfo.processInfo.environment["PATH"] ?? "")
-
-    private func items(_ value: JSValue?) -> [[String: Any]] {
-        guard context.exception == nil else { context.exception = nil; return [] }
-        return value?.toArray() as? [[String: Any]] ?? []
-    }
-
     func scan(_ text: String, url: URL, completion: @escaping ([Diagnostic]) -> Void) {
-        let ext = url.pathExtension.lowercased(), name = url.lastPathComponent.lowercased()
         let token = (generation[url] ?? 0) + 1
         generation[url] = token
         let external = ExternalDiagnostics.handles(url)
-        let finish = { [weak self] (result: [Diagnostic]) in
+        let finish = { [weak self] (raw: [[String: Any]]) in
+            let result = Self.convert(raw, text: text, url: url)
             DispatchQueue.main.async {
                 guard let self, self.generation[url] == token else { return }
                 completion(result)
             }
         }
-        queue.async { [weak self] in
-            guard let self else { return }
-            self.context.exception = nil
-            let local = self.items(self.diagnose?.call(withArguments: [text, ext, name, url.deletingLastPathComponent().path]))
-            let spec = external ? nil : self.checker?.call(withArguments: [ext, name]).flatMap { $0.isObject ? $0.toDictionary() : nil }
-            guard let args = spec?["args"] as? [String], !args.isEmpty else {
-                return finish(Self.convert(local, text: text, url: url))
-            }
-            let format = spec?["format"] as? String ?? "gcc"
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let output = Self.run(args, text: text, url: url)
-                self?.queue.async { [weak self] in
-                    guard let self else { return }
-                    let parsed = output.map { self.items(self.parse?.call(withArguments: [$0, format, url.lastPathComponent])) } ?? []
-                    finish(Self.convert(local + parsed, text: text, url: url))
-                }
+        let local: () -> Void = { [weak self] in
+            self?.queue.async { [weak self] in
+                guard let self else { return }
+                finish(self.engine?.scan(text: text, path: url.path, external: external) ?? [])
             }
         }
-    }
-
-    private static func run(_ args: [String], text: String, url: URL) -> String? {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("\(appName)-scan-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: dir) }
-        let file = dir.appendingPathComponent(url.lastPathComponent)
-        do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            try text.write(to: file, atomically: false, encoding: .utf8)
-        } catch { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = args.map {
-            $0.replacingOccurrences(of: "$FILE", with: file.path)
-                .replacingOccurrences(of: "$DIR", with: url.deletingLastPathComponent().path)
+        guard !Self.workerUnavailable else { return local() }
+        PluginWorker.call(Self.pluginID, ["text": text, "path": url.path, "folder": folder.path, "external": external]) { result in
+            switch result {
+            case .success(let value) where value["items"] != nil:
+                let items = value["items"] as? [[String: Any]] ?? []
+                DispatchQueue.global(qos: .utility).async { finish(items) }
+            case .success, .failure:
+                if PluginGuard.isDisabled(Self.pluginID) { return completion([]) }
+                Self.workerUnavailable = true
+                local()
+            }
         }
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = searchPath
-        env["LANG"] = "en_US.UTF-8"
-        process.environment = env
-        process.currentDirectoryURL = url.deletingLastPathComponent()
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: timer)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        timer.cancel()
-        guard process.terminationStatus != 127, process.terminationReason == .exit else { return nil }
-        return String(decoding: data, as: UTF8.self).replacingOccurrences(of: file.path, with: url.path)
     }
 
     private static func convert(_ raw: [[String: Any]], text: String, url: URL) -> [Diagnostic] {

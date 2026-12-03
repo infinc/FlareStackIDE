@@ -33,34 +33,50 @@ struct DebugAdapter {
         return LoginShell.which(configured.isEmpty ? "dlv" : configured)
     }
 
-    static let nodeExtensions: Set<String> = ["js", "mjs", "cjs"]
+    static let nodeExtensions: Set<String> = ["js", "mjs", "cjs", "ts", "mts", "cts", "tsx"]
     static let jsDebugVersion = "1.140.1"
 
-    static func node(file: URL, root: URL) -> Result<DebugAdapter, Error> {
-        guard let node = LoginShell.which("node") else { return .failure(DebugError.message("node が見つかりません")) }
+    static var configuredJSDebug: String? {
         let server = PluginStore.setting(DebuggerPlugin.pluginID, "jsDebug")?.trimmingCharacters(in: .whitespaces) ?? ""
-        guard !server.isEmpty, FileManager.default.fileExists(atPath: (server as NSString).expandingTildeInPath) else {
-            return .failure(DebugError.message("js-debug の場所が設定されていません。vscode-js-debug の Releases から js-debug-dap-v\(jsDebugVersion).tar.gz を取得して展開し、Debugger の設定「js-debug（dapDebugServer.js）のパス」に js-debug/src/dapDebugServer.js を入れてください"))
-        }
-        guard let port = DAPSocket.freePort() else { return .failure(DebugError.message("空いているポートがありません")) }
-        return .success(DebugAdapter(name: "js-debug", command: [node, (server as NSString).expandingTildeInPath, "\(port)", "127.0.0.1"], launch: [
-            "type": "pwa-node", "request": "launch", "name": file.lastPathComponent, "program": file.path,
-            "cwd": root.path, "console": "internalConsole",
-        ], port: port, adapterID: "pwa-node"))
+        let path = (server as NSString).expandingTildeInPath
+        return !server.isEmpty && FileManager.default.fileExists(atPath: path) ? path : nil
     }
 
-    static func go(file: URL, root: URL) -> Result<DebugAdapter, Error> {
+    static func node(file: URL, root: URL, server: String, options: LaunchOptions) -> Result<DebugAdapter, Error> {
+        guard let node = LoginShell.which("node") else { return .failure(DebugError.message("node が見つかりません")) }
+        guard let port = DAPSocket.freePort() else { return .failure(DebugError.message("空いているポートがありません")) }
+        var launch: [String: Any] = [
+            "type": "pwa-node", "request": "launch", "name": file.lastPathComponent, "program": file.path,
+            "cwd": options.cwd.path, "console": "internalConsole", "args": options.args, "env": options.env,
+        ]
+        launch.merge(sourceMapOptions(root: root)) { $1 }
+        if TypeScriptRuntime.extensions.contains(file.pathExtension.lowercased()) {
+            let version = LoginShell.run(node, ["--version"])
+            switch TypeScriptRuntime.choose(file: file, root: root, nodeVersion: version, globalTsx: LoginShell.which("tsx")) {
+            case .tsx(let tsx):
+                launch["runtimeExecutable"] = tsx
+            case .stripTypes:
+                if TypeScriptRuntime.needsFlag(version) { launch["runtimeArgs"] = ["--experimental-strip-types"] }
+            case .unavailable:
+                return .failure(DebugError.message("TypeScript を動かせません。プロジェクトで npm install -D tsx を実行するか、Node.js 22.6 以上を入れてください（.tsx は tsx が必要）"))
+            }
+        }
+        return .success(DebugAdapter(name: "js-debug", command: [node, server, "\(port)", "127.0.0.1"], launch: launch, port: port, adapterID: "pwa-node"))
+    }
+
+    static func go(file: URL, root: URL, options: LaunchOptions) -> Result<DebugAdapter, Error> {
         guard let dlv = delve else {
             return .failure(DebugError.message("dlv がありません。ターミナルで go install github.com/go-delve/delve/cmd/dlv@latest を実行してください"))
         }
         guard let port = DAPSocket.freePort() else { return .failure(DebugError.message("空いているポートがありません")) }
         return .success(DebugAdapter(name: "dlv", command: [dlv, "dap", "--listen=127.0.0.1:\(port)"], launch: [
             "type": "go", "request": "launch", "name": file.lastPathComponent, "mode": "debug",
-            "program": file.deletingLastPathComponent().path, "cwd": root.path, "stopOnEntry": false,
+            "program": file.deletingLastPathComponent().path, "cwd": options.cwd.path, "stopOnEntry": false,
+            "args": options.args, "env": options.env,
         ], port: port))
     }
 
-    static func python(file: URL, root: URL) -> Result<DebugAdapter, Error> {
+    static func python(file: URL, root: URL, options: LaunchOptions) -> Result<DebugAdapter, Error> {
         let configured = PluginStore.setting(DebuggerPlugin.pluginID, "python")?.trimmingCharacters(in: .whitespaces) ?? ""
         guard let python = LoginShell.which(configured.isEmpty ? "python3" : configured) else {
             return .failure(DebugError.message("python3 が見つかりません"))
@@ -70,11 +86,12 @@ struct DebugAdapter {
         }
         return .success(DebugAdapter(name: "debugpy", command: [python, "-m", "debugpy.adapter"], launch: [
             "type": "python", "request": "launch", "name": file.lastPathComponent, "program": file.path,
-            "cwd": root.path, "console": "internalConsole", "justMyCode": true, "stopOnEntry": false,
+            "cwd": options.cwd.path, "console": "internalConsole", "justMyCode": true, "stopOnEntry": false,
+            "args": options.args, "env": options.env,
         ]))
     }
 
-    static func lldb(program: URL, root: URL) -> Result<DebugAdapter, Error> {
+    static func lldb(program: URL, root: URL, options: LaunchOptions) -> Result<DebugAdapter, Error> {
         let configured = PluginStore.setting(DebuggerPlugin.pluginID, "lldbDap")?.trimmingCharacters(in: .whitespaces) ?? ""
         let path = configured.isEmpty
             ? LoginShell.which("lldb-dap") ?? LoginShell.run("/usr/bin/xcrun", ["-f", "lldb-dap"]) ?? LoginShell.run("/usr/bin/xcrun", ["-f", "lldb-vscode"])
@@ -84,7 +101,8 @@ struct DebugAdapter {
         }
         return .success(DebugAdapter(name: "lldb-dap", command: [path], launch: [
             "type": "lldb", "request": "launch", "name": program.lastPathComponent, "program": program.path,
-            "cwd": root.path, "args": [String](), "stopOnEntry": false,
+            "cwd": options.cwd.path, "args": options.args, "stopOnEntry": false,
+            "env": options.env.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" },
         ]))
     }
 }

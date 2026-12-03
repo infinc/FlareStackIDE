@@ -56,8 +56,17 @@ final class RunnerAddon: NSObject, WindowAddon {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        if let selected = runner.selected, NativePlugins.plugin("debugger") != nil {
+            menu.addItem(item(L("デバッグ: \(selected.name)"), #selector(debugSelected)))
+        }
         menu.addItem(item("起動構成を編集", #selector(editConfigs)))
         menu.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.maxX, y: anchor.bounds.maxY), in: anchor)
+    }
+
+    @objc private func debugSelected() {
+        guard let editor, let selected = runner.selected else { return }
+        NotificationCenter.default.post(name: Notification.Name("Runner.debugConfig"), object: nil,
+                                        userInfo: ["project": editor.project.path, "id": selected.id])
     }
 
     @objc private func selectConfig(_ sender: NSMenuItem) {

@@ -145,7 +145,7 @@ final class LineNumberRuler: NSRulerView {
         }
     }
 
-    static var textColor: NSColor { PluginStore.color(pluginID, "textColor") ?? .secondaryLabelColor }
+    static var textColor: NSColor { PluginStore.color(pluginID, "textColor") ?? Settings.foreground.withAlphaComponent(0.5) }
 
     static var backgroundColor: NSColor { PluginStore.color(pluginID, "background") ?? Settings.background }
 
@@ -160,7 +160,7 @@ final class LineNumberRuler: NSRulerView {
     }
 
     static func drawSeparator(in rect: NSRect) {
-        NSColor.separatorColor.withAlphaComponent(0.4).setFill()
+        Settings.foreground.withAlphaComponent(0.12).setFill()
         NSRect(x: rect.maxX - 1, y: rect.minY, width: 1, height: rect.height).fill()
     }
 

@@ -22,6 +22,14 @@ enum SelfTest {
             }
             if worker == nil, dlsym(handle, "flarestack_worker") != nil { worker = library }
             print("✓ \(id)")
+            let separate = folder.appendingPathComponent(id).appendingPathComponent(PluginWorker.workerBinary)
+            guard FileManager.default.fileExists(atPath: separate.path) else { continue }
+            if let message = checkWorker(separate) {
+                failed += 1
+                print("✗ \(id) の worker.dylib: \(message)")
+            } else {
+                print("✓ \(id) の worker.dylib（XPC）")
+            }
         }
         if let worker {
             if let message = checkWorker(worker) {
@@ -41,7 +49,7 @@ enum SelfTest {
     private static func checkWorker(_ library: URL) -> String? {
         let staging = PluginStore.directory.appendingPathComponent(".selftest-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: staging) }
-        let copy = staging.appendingPathComponent("worker").appendingPathComponent(NativePlugins.binary)
+        let copy = staging.appendingPathComponent("worker").appendingPathComponent(library.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: library, to: copy)

@@ -117,7 +117,7 @@ extension EditorWindowController {
         tabs = [:]
         buffers = [:]
         current = nil
-        splitPane?.remap(map)
+        splitPanes.forEach { $0.remap(map) }
         let reopened = order.compactMap(map)
         reopened.forEach { open($0) }
         if let selected, let target = map(selected) {

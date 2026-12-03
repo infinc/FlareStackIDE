@@ -1,24 +1,25 @@
 {
   "id": "debugger",
   "name": "Debugger",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "ladybug",
-  "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript は js-debug、Swift / C / Rust などは lldb-dap）",
+  "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript / TypeScript は js-debug、Swift / C / Rust などは lldb-dap）",
   "fileExtensions": [],
   "category": "実行・ツール",
-  "permissions": ["process", "files"],
+  "permissions": ["process", "files", "network"],
   "requires": ["lines"],
-  "files": ["plugin.dylib", "README.md"],
+  "files": ["plugin.dylib", "README.md", "js-debug.json"],
   "settings": [
     { "key": "python", "title": "Python のコマンド（空なら python3）", "type": "string" },
     { "key": "lldbDap", "title": "lldb-dap のパス（空なら自動）", "type": "string" },
     { "key": "dlv", "title": "dlv のパス（空なら dlv）", "type": "string" },
-    { "key": "jsDebug", "title": "js-debug（dapDebugServer.js）のパス", "type": "string" }
+    { "key": "jsDebug", "title": "js-debug（dapDebugServer.js）のパス（空なら自動で取得）", "type": "string" }
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "48351408c6a3cf3f350c7e5f633de2b23e68975c47cb754b35b6572b2de35dd6",
-    "plugin.dylib": "e4b34a467995d2a8b2e1da8974356f6f570dda697c912760e19a9a128abc1c4a"
+    "README.md": "6fd921d024cf093073424a519fa4b4e1943974a314c83ccc220e1bed76e69b12",
+    "js-debug.json": "fa22b057c1410ddc2ab35fe3c9b642bf9a6bbd36cd854d0ea6ae9d20609eb36b",
+    "plugin.dylib": "53dcb18945032d932713ec3db409daffff4a8c33695667a03c98f489fb82a407"
   }
 }

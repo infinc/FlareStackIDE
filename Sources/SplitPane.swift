@@ -220,24 +220,134 @@ final class CodeScrollView: NSScrollView {
     }
 
     static func make() -> CodeScrollView {
-        let source = NSTextView.scrollableTextView()
         let scroll = CodeScrollView()
-        let document = source.documentView
-        source.documentView = nil
-        scroll.documentView = document
-        scroll.hasVerticalScroller = source.hasVerticalScroller
-        scroll.autohidesScrollers = source.autohidesScrollers
+        scroll.contentView = CodeClipView()
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let textView = CodeTextView(frame: .zero, textContainer: container)
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width, .height]
+        scroll.documentView = textView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = false
         return scroll
+    }
+
+    var gutterWidth: CGFloat { gutter?.frame.width ?? 0 }
+
+    override var backgroundColor: NSColor {
+        didSet {
+            wantsLayer = true
+            layer?.backgroundColor = backgroundColor.cgColor
+        }
     }
 
     override func tile() {
         super.tile()
+        (contentView as? CodeClipView)?.fitWidth()
         guard let gutter else { return }
         let width = gutter.frame.width
-        contentView.frame.size.width = max(contentView.frame.width - width, 0)
         verticalScroller?.frame.origin.x -= width
         horizontalScroller?.frame.size.width -= width
         gutter.frame = NSRect(x: bounds.maxX - width, y: 0, width: width, height: bounds.height)
+    }
+}
+
+final class CodeTextView: NSTextView {
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        guard hasMultipleCarets, replacementRange.location == NSNotFound else { return super.insertText(string, replacementRange: replacementRange) }
+        multiInsert((string as? NSAttributedString)?.string ?? (string as? String) ?? "")
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.insertNewline(sender) }
+        multiInsert("\n")
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.deleteBackward(sender) }
+        multiDeleteBackward()
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.deleteForward(sender) }
+        multiDeleteForward()
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        guard hasMultipleCarets else { return super.cancelOperation(sender) }
+        collapseCarets()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option, event.clickCount == 1 else { return super.mouseDown(with: event) }
+        let before = extraCarets.count > 1 ? extraCarets : (selectedRange().length == 0 ? [selectedRange().location] : [])
+        super.mouseDown(with: event)
+        guard selectedRanges.count == 1, selectedRange().length == 0, !before.isEmpty else { return }
+        let caret = selectedRange().location
+        setCarets(before.contains(caret) ? before.filter { $0 != caret }.ifEmpty([caret]) : before + [caret])
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        if !caretsAreAdjusting, !extraCarets.isEmpty { extraCarets = [] }
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawExtraCarets()
+    }
+
+    override func insertTab(_ sender: Any?) {
+        guard let unit = editorConfigIndent, unit != "\t" else { return super.insertTab(sender) }
+        let column = (string as NSString).substring(to: selectedRange().location).split(separator: "\n", omittingEmptySubsequences: false).last?.count ?? 0
+        insertText(String(repeating: " ", count: unit.count - column % unit.count), replacementRange: selectedRange())
+    }
+
+    override func scroll(_ point: NSPoint) {
+        var point = point
+        if let clip = enclosingScrollView?.contentView, clip.documentView === self, frame.minX == 0,
+           point.x <= 0, clip.bounds.minX < 0, clip.bounds.minX >= -clip.contentInsets.left - 0.5 {
+            point.x = clip.bounds.minX
+        }
+        super.scroll(point)
+    }
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        var rect = rect
+        if let clip = enclosingScrollView?.contentView, clip.documentView === self, frame.minX == 0,
+           clip.bounds.minX < 0, clip.bounds.minX >= -clip.contentInsets.left - 0.5 {
+            let left = clip.bounds.minX + clip.contentInsets.left
+            if rect.minX >= left, rect.minX < clip.bounds.maxX {
+                rect.origin.x = left
+                rect.size.width = 1
+            }
+        }
+        return super.scrollToVisible(rect)
+    }
+}
+
+final class CodeClipView: NSClipView {
+    private var fullWidth: CGFloat = 0
+
+    private var reserved: CGFloat { (superview as? CodeScrollView)?.gutterWidth ?? 0 }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        fullWidth = newSize.width
+        super.setFrameSize(NSSize(width: max(newSize.width - reserved, 0), height: newSize.height))
+    }
+
+    func fitWidth() {
+        guard fullWidth > 0 else { return }
+        let width = max(fullWidth - reserved, 0)
+        if abs(frame.width - width) > 0.5 { super.setFrameSize(NSSize(width: width, height: frame.height)) }
     }
 }
 
@@ -514,6 +624,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
         current = buffer
         syncAddons()
         textView.string = buffer.text
+        textView.applyEditorConfig(for: url)
         CodeView.style(textView)
         textView.isEditable = buffer.editable
         highlighter = buffer.editable ? PluginStore.makeHighlighter(for: url) : nil
@@ -563,6 +674,12 @@ final class SplitPane: NSView, NSTextViewDelegate {
         left.target = self
         left.representedObject = url
         menu.addItem(left)
+        if (window?.windowController as? EditorWindowController)?.canAddPane == true {
+            let split = NSMenuItem(title: "新しい分割で開く", action: #selector(newSplitItem(_:)), keyEquivalent: "")
+            split.target = self
+            split.representedObject = url
+            menu.addItem(split)
+        }
         if let tab = tabs[url], let pin = tab.onPin { menu.addItem(TabItemView.pinItem(tab.pinned, pin)) }
         let close = NSMenuItem(title: "閉じる", action: #selector(closeItem(_:)), keyEquivalent: "")
         close.target = self

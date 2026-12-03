@@ -1,0 +1,125 @@
+import AppKit
+
+func uiTests() {
+    NativePlugins.enabled = false
+    _ = NSApplication.shared
+    suite("UI: 編集画面と分割") {
+        let dir = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let names = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]
+        for name in names { try "\(name)\n".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        let url = { (name: String) in dir.appendingPathComponent(name) }
+        let editor = EditorWindowController(project: Project(name: "t", path: dir.path))
+        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)
+        editor.open(url("a.txt"))
+        editor.open(url("b.txt"))
+        check(editor.openURLs.map(\.lastPathComponent), ["a.txt", "b.txt"], "タブの順")
+        check(editor.fileURL?.lastPathComponent, "b.txt", "選んでいるファイル")
+        check(editor.textView.string, "b.txt\n", "本文")
+
+        editor.openInNewSplit(url("c.txt"))
+        check(editor.splitPanes.count, 1, "1つ目の分割")
+        check(editor.editorSplit.arrangedSubviews.count, 2, "分割の数")
+        editor.openInNewSplit(url("b.txt"))
+        check(editor.splitPanes.count, 2, "タブを2つ目の分割へ")
+        check(editor.openURLs.map(\.lastPathComponent), ["a.txt"], "移したタブは左から消える")
+        check(editor.fileURL?.lastPathComponent, "a.txt", "残りのタブを選ぶ")
+        editor.openInNewSplit(url("d.txt"))
+        check(editor.splitPanes.count, 3, "3つ目の分割")
+        check(editor.canAddPane, false, "4つで上限")
+        editor.openInNewSplit(url("e.txt"))
+        check(editor.splitPanes.count, 3, "上限を超えない")
+        check(editor.allSplitURLs.map(\.lastPathComponent), ["c.txt", "b.txt", "d.txt"], "分割のファイル")
+
+        editor.window?.contentView?.layoutSubtreeIfNeeded()
+        editor.evenSplits(nil)
+        let widths = editor.editorSplit.arrangedSubviews.map(\.frame.width)
+        check((widths.max() ?? 0) - (widths.min() ?? 0) <= 2, "幅をそろえる \(widths)")
+
+        editor.open(url("d.txt"))
+        check(editor.fileURL?.lastPathComponent, "a.txt", "分割で開いているファイルは分割で選ぶ")
+
+        let first = editor.splitPanes[0]
+        _ = first.take(url("c.txt"))
+        check(editor.splitPanes.count, 2, "空になった分割を閉じる")
+        check(editor.splitPane === editor.splitPanes.first, "残りの分割を繰り上げる")
+        check(editor.editorSplit.arrangedSubviews.count, 3, "分割のビュー")
+
+        editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        check(editor.current?.dirty, true, "編集で未保存になる")
+        check(editor.saveAll() == nil, "保存")
+        check(try String(contentsOf: url("a.txt"), encoding: .utf8), "xa.txt\n", "保存した内容")
+
+        editor.toggleSplitOrientation(nil)
+        check(editor.editorSplit.isVertical, false, "上下に切り替え")
+        editor.toggleSplitOrientation(nil)
+        check(editor.editorSplit.isVertical, true, "左右に戻す")
+        editor.window?.close()
+        check(editor.extraPanes.isEmpty, "閉じたら分割の表を消す")
+    }
+    suite("UI: 設定画面の検索先") {
+        let view = PreferencesView()
+        guard let tabs = firstSubview(of: NSTabView.self, in: view) else { return check(false, "タブがない") }
+        for entry in SettingsIndex.core {
+            if !entry.tab.isEmpty { tabs.selectTabViewItem(withIdentifier: entry.tab) }
+            check(SettingsIndex.find(entry.anchor, in: view) != nil, "\(entry.title) の項目がある")
+        }
+    }
+}
+
+func firstSubview<T: NSView>(of type: T.Type, in root: NSView) -> T? {
+    if let match = root as? T { return match }
+    return root.subviews.lazy.compactMap { firstSubview(of: type, in: $0) }.first
+}
+
+var capiClicks = 0
+var capiEvents: [String] = []
+
+func hostAPIUITests() {
+    suite("C の API v2") {
+        check(HostAPI.version, 2, "版")
+        HostAPI.loading = "demo"
+        let click: HostAPI.Callback = { _ in capiClicks += 1 }
+        let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }
+        check(HostAPI.registerButton("go", "star", "星", .strip, click, nil), 0, "ボタンの登録")
+        check(HostAPI.registerButton("bad id!", "star", "", .strip, click, nil), -1, "id の形式")
+        check(HostAPI.registerButton("x", "no.such.symbol.zzz", "", .strip, click, nil), -1, "SF Symbols にない名前")
+        check(HostAPI.listen("file_opened", listen, nil), 0, "イベントの登録")
+        check(HostAPI.listen("unknown", listen, nil), -1, "知らないイベント")
+        HostAPI.loading = nil
+        check(HostAPI.registerButton("late", "star", "", .strip, click, nil), -1, "読み込み中以外は登録できない")
+        HostAPI.emit("demo", "file_opened", ["path": "/a"])
+        HostAPI.emit("other", "file_opened", ["path": "/b"])
+        check(capiEvents, [#"{"path":"\/a"}"#], "自分のイベントだけ届く")
+
+        let dir = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try "1\n2\n3\n".write(to: dir.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        let editor = EditorWindowController(project: Project(name: "t", path: dir.path))
+        editor.open(dir.appendingPathComponent("a.txt"))
+        let addon = CAPIWindowAddon(editor: editor, plugin: "demo")
+        let button = firstSubview(of: ToolStripButton.self, in: editor.window!.contentView!, where: { $0.toolTip == "星" })
+        check(button != nil, "左の列にボタンが出る")
+        button?.performClick(nil)
+        check(capiClicks, 1, "押すとコールバックを呼ぶ")
+        check(CAPIWindowAddon.addon(for: editor, plugin: "demo") === addon, "ウィンドウとプラグインで引ける")
+        addon.show(feed: "out", title: "結果", text: "hello")
+        let feed = firstSubview(of: FeedView.self, in: editor.window!.contentView!, where: { $0.title == "結果" })
+        check(feed.map { !$0.isHidden }, true, "フィードを表示")
+        let marks = HostAPI.marks(##"[{"line":2,"color":"#ff0000"},{"line":9}]"##, in: editor.textView)
+        check(marks?.map(\.range), [NSRange(location: 2, length: 2)], "行の強調（範囲外は無視）")
+        check(HostAPI.marks("nope", in: editor.textView) == nil, "壊れた JSON")
+        addon.detach()
+        check(button?.superview == nil, "外すとボタンも消える")
+        check(CAPIWindowAddon.addon(for: editor, plugin: "demo") == nil, "外すと引けない")
+        editor.window?.close()
+        HostAPI.buttons.removeAll { $0.plugin == "demo" }
+        HostAPI.listeners.removeAll { $0.plugin == "demo" }
+    }
+}
+
+func firstSubview<T: NSView>(of type: T.Type, in root: NSView, where test: (T) -> Bool) -> T? {
+    if let match = root as? T, test(match) { return match }
+    for child in root.subviews { if let match = firstSubview(of: type, in: child, where: test) { return match } }
+    return nil
+}

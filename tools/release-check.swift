@@ -98,18 +98,19 @@ for id in ids {
     let files = manifest["files"] as? [String] ?? []
     let hashes = manifest["hashes"] as? [String: String] ?? [:]
     let version = manifest["version"] as? String ?? "?"
+    let binaries: Set<String> = ["plugin.dylib", "worker.dylib"]
     let kind = manifest["abi"] as? String == "c" ? "C" : files.contains("plugin.dylib") ? "Swift" : "JS"
     var issues: [String] = []
 
     if !signed(manifestData, try? Data(contentsOf: folder.appendingPathComponent("plugin.sig"))) { issues.append("plugin.sig が無効") }
     if listed[id] == nil { issues.append("index.json にない") } else if listed[id]?["version"] as? String != version { issues.append("index.json の版が違う") }
     if kind == "JS", FileManager.default.fileExists(atPath: folder.appendingPathComponent("plugin.dylib").path) { issues.append("JS なのに plugin.dylib がある") }
-    for file in files where !(noBinaries && kind == "Swift" && file == "plugin.dylib") {
+    for file in files where !(noBinaries && kind == "Swift" && binaries.contains(file)) {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(file)) else { issues.append("\(file) がない"); continue }
         if hashes[file] != sha256(data) { issues.append("\(file) のハッシュが違う") }
-        if file == "plugin.dylib", kind != "JS" {
+        if binaries.contains(file), kind != "JS" {
             let missing = missingArchs(folder.appendingPathComponent(file))
-            if !missing.isEmpty { issues.append("plugin.dylib に \(missing.joined(separator: ", ")) がない") }
+            if !missing.isEmpty { issues.append("\(file) に \(missing.joined(separator: ", ")) がない") }
         }
     }
 
@@ -118,8 +119,8 @@ for id in ids {
         let remoteManifest = published == nil ? nil : json(fetch("\(id)/plugin.json"))
         let remoteHashes = remoteManifest?["hashes"] as? [String: String] ?? [:]
         if let published {
-            let compared = noBinaries && kind == "Swift" ? remoteHashes.filter { $0.key != "plugin.dylib" } : remoteHashes
-            let local = noBinaries && kind == "Swift" ? hashes.filter { $0.key != "plugin.dylib" } : hashes
+            let compared = noBinaries && kind == "Swift" ? remoteHashes.filter { !binaries.contains($0.key) } : remoteHashes
+            let local = noBinaries && kind == "Swift" ? hashes.filter { !binaries.contains($0.key) } : hashes
             if compared != local {
                 if remote {
                     issues.append("公開中のものと違う（v\(published)）")

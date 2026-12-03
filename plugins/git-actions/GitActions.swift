@@ -231,14 +231,15 @@ final class GitActionsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let stashList = toolButton("Stash", "chevron.down", "Stash 一覧", #selector(stashMenu(_:)))
         let tagButton = toolButton("タグ", "chevron.down", "タグ", #selector(tagMenu(_:)))
         let rebaseButton = toolButton("Rebase", "chevron.down", "Rebase", #selector(rebaseMenu(_:)))
-        [stashList, tagButton, rebaseButton].forEach { $0.imagePosition = .imageTrailing }
-        actionButtons = [fetchButton, pullButton, pushButton, stashButton, popButton, stashList, tagButton, rebaseButton]
+        let prButton = toolButton("PR", "chevron.down", "GitHub のプルリクエスト（gh）", #selector(pullRequestMenu(_:)))
+        [stashList, tagButton, rebaseButton, prButton].forEach { $0.imagePosition = .imageTrailing }
+        actionButtons = [fetchButton, pullButton, pushButton, stashButton, popButton, stashList, tagButton, rebaseButton, prButton]
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let toolbarRow = NSStackView(views: [branchIcon, branchMenu, syncLabel, spacer,
                                              fetchButton, pullButton, pushButton, divider(),
-                                             stashButton, popButton, stashList, divider(), tagButton, rebaseButton])
+                                             stashButton, popButton, stashList, divider(), tagButton, rebaseButton, divider(), prButton])
         toolbarRow.spacing = 4
         toolbarRow.setCustomSpacing(2, after: branchIcon)
         toolbarRow.setCustomSpacing(8, after: branchMenu)
@@ -866,5 +867,159 @@ final class GitActionsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         stack.alignment = .centerY
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 6)
         return stack
+    }
+}
+
+struct PullRequest {
+    let number: Int
+    let title: String
+    let branch: String
+    let state: String
+    let review: String
+    let url: String
+
+    init?(_ json: [String: Any]) {
+        guard let number = json["number"] as? Int, let title = json["title"] as? String else { return nil }
+        self.number = number
+        self.title = title
+        branch = json["headRefName"] as? String ?? ""
+        state = json["state"] as? String ?? ""
+        review = json["reviewDecision"] as? String ?? ""
+        url = json["url"] as? String ?? ""
+    }
+
+    var label: String {
+        let review = ["APPROVED": "承認済み", "CHANGES_REQUESTED": "修正を依頼", "REVIEW_REQUIRED": "レビュー待ち"][self.review]
+        return "#\(number) \(title)" + (review.map { "（\($0)）" } ?? "")
+    }
+
+    static let fields = "number,title,headRefName,state,reviewDecision,url"
+    private static let paths = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
+
+    static var gh: String? { paths.first { FileManager.default.isExecutableFile(atPath: $0) } }
+
+    static func run(_ args: [String], in dir: URL) -> (ok: Bool, output: String) {
+        guard let gh else { return (false, L("gh が見つかりません。ターミナルで brew install gh を実行し、gh auth login でログインしてください。")) }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: gh)
+        process.arguments = args
+        process.currentDirectoryURL = dir
+        var environment = ProcessInfo.processInfo.environment
+        environment["GH_PROMPT_DISABLED"] = "1"
+        environment["NO_COLOR"] = "1"
+        process.environment = environment
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return (false, error.localizedDescription) }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        let errors = err.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let ok = process.terminationStatus == 0
+        return (ok, String(decoding: ok ? data : errors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func list(_ output: String) -> [PullRequest] {
+        ((try? JSONSerialization.jsonObject(with: Data(output.utf8))) as? [[String: Any]] ?? []).compactMap(PullRequest.init)
+    }
+}
+
+extension GitActionsView {
+    @objc func pullRequestMenu(_ sender: NSButton) {
+        guard let state else { return }
+        let top = state.top, branch = state.branch
+        sender.isEnabled = false
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak sender] in
+            let listed = PullRequest.run(["pr", "list", "--state", "open", "--limit", "30", "--json", PullRequest.fields], in: top)
+            DispatchQueue.main.async {
+                sender?.isEnabled = true
+                guard let self, let sender else { return }
+                guard listed.ok else {
+                    _ = Toasts.post("プルリクエストを取得できませんでした", message: listed.output, in: self.window); return
+                }
+                let pulls = PullRequest.list(listed.output)
+                let menu = NSMenu()
+                let mine = pulls.first { $0.branch == branch }
+                if mine == nil { menu.addItem(self.menuItem("\(branch) から PR を作成…", #selector(self.createPullRequest))) }
+                menu.addItem(.separator())
+                let header = NSMenuItem(title: pulls.isEmpty ? L("開いている PR はありません") : L("開いている PR"), action: nil, keyEquivalent: "")
+                header.isEnabled = false
+                menu.addItem(header)
+                for pull in pulls {
+                    let item = NSMenuItem(title: (pull.branch == branch ? "● " : "") + pull.label, action: nil, keyEquivalent: "")
+                    let sub = NSMenu()
+                    sub.addItem(self.menuItem("ブラウザで開く", #selector(self.openPullRequest(_:)), pull.url))
+                    sub.addItem(self.menuItem("コメントとレビューを表示", #selector(self.showPullRequestComments(_:)), pull.number))
+                    if pull.branch != branch { sub.addItem(self.menuItem("チェックアウト", #selector(self.checkoutPullRequest(_:)), pull.number)) }
+                    item.submenu = sub
+                    menu.addItem(item)
+                }
+                self.popUp(menu, from: sender)
+            }
+        }
+    }
+
+    @objc private func openPullRequest(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, let url = URL(string: text), url.scheme == "https" else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func runGH(_ args: [String], title: String, done: @escaping (String) -> Void) {
+        guard let state else { return }
+        let top = state.top, window = window
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = PullRequest.run(args, in: top)
+            DispatchQueue.main.async {
+                guard result.ok else { _ = Toasts.post("\(title)に失敗しました", message: result.output, in: window); return }
+                done(result.output)
+            }
+        }
+    }
+
+    @objc private func checkoutPullRequest(_ sender: NSMenuItem) {
+        guard let number = sender.representedObject as? Int, saved else { return }
+        runGH(["pr", "checkout", String(number)], title: "PR のチェックアウト") { [weak self] _ in
+            Toasts.post("#\(number) をチェックアウトしました", in: self?.window)
+            self?.reload()
+            self?.editor?.refreshGit()
+            NotificationCenter.default.post(name: PluginEvent.gitChanged, object: nil)
+        }
+    }
+
+    @objc private func showPullRequestComments(_ sender: NSMenuItem) {
+        guard let number = sender.representedObject as? Int else { return }
+        runGH(["pr", "view", String(number), "--comments"], title: "PR のコメントの取得") { [weak self] output in
+            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 560, height: 360))
+            text.isEditable = false
+            text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            text.string = output.isEmpty ? L("コメントはありません") : output
+            let scroll = NSScrollView(frame: text.frame)
+            scroll.documentView = text
+            scroll.hasVerticalScroller = true
+            let alert = NSAlert()
+            alert.messageText = "#\(number) のコメントとレビュー"
+            alert.accessoryView = scroll
+            alert.addButton(withTitle: "閉じる")
+            if let window = self?.window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        }
+    }
+
+    @objc private func createPullRequest() {
+        guard let state, saved,
+              let input = ask("\(state.branch) からプルリクエストを作成", "ブランチを origin に push してから作成します。", button: "作成",
+                              fields: ["タイトル", "説明（任意）"], check: "下書き（draft）にする"),
+              let title = input.values.first, !title.isEmpty else { return }
+        let branch = state.branch
+        perform(["push", "-u", "origin", branch], title: "push") { [weak self] in
+            var args = ["pr", "create", "--head", branch, "--title", title, "--body", input.values[1]]
+            if input.checked { args.append("--draft") }
+            self?.runGH(args, title: "PR の作成") { output in
+                let link = output.split(separator: "\n").last.map(String.init) ?? ""
+                Toasts.post("プルリクエストを作成しました", message: link, actions: URL(string: link).map { url in
+                    [("ブラウザで開く", { NSWorkspace.shared.open(url) })]
+                } ?? [], in: self?.window)
+            }
+        }
     }
 }
