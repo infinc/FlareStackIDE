@@ -75,6 +75,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
         } else {
             index = views.firstIndex { Self.builtinTop.contains($0.identifier?.rawValue ?? "") } ?? views.count
         }
+        if let tip = view.toolTip { view.setAccessibilityLabel(tip) }
         topButtons.insertArrangedSubview(view, at: index)
     }
 

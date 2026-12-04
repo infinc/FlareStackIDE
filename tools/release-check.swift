@@ -5,6 +5,7 @@ let arguments = CommandLine.arguments.dropFirst()
 let remote = arguments.contains("--remote")
 let offline = arguments.contains("--offline")
 let noBinaries = arguments.contains("--no-binaries")
+let noDmg = arguments.contains("--no-dmg")
 let root = URL(fileURLWithPath: arguments.first { !$0.hasPrefix("--") } ?? ".").standardizedFileURL
 let plugins = root.appendingPathComponent("plugins")
 let source = ProcessInfo.processInfo.environment["PLUGINS_SOURCE"] ?? "https://flarestackide.infinc.workers.dev/plugins"
@@ -141,7 +142,7 @@ for id in ids {
     row("\(id) v\(version)", kind, issues)
 }
 
-if !noBinaries {
+if !noBinaries, !noDmg {
     let version = ((try? String(contentsOf: root.appendingPathComponent("VERSION"), encoding: .utf8)) ?? "")
         .trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: #"^v"#, with: "", options: .regularExpression)
     for arch in requiredArchs.sorted() {
@@ -162,7 +163,7 @@ if !noBinaries {
     }
 }
 
-if remote {
+if remote, !noDmg {
     var issues: [String] = []
     var request = URLRequest(url: URL(string: "https://api.github.com/repos/infinc/FlareStackIDE/releases/latest")!, timeoutInterval: 20)
     request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

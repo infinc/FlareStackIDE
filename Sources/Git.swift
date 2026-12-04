@@ -28,7 +28,7 @@ enum Git {
     static func run(_ args: [String], in dir: URL) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = args
+        process.arguments = ["--no-optional-locks", "-c", "core.quotePath=false"] + args
         process.currentDirectoryURL = dir
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -124,11 +124,15 @@ enum Git {
         info.local = lines(["branch", "--format=%(refname:short)"], in: dir)
         info.remote = lines(["branch", "-r", "--format=%(refname:short)"], in: dir)
             .filter { $0.contains("/") && !$0.hasSuffix("/HEAD") }
-        info.changes = lines(["status", "--porcelain=v1", "--untracked-files=all"], in: dir).compactMap { line in
+        let entries = (run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], in: dir) ?? "")
+            .split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
+        var skip = false
+        info.changes = entries.compactMap { line in
+            if skip { skip = false; return nil }
             guard line.count > 3 else { return nil }
             let code = String(line.prefix(2))
-            var path = String(line.dropFirst(3))
-            if let arrow = path.range(of: " -> ") { path = String(path[arrow.upperBound...]) }
+            let path = String(line.dropFirst(3))
+            if code.first == "R" || code.first == "C" { skip = true }
             let kind: GitChange.Kind
             if code == "??" { kind = .untracked }
             else if code.contains("D") { kind = .deleted }

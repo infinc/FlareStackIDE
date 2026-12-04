@@ -138,6 +138,7 @@ extension EditorWindowController {
                 let rows = IndexSet(integersIn: 0..<self.outline.numberOfRows)
                 self.outline.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 0))
                 self.colorTabs()
+                if self.gitButton.active { self.reloadGitReport() }
             }
         }
     }

@@ -76,6 +76,7 @@ extension EditorWindowController {
         let dirty = buffers.values.contains { $0.dirty } || splitPanes.contains { $0.dirty }
         cloudButton.image = Self.cloudImage(dirty ? "icloud.and.arrow.up" : "checkmark.icloud")
         cloudButton.toolTip = (!dirty ? (Settings.autosaveEnabled ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
+        cloudButton.setAccessibilityLabel(cloudButton.toolTip)
         window?.isDocumentEdited = dirty
     }
 
@@ -105,7 +106,7 @@ extension EditorWindowController {
     }
 
     static func cloudImage(_ symbol: String) -> NSImage {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: "自動保存")!
+        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))!
     }
 

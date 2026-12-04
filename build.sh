@@ -13,7 +13,7 @@ case "$ARCH" in arm64|x86_64) ;; *) echo "TARGET_ARCH は arm64 か x86_64: $ARC
 [[ " $ARCHS " == *" $ARCH "* ]] || { echo "PLUGIN_ARCHS に $ARCH がありません: $ARCHS" >&2; exit 1; }
 APP="$ROOT/build/$ARCH/$NAME.app"
 ICONSET="$ROOT/build/AppIcon.iconset"
-STEPS=$((7 + ${#ARCH_LIST[@]}))
+STEPS=$(( $([ -n "${NO_DMG:-}" ] && echo 6 || echo 7) + ${#ARCH_LIST[@]} ))
 STEP=0
 
 progress() {
@@ -230,6 +230,12 @@ if [ -n "${BUNDLE_PLUGINS:-}" ]; then
     date +%s > "$BUNDLED/.build-stamp"
 fi
 rm -f "$ROOT/build/Info.plist" "$ROOT/build/AppIcon.icns"
+
+if [ -n "${NO_DMG:-}" ]; then
+    progress "完了"
+    echo "Built $APP ($VERSION, $ARCH)"
+    exit 0
+fi
 
 progress "dmg 作成中 ($ARCH)"
 DMG="$ROOT/$NAME-$BASE_VERSION-$ARCH${VERSION_SUFFIX:-}.dmg"
