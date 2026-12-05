@@ -6,7 +6,7 @@ final class SettingsTransfer: NSObject {
     private static let format = "\(appName).Settings"
     private static let formatVersion = 1
     private static let prefixes = [
-        "Base.", "BigTab.", "Editor.Background", "Editor.Font", "Editor.Foreground", "Editor.LineSpacing", "Editor.Wrap",
+        "Accent.", "Base.", "BigTab.", "Editor.Background", "Editor.Font", "Editor.Foreground", "Editor.LineSpacing", "Editor.Wrap",
         "Surface.", "Terminal.", "Toast.", "Theme.", "Themes.", "Plugins.AutoUpdate", "Plugins.Category",
         "App.Language", "RefactorOnRename", "CrashReport.Auto", "Plugin.",
     ]

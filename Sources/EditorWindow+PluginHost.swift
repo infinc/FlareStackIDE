@@ -77,6 +77,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
         }
         if let tip = view.toolTip { view.setAccessibilityLabel(tip) }
         topButtons.insertArrangedSubview(view, at: index)
+        AccentTint.apply(to: view, previous: nil)
     }
 
     func dragTopButton(_ event: NSEvent) -> Bool {
@@ -177,5 +178,6 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
         column.insertArrangedSubview(view, at: mine == Int.max ? 0 : index)
         stripButtons.forEach { $0.applySize() }
         prepareStripButtons()
+        AccentTint.refresh(view)
     }
 }

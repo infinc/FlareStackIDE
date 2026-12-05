@@ -1199,5 +1199,24 @@ Python（debugpy）・Go（dlv）・JavaScript（js-debug）と、ビルドし�
 node が見つかりません => node not found
 js-debug の場所が設定されていません。vscode-js-debug の Releases から js-debug-dap-v{}.tar.gz を取得して展開し、Debugger の設定「js-debug（dapDebugServer.js）のパス」に js-debug/src/dapDebugServer.js を入れてください => js-debug is not configured. Download js-debug-dap-v{}.tar.gz from the vscode-js-debug releases, extract it, and set js-debug/src/dapDebugServer.js in the Debugger setting "Path to js-debug (dapDebugServer.js)"
 js-debug（dapDebugServer.js）のパス => Path to js-debug (dapDebugServer.js)
+Git リポジトリを初期化 => Initialize Git repository
+「{}」が見つかりません。 => "{}" was not found.
+「{}」は既にあります。 => "{}" already exists.
+アクセント色をテーマに合わせる => Match accent color to theme
+アクセント色を使う => Use accent color
+テーマに合わせる => Match Theme
+テーマに従う => Follow theme
+フォルダ名に「/」「:」や先頭の「.」は使えません。 => Folder names cannot contain "/" or ":" or start with ".".
+プロジェクトなし\n右の「新規作成」か「ファイルを開く」から追加できます => No projects\nAdd one with "New" or "Open File" on the right
+プロジェクトを作成できません => Cannot create the project
+プロジェクトを置く場所を選択してください => Choose where to put the project
+ボタンと上のバーの文字に色を付けます。開いているフィードのアイコンはより強く表示します => Colors buttons and top bar text. Icons of open feeds are emphasized more.
+一覧に表示する名前を変えます。フォルダの名前は変わりません。 => Changes the name shown in the list. The folder name stays the same.
+名前と保存先を決めて作成します。 => Choose a name and location to create it.
+名前を入力してください。 => Enter a name.
+名称変更 => Rename
+左のプロジェクトをクリックで開く・⌘O でファイルやフォルダを開く => Click a project on the left to open it · ⌘O opens a file or folder
+新しいフォルダを作る => Create a new folder
+新規プロジェクト => New Project
 """#
 }

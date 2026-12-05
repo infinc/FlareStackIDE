@@ -1,7 +1,7 @@
 {
   "id": "code-scanner",
   "name": "Code Scanner",
-  "version": "1.14",
+  "version": "1.15",
   "author": "FlareStackIDE",
   "symbol": "exclamationmark.triangle",
   "summary": "コードのエラーと警告を編集の1.5秒後に表示",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "worker.dylib", "main.js", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "226dce623c6047258d4d03de6e72763b65a282a53faeb4d627249b4f43b4d312",
+    "README.md": "a58fed54727972e7dd0b7487301f583b7bfb8668687b12c12bb5a5844b4b3eb7",
     "main.js": "04a09ed61e1c7113380615fb44fd3b665b6e93521c973b078c59586edd37a21e",
     "plugin.dylib": "7bba3cd50ae47e780b1d00de9784249052170f91f843edc58c1044e2da3b80ab",
     "worker.dylib": "0f8f6a0351c77064cd464b9160f22513e14c3e9eb22ae998b62f6e6d3abbb4a0"

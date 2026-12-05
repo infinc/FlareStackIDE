@@ -36,7 +36,8 @@ enum ButtonHover {
 
     static func isUnderMouse(_ view: NSView) -> Bool {
         guard let window = view.window, window.isKeyWindow, !view.isHiddenOrHasHiddenAncestor else { return false }
-        return view.visibleRect.contains(view.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        return view.bounds.contains(point) && view.visibleRect.contains(point)
     }
 
     private static func queueRefresh(_ window: NSWindow?) {
@@ -89,5 +90,37 @@ enum ButtonHover {
         shade.layer?.cornerRadius = 5
         shade.layer?.backgroundColor = activeFill(for: view).cgColor
         view.addSubview(shade)
+    }
+}
+
+enum AccentTint {
+    final class Box {
+        let color: NSColor?
+        init(_ color: NSColor?) { self.color = color }
+    }
+
+    private static let applied = NSMapTable<NSView, Box>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+
+    static func refresh(_ root: NSView) {
+        let accent = Settings.accent
+        let previous = applied.object(forKey: root)?.color
+        applied.setObject(Box(accent), forKey: root)
+        apply(to: root, previous: previous)
+    }
+
+    static func apply(to root: NSView, previous: NSColor?) {
+        let accent = Settings.accent
+        var stack = [root]
+        while let view = stack.popLast() {
+            stack.append(contentsOf: view.subviews)
+            if let button = view as? NSButton, !button.isBordered, button.image?.isTemplate == true {
+                if button.contentTintColor == nil || button.contentTintColor == previous { button.contentTintColor = accent }
+                button.needsDisplay = true
+            } else if let image = view as? NSImageView, image.image?.isTemplate == true {
+                if image.contentTintColor == .secondaryLabelColor || (previous != nil && image.contentTintColor == previous) {
+                    image.contentTintColor = accent ?? .secondaryLabelColor
+                }
+            }
+        }
     }
 }

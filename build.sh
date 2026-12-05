@@ -36,7 +36,7 @@ progress "コンパイル中 (swiftc, $ARCH)"
 MODULE="$ROOT/build/module/$ARCH"
 rm -rf "$APP" "$MODULE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$MODULE"
-swiftc -target "$ARCH-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-executable \
+swiftc -no-color-diagnostics -target "$ARCH-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-executable \
     -emit-module-path "$MODULE/$NAME.swiftmodule" "$ROOT"/Sources/*.swift \
     -o "$APP/Contents/MacOS/$NAME" -Xlinker -export_dynamic
 
@@ -46,7 +46,7 @@ for arch in "${ARCH_LIST[@]}"; do
     MODULE="$ROOT/build/module/$arch"
     rm -rf "$MODULE"
     mkdir -p "$MODULE"
-    swiftc -target "$arch-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-module \
+    swiftc -no-color-diagnostics -target "$arch-apple-macos13" -O -wmo -enable-testing -module-name "$NAME" -emit-module \
         -emit-module-path "$MODULE/$NAME.swiftmodule" "$ROOT"/Sources/*.swift
 done
 

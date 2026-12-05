@@ -68,7 +68,7 @@ extension EditorWindowController {
         let label = !current.editable ? L("文字コード不明")
             : current.text.contains("\r") ? "\(current.format.encoding.short) · \(L("混在"))" : current.format.label
         formatButton.attributedTitle = NSAttributedString(string: label, attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: Settings.accent ?? NSColor.secondaryLabelColor])
     }
 
     func updateCloud() {

@@ -1,7 +1,7 @@
 {
   "id": "debugger",
   "name": "Debugger",
-  "version": "1.5",
+  "version": "1.6",
   "author": "FlareStackIDE",
   "symbol": "ladybug",
   "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript / TypeScript は js-debug、Swift / C / Rust などは lldb-dap）",
@@ -18,7 +18,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "6fd921d024cf093073424a519fa4b4e1943974a314c83ccc220e1bed76e69b12",
+    "README.md": "b9caba0c1b12fc8e99ac98b5a64b6d1ea4ea0483a75ed2951e86afe448027928",
     "js-debug.json": "fa22b057c1410ddc2ab35fe3c9b642bf9a6bbd36cd854d0ea6ae9d20609eb36b",
     "plugin.dylib": "53dcb18945032d932713ec3db409daffff4a8c33695667a03c98f489fb82a407"
   }

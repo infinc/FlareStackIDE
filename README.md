@@ -5,51 +5,25 @@
 動作環境: macOS 13 以降（Apple シリコン / Intel。dmg は `-arm64.dmg` と `-x86_64.dmg` に分かれています）
 ライセンス: [LICENSE](LICENSE) を参照してください
 
-## 目次
-
-- [プレビュー](#プレビュー)
-- [主な機能](#主な機能)
-- [ツリーの色](#ツリーの色)
-- [プラグイン](#プラグイン)
-- [ビルド](#ビルド)
-
 ## プレビュー
 
-初期画面
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 06 54" src="https://github.com/user-attachments/assets/5da99b99-4e46-4b9e-8911-2d19187d2fb3" />
 
-<img width="720" height="450" alt="image" src="https://github.com/user-attachments/assets/8fbda9f1-0b9d-4a5a-9d72-d97f944c6309" />
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 09 25" src="https://github.com/user-attachments/assets/7cc515d0-ba7e-4701-9725-b17cfed845b0" />
 
-Githubからクローン中の画面
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 47 03" src="https://github.com/user-attachments/assets/af9469aa-ed09-455b-aaff-c5c48b9f7fcf" />
 
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/cf1a92e7-252e-4ee8-af33-dca0800cdfab" />
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 48 13" src="https://github.com/user-attachments/assets/05dc883f-2ea7-4858-98ae-b368986d2094" />
 
-ディレクトリ・Git フィード展開中の画面
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 49 30" src="https://github.com/user-attachments/assets/107be4bd-8ac2-40ff-a627-ff88129fed97" />
 
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/84850640-24e3-4fd7-9e04-54d7486eed55" />
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 50 49" src="https://github.com/user-attachments/assets/c4f31c61-793b-4a31-8cee-463f131898c4" />
 
-ディレクトリ・ターミナル・リアルタイムプレビュー (MD Viewer プラグイン) フィード展開中の画面
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 53 22" src="https://github.com/user-attachments/assets/b4a857e1-e890-459d-b238-4e790469dae8" />
 
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/199f8a1d-7208-40e3-b58a-46947b6567d5" />
+<img width="1440" height="900" alt="Screenshot 2026-12-05 at 20 57 16" src="https://github.com/user-attachments/assets/7c7bec5f-e45b-457c-8847-7bbd4c2e1c92" />
 
-テーマ ダークで、プラグイン・Git Actions (Git Actions プラグイン) フィード展開中の画面
-
-<img width="720" height="450" alt="image" src="https://github.com/user-attachments/assets/352daf02-eb1e-4219-a4c4-ab9f27a3db04" />
-
-プロジェクト内検索の画面
-
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/cbad1453-0d75-4e71-93b0-1811adb19628" />
-
-Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン) フィードと設定画面
-
-<img width="720" height="450" alt="image" src="https://github.com/user-attachments/assets/c2283ba0-83ac-4096-a7f1-269141108b2e" />
-
-設定画面
-
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/44015ffe-6af9-4954-900b-b69d9a781244" />
-
-テーマ ミッドナイトの画面
-
-<img width="720" height="450" alt="Image" src="https://github.com/user-attachments/assets/90a98335-70f6-4996-b1ac-a54a21d08e73" />
+<img width="647" height="494" alt="Screenshot 2026-12-05 at 20 55 22" src="https://github.com/user-attachments/assets/6c47f124-6cd9-4230-b7d6-21778b87b1db" />
 
 ## 主な機能
 
@@ -70,7 +44,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 
 ### 検索とコマンド
 
-- プロジェクト内検索: 上のバーの🔍、⇧⌘F、またはファイル編集画面で ⇧ を2回すばやく押すと開きます。ファイル名とコードの一致を表示し、押すとその行を開きます
+- プロジェクト内検索: 上のバーの🔍、⇧⌘F、またはファイル編集画面で ⇧ を2回すばやく押すと開きます。ファイル名とコードの一致を表示し、表示した一致を押すとその行を開きます
 - コマンドパレット（⌘⇧P）: メニュー・アイコン列・上のバーのボタン・プラグインの操作を名前で探して実行します。よく使うものが上に来ます。Shortcut プラグインを入れると、開くキーを変えられます
 
 ### ターミナルと Git
@@ -117,7 +91,7 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 
 左のアイコン列のパズルボタンからインストールできます。検索欄の下のメニューでカテゴリ（「表示」「編集」「言語・補完」「Git」「実行・ツール」「ビューア」「ウィンドウ・タブ」）で絞り込めます。歯車メニューの「プラグイン」で更新・削除・設定ができます。
 
-全部で47個あります。カテゴリごとに分けて載せます。
+全部で49個あります。カテゴリごとに分けて載せます。
 
 ### 表示
 
@@ -165,12 +139,14 @@ Color Preview (Color Preview プラグイン)・Outline (Outline プラグイン
 | Git Actions | ステージ・コミット・push・pull・ブランチ切り替え・stash の一覧・タグ・rebase を GUI で操作（マージや rebase の途中は続行・中止の帯を表示） |
 | Git Blame | カーソル行の作者・日付・コミットを行末に表示 |
 | Merge Resolver | マージ競合を色分けし、「自分の変更」「相手の変更」「両方」のボタンで解決（⌥⌘] / ⌥⌘[ で移動、競合ファイルの一覧） |
+| Diff Viewer | 今開いているファイルを HEAD・ステージ・過去のコミットと比べ、左右かインラインで表示（コマンドパレットの「Diff:」から開く） |
 
 ### 実行・ツール
 
 | プラグイン | 内容 |
 |---|---|
 | Runner | 起動構成を作ってプログラムを実行（テンプレート・環境変数・パラメーター・.env に対応） |
+| Test Runner | swift test・go test・cargo test・pytest・npm test でプロジェクトのテストを実行し、結果をフィードに表示（失敗した行を押すとその行を開く） |
 | Debugger | ブレークポイント・ステップ実行・変数の表示でデバッグ（Python は debugpy、Swift / C / Rust などは lldb-dap） |
 | Remote SSH | SSH のリモートのフォルダを手元に取得して編集し、保存すると送り返す |
 | Web Feed | 下のフィードで Google などの Web ページをタブで開く |
@@ -235,7 +211,7 @@ Xcode のコマンドラインツール（`swiftc`）が必要です。
 ./build.sh
 ```
 
-`build/<arch>/FlareStackIDE.app` と `FlareStackIDE-<バージョン>-<arch>.dmg` が arm64 と x86_64 の両方できます。バージョンは `VERSION` で管理しています。片方だけ作るときは `ARCHS=arm64 ./build.sh` のように指定します（公開用には両方が必要です）。
+arm64 と x86_64 のそれぞれについて、`build/<arch>/FlareStackIDE.app` と `FlareStackIDE-<バージョン>-<arch>.dmg` ができます。バージョンは `VERSION` で管理しています。片方だけ作るときは `ARCHS=arm64 ./build.sh` のように指定します（公開用には両方が必要です）。
 
 同時に `plugins/<id>/*.swift` と、プラグインどうしで共有する `PluginKit/*.swift`（通知名の定数 `PluginEvent`）を本体に合わせてコンパイルし、arm64 と x86_64 の両方を入れた `plugins/<id>/plugin.dylib` を作ります（dmg には入りません）。続けて `tools/manifest.swift` が各 `plugin.json` の `hashes`・`apiVersion` と `index.json` を更新し、`plugin.sig` / `index.sig` に署名します。プラグインが古い本体で読み込めないときは、アップデートを促す通知が出ます。
 

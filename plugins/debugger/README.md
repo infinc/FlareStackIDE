@@ -35,7 +35,7 @@ Debug Adapter Protocol（DAP）でデバッガとつなぎ、ブレークポイ�
 
 ### js-debug の自動取得
 
-JavaScript / TypeScript を初めてデバッグするとき、`js-debug-dap-v1.140.1.tar.gz` を FlareStackIDE の配布元（R2）から、なければ vscode-js-debug の GitHub Releases から取得し、`~/Library/Application Support/FlareStackIDE/Tools/js-debug-1.140.1/` に展開します。取得したファイルは、このプラグインに入っている `js-debug.json`（プラグインの署名で守られている）の SHA-256 と大きさで確かめ、合わなければ使いません。設定「js-debug（dapDebugServer.js）のパス」を入れたときは、そちらを使います。
+JavaScript / TypeScript を初めてデバッグするとき、`js-debug-dap-v1.140.1.tar.gz` を FlareStackIDE の配布元（R2）から、なければ vscode-js-debug の GitHub Releases から取得し、`~/Library/Application Support/FlareStackIDE/Tools/js-debug-1.140.1/` に展開します。取得したファイルはこのプラグインに入っている `js-debug.json`（プラグインの署名で守られている）の SHA-256 と大きさで確かめ、合わなければ使いません。設定「js-debug（dapDebugServer.js）のパス」を入れたときは、そちらを使います。
 
 ## Runner の起動構成でデバッグ
 
@@ -46,13 +46,17 @@ Runner の起動構成のうち、スクリプトにファイルを指定した�
 
 `go run .` のようなコマンドの起動構成はデバッグできません。
 
-Python のコマンド・dlv・js-debug・lldb-dap の場所は、プラグインの設定で変えられます。Delve と js-debug とは 127.0.0.1 の空いているポートで TCP でつなぎます（外部には公開しません）。js-debug は実行するプログラムごとに子セッション（同じポートへの2本目の接続）を作るので、ブレークポイント・停止・変数は子セッションで扱います。
+Python のコマンド・dlv・js-debug・lldb-dap の場所は、プラグインの設定で変えられます。Delve と js-debug とは 127.0.0.1 の空いているポートに TCP でつなぎます（外部には公開しません）。js-debug は実行するプログラムごとに子セッション（同じポートへの2本目の接続）を作るので、ブレークポイント・停止・変数は子セッションで扱います。
 
 ## 制限
 
 - 編集で行がずれても、ブレークポイントの行番号は自動では動きません
 
 ## 更新履歴
+
+### v1.6
+
+- README の説明文を修正
 
 ### v1.5
 
