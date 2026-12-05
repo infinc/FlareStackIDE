@@ -147,6 +147,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         projectButton.target = self
         projectButton.action = #selector(projectClicked)
         updateProjectTitle()
+        projectButton.lineBreakMode = .byTruncatingTail
+        projectButton.setContentCompressionResistancePriority(.init(300), for: .horizontal)
+        branchLabel.lineBreakMode = .byTruncatingTail
+        branchLabel.setContentCompressionResistancePriority(.init(280), for: .horizontal)
+        topButtons.setContentCompressionResistancePriority(.required, for: .horizontal)
         let name = projectButton
         fileLabel.textColor = .secondaryLabelColor
         fileLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(pathClicked)))
@@ -429,6 +434,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
+        AccentTint.refresh(view)
     }
 
     @objc private func toggleTree() { toggleBottom(treeFeed) }
@@ -833,9 +839,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
+    private func applyAccent() {
+        let accent = Settings.accent
+        AccentTint.refresh(topBar)
+        AccentTint.refresh(strip)
+        feeds.forEach { AccentTint.refresh($0.feed) }
+        fileLabel.textColor = accent ?? .secondaryLabelColor
+        branchLabel.textColor = accent ?? .secondaryLabelColor
+        updateFormat()
+    }
+
     @objc private func applySettings() {
         topBar.paint(.bigTab)
         strip.paint(.bigTab)
+        applyAccent()
         topHeight.constant = Settings.bigTabHeight
         stripWidth.constant = focusMode ? 0 : Settings.bigTabWidth
         stripButtons.forEach { $0.applySize() }

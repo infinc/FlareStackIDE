@@ -106,11 +106,13 @@ enum Settings {
         for (surface, hex) in zip(Surface.allCases, themes[index].colors) { defaults.set(hex, forKey: surface.key) }
         defaults.set("", forKey: "Editor.Foreground")
         defaults.removeObject(forKey: paletteKey)
+        defaults.set("", forKey: accentKey)
         changed()
     }
 
     private static let userThemesKey = "Themes.User"
     private static let paletteKey = "Theme.Palette"
+    private static let accentKey = "Accent.Color"
 
     static var userThemes: [UserTheme] {
         get { defaults.data(forKey: userThemesKey).flatMap { try? JSONDecoder().decode([UserTheme].self, from: $0) } ?? [] }
@@ -147,6 +149,7 @@ enum Settings {
         for (surface, hex) in zip(Surface.allCases, theme.colors) { defaults.set(hex, forKey: surface.key) }
         defaults.set(theme.foreground, forKey: "Editor.Foreground")
         defaults.set(theme.palette, forKey: paletteKey)
+        defaults.set("", forKey: accentKey)
         changed()
     }
 
@@ -154,17 +157,19 @@ enum Settings {
         let colors: [String]
         let foreground: Any?
         let palette: [String]?
+        let accent: String
     }
 
     static func themeSnapshot() -> ThemeSnapshot {
         ThemeSnapshot(colors: Surface.allCases.map(surfaceHex), foreground: defaults.object(forKey: "Editor.Foreground"),
-                      palette: defaults.stringArray(forKey: paletteKey))
+                      palette: defaults.stringArray(forKey: paletteKey), accent: accentHex)
     }
 
     static func restoreTheme(_ snapshot: ThemeSnapshot) {
         for (surface, hex) in zip(Surface.allCases, snapshot.colors) { defaults.set(hex, forKey: surface.key) }
         defaults.set(snapshot.foreground, forKey: "Editor.Foreground")
         defaults.set(snapshot.palette, forKey: paletteKey)
+        defaults.set(snapshot.accent, forKey: accentKey)
         changed()
     }
 
@@ -172,6 +177,7 @@ enum Settings {
         for (surface, hex) in zip(Surface.allCases, theme.colors) { defaults.set(hex, forKey: surface.key) }
         defaults.set(theme.foreground, forKey: "Editor.Foreground")
         defaults.set(theme.palette.isEmpty ? nil : theme.palette, forKey: paletteKey)
+        defaults.set("", forKey: accentKey)
         changed()
     }
 
@@ -186,6 +192,26 @@ enum Settings {
         get { value("Editor.Foreground", "") }
         set { set(newValue, "Editor.Foreground") }
     }
+
+    static let themeAccents = ["", "#0A7AFF", "#B0672A", "#2F7FD8", "#5B8DEF", "#8C9BFF", "#5FBF85", "#FF7A1A"]
+
+    static var accentEnabled: Bool {
+        get { value("Accent.Enabled", false) }
+        set { set(newValue, "Accent.Enabled") }
+    }
+
+    static var accentHex: String {
+        get { value(accentKey, "") }
+        set { set(newValue, accentKey) }
+    }
+
+    static var themeAccent: NSColor {
+        if let index = themeIndex, let color = NSColor(hex: themeAccents[index]) { return color }
+        if let color = tokenPalette?.compactMap({ $0 }).first(where: { $0.saturationComponentSafe > 0.25 }) { return color }
+        return .controlAccentColor
+    }
+
+    static var accent: NSColor? { accentEnabled ? (NSColor(hex: accentHex) ?? themeAccent) : nil }
 
     static var fontName: String {
         get { value("Editor.Font", "") }
@@ -296,7 +322,7 @@ enum Settings {
 
     static func resetEditor() {
         (["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap", "Toast.Duration", "Toast.Size",
-          "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height", "BigTab.Width"]
+          "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height", "BigTab.Width", "Accent.Enabled", "Accent.Color"]
             + Surface.allCases.map(\.key)).forEach { defaults.removeObject(forKey: $0) }
         changed()
     }
@@ -416,6 +442,8 @@ extension NSColor {
         let c = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int((min(max($0, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", c[0], c[1], c[2])
     }
+
+    var saturationComponentSafe: CGFloat { usingColorSpace(.sRGB)?.saturationComponent ?? 0 }
 
     var isDark: Bool {
         guard let rgb = usingColorSpace(.sRGB) else { return false }
@@ -696,6 +724,10 @@ final class PreferencesView: NSView {
     private let sliders = (0..<3).map { _ in NSSlider(value: 0, minValue: 0, maxValue: 255, target: nil, action: nil) }
     private let sliderValues = (0..<3).map { _ in NSTextField(labelWithString: "0") }
     private let systemButton = NSButton(title: "システム既定に戻す", target: nil, action: nil)
+    private let accentToggle = NSButton(checkboxWithTitle: "アクセント色を使う", target: nil, action: nil)
+    private let accentWell = NSColorWell()
+    private let accentHexField = NSTextField()
+    private let accentThemeButton = NSButton(title: "テーマに合わせる", target: nil, action: nil)
     private let fontPopup = NSPopUpButton()
     private let sizeField = NSTextField()
     private let sizeStepper = NSStepper()
@@ -715,7 +747,7 @@ final class PreferencesView: NSView {
     private var loading = false
 
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 660, height: 430))
+        super.init(frame: NSRect(x: 0, y: 0, width: 660, height: 470))
         let tabs = NSTabView()
         tabs.translatesAutoresizingMaskIntoConstraints = false
         for (title, view) in [("背景色", colorPane()), ("フォント", fontPane()), ("通知", toastPane()), ("ターミナル", terminalPane()), ("大タブ", bigTabPane()), ("言語", languagePane())] {
@@ -742,7 +774,7 @@ final class PreferencesView: NSView {
         }
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: 660),
-            heightAnchor.constraint(equalToConstant: 430),
+            heightAnchor.constraint(equalToConstant: 470),
             tabs.topAnchor.constraint(equalTo: topAnchor, constant: 12),
             tabs.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             tabs.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
@@ -825,8 +857,32 @@ final class PreferencesView: NSView {
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         hint.translatesAutoresizingMaskIntoConstraints = false
+        accentToggle.identifier = SettingsIndex.identifier("アクセント色を使う")
+        accentToggle.target = self
+        accentToggle.action = #selector(accentToggled)
+        accentWell.target = self
+        accentWell.action = #selector(accentWellChanged)
+        accentHexField.target = self
+        accentHexField.action = #selector(accentHexChanged)
+        accentHexField.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        accentThemeButton.bezelStyle = .rounded
+        accentThemeButton.controlSize = .small
+        accentThemeButton.identifier = SettingsIndex.identifier("テーマに合わせる")
+        accentThemeButton.target = self
+        accentThemeButton.action = #selector(accentThemeClicked)
+        let accentNote = NSTextField(wrappingLabelWithString: "ボタンと上のバーの文字に色を付けます。開いているフィードのアイコンはより強く表示します")
+        accentNote.font = .systemFont(ofSize: 11)
+        accentNote.textColor = .secondaryLabelColor
+        accentNote.preferredMaxLayoutWidth = 280
+        let accentControls = NSStackView(views: [accentWell, accentHexField, accentThemeButton])
+        accentControls.spacing = 6
+        let accent = NSStackView(views: [accentToggle, accentControls, accentNote])
+        accent.orientation = .vertical
+        accent.alignment = .leading
+        accent.spacing = 6
+        accent.translatesAutoresizingMaskIntoConstraints = false
         let pane = NSView()
-        [preview, hint, grid].forEach(pane.addSubview)
+        [preview, hint, grid, accent].forEach(pane.addSubview)
         NSLayoutConstraint.activate([
             preview.topAnchor.constraint(equalTo: pane.topAnchor, constant: 16),
             preview.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: 16),
@@ -835,6 +891,9 @@ final class PreferencesView: NSView {
             hint.topAnchor.constraint(equalTo: preview.bottomAnchor, constant: 6),
             hint.leadingAnchor.constraint(equalTo: preview.leadingAnchor),
             hint.widthAnchor.constraint(equalTo: preview.widthAnchor),
+            accent.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 14),
+            accent.leadingAnchor.constraint(equalTo: preview.leadingAnchor),
+            accent.widthAnchor.constraint(equalTo: preview.widthAnchor),
             grid.topAnchor.constraint(equalTo: preview.topAnchor),
             grid.leadingAnchor.constraint(equalTo: preview.trailingAnchor, constant: 20),
             grid.trailingAnchor.constraint(lessThanOrEqualTo: pane.trailingAnchor, constant: -12),
@@ -1007,7 +1066,34 @@ final class PreferencesView: NSView {
             sliderValues[i].stringValue = "\(Int(sliders[i].doubleValue))"
         }
         systemButton.isEnabled = custom != nil
+        let accent = NSColor(hex: Settings.accentHex)
+        accentToggle.state = Settings.accentEnabled ? .on : .off
+        accentWell.color = accent ?? Settings.themeAccent
+        accentHexField.stringValue = accent == nil ? "" : Settings.accentHex
+        accentHexField.placeholderString = accent == nil ? "テーマに従う" : "#RRGGBB"
+        [accentWell, accentHexField].forEach { $0.isEnabled = Settings.accentEnabled }
+        accentThemeButton.isEnabled = Settings.accentEnabled && accent != nil
     }
+
+    @objc private func accentToggled() {
+        guard !loading else { return }
+        Settings.accentEnabled = accentToggle.state == .on
+    }
+
+    @objc private func accentWellChanged() {
+        guard !loading else { return }
+        Settings.accentHex = accentWell.color.hexString
+    }
+
+    @objc private func accentHexChanged() {
+        guard !loading else { return }
+        let text = accentHexField.stringValue.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return Settings.accentHex = "" }
+        guard let color = NSColor(hex: text) else { return loadColor() }
+        Settings.accentHex = color.hexString
+    }
+
+    @objc private func accentThemeClicked() { Settings.accentHex = "" }
 
     private func setColor(_ hex: String) {
         guard !loading else { return }
@@ -1120,6 +1206,8 @@ final class BaseSettingsView: NSView {
             stack.spacing = 8
             return stack
         }
+        let fileNote = NSTextField(wrappingLabelWithString: "外観・エディタ・プラグインの設定を1つのファイルに")
+        fileNote.preferredMaxLayoutWidth = 500
         let versionLabel = NSTextField(labelWithString: "\(appName) v\(version)")
         versionLabel.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [
@@ -1127,7 +1215,7 @@ final class BaseSettingsView: NSView {
             section("プロジェクト"), row([NSTextField(labelWithString: "開いたファイル・フォルダを一覧に"), projectAdd]),
             section("保存"), row([autosave, interval]), row([trim, finalNewline]),
             section("言語"), row([NSTextField(labelWithString: "表示の言語（再起動後に反映）"), language]),
-            section("設定ファイル"), row([NSTextField(labelWithString: "外観・エディタ・プラグインの設定を1つのファイルに"), exportButton, importButton, jsonButton]),
+            section("設定ファイル"), fileNote, row([exportButton, importButton, jsonButton]),
             section("クラッシュ報告"), crashReport, crashNote,
             versionLabel,
         ])
@@ -1138,8 +1226,9 @@ final class BaseSettingsView: NSView {
         stack.setCustomSpacing(18, after: stack.views[4])
         stack.setCustomSpacing(18, after: stack.views[7])
         stack.setCustomSpacing(18, after: stack.views[9])
-        stack.setCustomSpacing(18, after: stack.views[11])
-        stack.setCustomSpacing(24, after: stack.views[14])
+        stack.setCustomSpacing(6, after: stack.views[11])
+        stack.setCustomSpacing(18, after: stack.views[12])
+        stack.setCustomSpacing(24, after: stack.views[15])
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -1147,7 +1236,10 @@ final class BaseSettingsView: NSView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            widthAnchor.constraint(equalToConstant: 560),
         ])
+        setFrameSize(fittingSize)
         load()
     }
 

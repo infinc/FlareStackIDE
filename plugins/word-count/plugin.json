@@ -12,6 +12,6 @@
   "files": ["plugin.dylib", "README.md"],
   "hashes": {
     "README.md": "fff87ec59bfe875272025db766c1cef8ec7eb3cf777e26f10c3bc4d6aae1d29d",
-    "plugin.dylib": "4e2f1a248902b8657a427e05164f56a867dcccc119b50b6eb41e246f4bd6d569"
+    "plugin.dylib": "b82efca26c378e74e275435d61006bf62ec4f01ea94d06ea1fd6618a7e4d817e"
   }
 }

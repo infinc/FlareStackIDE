@@ -33,7 +33,11 @@ extension EditorWindowController {
         UserDefaults.standard.set(true, forKey: Self.fullScreenKey)
     }
 
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { resizingFullScreen = false }
+
     func windowWillExitFullScreen(_ notification: Notification) { resizingFullScreen = true }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) { resizingFullScreen = false }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         resizingFullScreen = false

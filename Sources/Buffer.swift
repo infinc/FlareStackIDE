@@ -173,7 +173,12 @@ final class ToolStripButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if active {
+        if active, let accent = Settings.accent {
+            accent.withAlphaComponent(0.26).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 0, y: bounds.height * 0.2, width: 2.5, height: bounds.height * 0.6), xRadius: 1.25, yRadius: 1.25).fill()
+        } else if active {
             ButtonHover.activeFill(for: self).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
         }

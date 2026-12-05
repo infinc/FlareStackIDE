@@ -46,7 +46,7 @@
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.14",
+    "version": "1.15",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
@@ -105,7 +105,7 @@
   {
     "id": "interpolate-variable",
     "name": "Interpolate Variable",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "text.badge.plus",
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
@@ -127,7 +127,7 @@
   {
     "id": "shortcut",
     "name": "Shortcut",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "command",
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
@@ -299,7 +299,7 @@
   {
     "id": "csv-viewer",
     "name": "CSV Viewer",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "tablecells",
     "summary": "CSV と TSV を表で表示して編集",
@@ -527,7 +527,7 @@
   {
     "id": "debugger",
     "name": "Debugger",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "ladybug",
     "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript / TypeScript は js-debug、Swift / C / Rust などは lldb-dap）",

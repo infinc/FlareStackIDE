@@ -15,6 +15,8 @@ enum SettingsIndex {
         Entry(title: "背景色の場所", tab: "背景色", anchor: "場所", keywords: "背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface"),
         Entry(title: "背景色", tab: "背景色", anchor: "色", keywords: "RGB 16進数 hex color background"),
         Entry(title: "背景色をシステム既定に戻す", tab: "背景色", anchor: "システム既定に戻す", keywords: "リセット reset default"),
+        Entry(title: "アクセント色を使う", tab: "背景色", anchor: "アクセント色を使う", keywords: "アクセント 強調 色 ボタン accent highlight color"),
+        Entry(title: "アクセント色をテーマに合わせる", tab: "背景色", anchor: "テーマに合わせる", keywords: "アクセント テーマ accent theme"),
         Entry(title: "フォント", tab: "フォント", anchor: "フォント", keywords: "書体 等幅 font typeface"),
         Entry(title: "フォントサイズ", tab: "フォント", anchor: "フォントサイズ", keywords: "文字の大きさ pt size"),
         Entry(title: "文字色", tab: "フォント", anchor: "文字色", keywords: "文字 色 foreground text color"),

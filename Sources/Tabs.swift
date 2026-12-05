@@ -203,7 +203,10 @@ final class TabItemView: NSView, NSTextFieldDelegate {
     var plain = false { didSet { needsDisplay = true } }
     var title: String {
         get { label.stringValue }
-        set { label.stringValue = newValue }
+        set {
+            label.stringValue = newValue
+            label.toolTip = newValue
+        }
     }
     private let label = NSTextField(labelWithString: "")
 
@@ -211,8 +214,10 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         label.stringValue = title
+        label.toolTip = title
         label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.lineBreakMode = .byClipping
+        label.lineBreakMode = .byTruncatingMiddle
+        label.maximumNumberOfLines = 1
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "固定")?
@@ -228,6 +233,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
             pin.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             pin.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 240),
             heightAnchor.constraint(equalToConstant: 24),
         ]
         if closable {

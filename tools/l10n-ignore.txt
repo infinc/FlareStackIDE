@@ -33,3 +33,5 @@ RGB 16進数 hex color background
 背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface
 行の高さ line spacing height
 English 英語 日本語 language
+アクセント テーマ accent theme
+アクセント 強調 色 ボタン accent highlight color

@@ -215,6 +215,7 @@ final class CodeScrollView: NSScrollView {
         didSet {
             oldValue?.removeFromSuperview()
             if let gutter { addSubview(gutter) }
+            paintGutter()
             tile()
         }
     }
@@ -246,7 +247,14 @@ final class CodeScrollView: NSScrollView {
         didSet {
             wantsLayer = true
             layer?.backgroundColor = backgroundColor.cgColor
+            paintGutter()
         }
+    }
+
+    private func paintGutter() {
+        guard let gutter else { return }
+        gutter.wantsLayer = true
+        gutter.layer?.backgroundColor = backgroundColor.cgColor
     }
 
     override func tile() {
