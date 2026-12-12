@@ -90,6 +90,17 @@ enum Host {
         return action.withCString { call($0) }
     }
 
+    static func focus(mode: Int32, columns: Int, fullScreen: Bool) -> Int32 {
+        guard let call = function("focus", as: (@convention(c) (Int32, Int32, Int32) -> Int32).self) else { return -1 }
+        return call(mode, Int32(clamping: columns), fullScreen ? 1 : 0)
+    }
+
+    @discardableResult
+    static func setButtonActive(_ id: String, _ active: Bool) -> Bool {
+        guard let call = function("set_button_active", as: (@convention(c) (UnsafePointer<CChar>?, Int32) -> Int32).self) else { return false }
+        return id.withCString { call($0, active ? 1 : 0) } == 0
+    }
+
     static func workerCall(_ plugin: String, _ json: String, context: UnsafeMutableRawPointer?, _ reply: WorkerReply) {
         typealias Call = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, WorkerReply?, UnsafeMutableRawPointer?) -> Void
         guard let call = function("worker_call", as: Call.self) else { return }

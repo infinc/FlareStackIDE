@@ -140,12 +140,7 @@ final class LSPServer {
     var onExit: (() -> Void)?
     var onFailure: (() -> Void)?
     private(set) var displayName = "LSP"
-    private let process = Process()
-    private let input = Pipe()
-    private let output = Pipe()
-    private let readQueue = DispatchQueue(label: "\(appName).lsp.read", qos: .userInitiated)
-    private let writeQueue = DispatchQueue(label: "\(appName).lsp.write", qos: .userInitiated)
-    private var buffer = Data()
+    private var transport: LSPTransport?
     private var nextID = 1
     private var handlers: [Int: (Any?) -> Void] = [:]
     private var ready = false
@@ -178,22 +173,12 @@ final class LSPServer {
         guard let executable = command.first else { return false }
         self.command = command
         displayName = (executable as NSString).lastPathComponent.replacingOccurrences(of: "-langserver", with: "").capitalized
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = Array(command.dropFirst())
-        process.currentDirectoryURL = root
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = LoginShell.path
-        process.environment = environment
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.exited() } }
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            self?.readQueue.async { self?.received(data) }
-        }
-        do { try process.run() } catch { return false }
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        guard connect(command) else { return false }
+        sendInitialize()
+        return true
+    }
+
+    private func sendInitialize() {
         let params: [String: Any] = [
             "processId": ProcessInfo.processInfo.processIdentifier,
             "clientInfo": ["name": appName],
@@ -234,7 +219,35 @@ final class LSPServer {
             self.queued = []
             pending.forEach { $0() }
         }
-        return true
+    }
+
+    private func connect(_ command: [String]) -> Bool {
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = LoginShell.path
+        let deliver: ([[String: Any]]) -> Void = { [weak self] messages in
+            DispatchQueue.main.async { messages.forEach { self?.handle($0) } }
+        }
+        if WorkerTransport.available {
+            let worker = WorkerTransport()
+            let started = worker.start(command, directory: root, environment: environment, onMessages: deliver) { [weak self, weak worker] failed in
+                guard let self, self.transport === worker else { return }
+                if failed, !self.ready, !self.stopping, self.connect(command) {
+                    self.sendInitialize()
+                } else {
+                    self.exited()
+                }
+            }
+            if started {
+                transport = worker
+                return true
+            }
+        }
+        let local = LocalTransport()
+        transport = local
+        return local.start(command, directory: root, environment: environment, onMessages: deliver) { [weak self, weak local] in
+            guard let self, self.transport === local else { return }
+            self.exited()
+        }
     }
 
     private func whenReady(_ body: @escaping () -> Void) {
@@ -262,35 +275,17 @@ final class LSPServer {
     func stop() {
         guard !stopping else { return }
         stopping = true
-        guard process.isRunning else { return }
-        let process = self.process
+        guard let transport, transport.isRunning else { return }
         request("shutdown", [:]) { [weak self] _ in
             self?.send(["jsonrpc": "2.0", "method": "exit"])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if process.isRunning { process.terminate() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { transport.terminate() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { transport.terminate() }
     }
 
     private func send(_ message: [String: Any]) {
-        guard process.isRunning else { return }
-        let process = process
-        let handle = input.fileHandleForWriting
-        writeQueue.async {
-            guard process.isRunning, let data = ContentLengthPipe.frame(message) else { return }
-            try? handle.write(contentsOf: data)
-        }
-    }
-
-    private func received(_ data: Data) {
-        guard !data.isEmpty else { return }
-        buffer.append(data)
-        var messages: [[String: Any]] = []
-        defer {
-            if !messages.isEmpty {
-                DispatchQueue.main.async { [weak self] in messages.forEach { self?.handle($0) } }
-            }
-        }
-        messages = ContentLengthPipe.parse(&buffer)
+        guard let transport, transport.isRunning, let body = try? JSONSerialization.data(withJSONObject: message) else { return }
+        transport.write(body)
     }
 
     private func handle(_ message: [String: Any]) {
@@ -322,7 +317,6 @@ final class LSPServer {
     }
 
     private func exited() {
-        output.fileHandleForReading.readabilityHandler = nil
         handlers.values.forEach { $0(nil) }
         handlers = [:]
         if !stopping { onExit?() }

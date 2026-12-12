@@ -9,5 +9,13 @@
   },
   "r2_buckets": [
     { "binding": "BUCKET", "bucket_name": "flarestackide" }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "flarestackide-staging",
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "flarestackide-staging" }
+      ]
+    }
+  }
 }

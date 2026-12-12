@@ -35,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         showSplash()
         NotificationCenter.default.addObserver(self, selector: #selector(appUpdateChanged), name: .appUpdateChanged, object: nil)
         AppUpdate.shared.check()
+        KeyBindings.install()
         PluginStore.installBundled {
+            PluginStore.retireBuiltIn()
             PluginStore.refreshCatalog()
             NativePlugins.prewarm()
         }
@@ -45,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
             guard let self else { return }
             self.showMainWindow()
             self.launched = true
+            RelaunchSession.restore(RelaunchSession.take()) { self.openEditor($0) }
             PluginStore.startPeriodicCheck()
             let urls = self.pendingURLs
             self.pendingURLs = []

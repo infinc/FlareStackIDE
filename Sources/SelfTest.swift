@@ -14,10 +14,9 @@ enum SelfTest {
                 print("✗ \(id): \(dlerror().map { String(cString: $0) } ?? "dlopen")")
                 continue
             }
-            let entry = dlsym(handle, "flarestack_plugin_load") ?? dlsym(handle, "flarestack_plugin_load_c")
-            if entry == nil {
+            if let message = callEntry(handle, id: id) {
                 failed += 1
-                print("✗ \(id): 入口の関数がありません")
+                print("✗ \(id): \(message)")
                 continue
             }
             if worker == nil, dlsym(handle, "flarestack_worker") != nil { worker = library }
@@ -42,8 +41,50 @@ enum SelfTest {
             failed += 1
             print("✗ XPC: flarestack_worker を持つプラグインがありません")
         }
+        if let message = checkPipe() {
+            failed += 1
+            print("✗ XPC の言語サーバー中継: \(message)")
+        } else {
+            print("✓ XPC の言語サーバー中継")
+        }
         print(failed == 0 ? "self-test: 成功" : "self-test: \(failed) 件失敗")
         return failed == 0 ? 0 : 1
+    }
+
+    private static func callEntry(_ handle: UnsafeMutableRawPointer, id: String) -> String? {
+        if let swift = dlsym(handle, "flarestack_plugin_load") {
+            guard let plugin = NativePlugins.selfTestLoad(swift) else { return "flarestack_plugin_load が register を呼びませんでした" }
+            return plugin.id == id ? nil : "register した id が \(plugin.id) です"
+        }
+        if let c = dlsym(handle, "flarestack_plugin_load_c") {
+            let status = HostAPI.selfTestLoad(c, id: id)
+            return status == 0 ? nil : "flarestack_plugin_load_c が \(status) を返しました"
+        }
+        return "入口の関数がありません"
+    }
+
+    private static var pipeEvents: [Int32] = []
+    private static var pipeBody = Data()
+    private static let pipeSignal = DispatchSemaphore(value: 0)
+
+    private static func checkPipe() -> String? {
+        let body = Data(#"{"ping":1}"#.utf8)
+        let id = WorkerPipes.start(["/bin/cat"], directory: nil, environment: [:], callback: { _, kind, bytes, count in
+            if kind == WorkerPipes.message, let bytes { SelfTest.pipeBody = Data(bytes: bytes, count: count) }
+            SelfTest.pipeEvents.append(kind)
+            SelfTest.pipeSignal.signal()
+        }, context: nil)
+        guard id != 0 else { return "開始できません" }
+        WorkerPipes.send(id, body)
+        guard pipeSignal.wait(timeout: .now() + 10) == .success, pipeEvents.first == WorkerPipes.message, pipeBody == body else {
+            WorkerPipes.stop(id)
+            return "送ったメッセージが戻りません（\(pipeEvents)）"
+        }
+        WorkerPipes.stop(id)
+        guard pipeSignal.wait(timeout: .now() + 10) == .success, pipeEvents.last == WorkerPipes.exited else {
+            return "終了を受け取れません（\(pipeEvents)）"
+        }
+        return nil
     }
 
     private static func checkWorker(_ library: URL) -> String? {
@@ -55,7 +96,7 @@ enum SelfTest {
             try FileManager.default.copyItem(at: library, to: copy)
         } catch { return "コピーできません: \(error.localizedDescription)" }
         let connection = NSXPCConnection(serviceName: PluginWorker.serviceName)
-        connection.remoteObjectInterface = NSXPCInterface(with: PluginWorkerProtocol.self)
+        connection.remoteObjectInterface = WorkerPipes.workerInterface()
         connection.resume()
         defer { connection.invalidate() }
         let done = DispatchSemaphore(value: 0)

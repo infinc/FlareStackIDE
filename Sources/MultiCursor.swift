@@ -110,6 +110,19 @@ extension NSTextView {
         }
     }
 
+    func columnCarets(from start: NSPoint, to end: NSPoint) -> [Int]? {
+        guard let layout = layoutManager, (string as NSString).length > 0 else { return nil }
+        let glyph = layout.glyphIndexForCharacter(at: min(characterIndexForInsertion(at: start), (string as NSString).length - 1))
+        let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).height
+        guard line > 0, abs(end.y - start.y) >= line, abs(end.x - start.x) < max(line / 3, 4) else { return nil }
+        var result: [Int] = []
+        for y in stride(from: min(start.y, end.y), through: max(start.y, end.y), by: line) {
+            let index = characterIndexForInsertion(at: NSPoint(x: start.x, y: y))
+            if result.last != index { result.append(index) }
+        }
+        return result.count > 1 ? result : nil
+    }
+
     func collapseCarets() {
         let location = extraCarets.first ?? selectedRanges.first?.rangeValue.location ?? 0
         extraCarets = []

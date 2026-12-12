@@ -18,6 +18,17 @@ func textEncodingTests() {
         check(TextFile.detect(jis)?.encoding, .iso2022JP, "ISO-2022-JP")
 
         check(TextFile.isBinary(Data([0x50, 0x4B, 0x03, 0x04, 0x00, 0x00])), "NUL を含むとバイナリ")
+        let plainLE = "hello 日本\nworld".data(using: .utf16LittleEndian)!
+        check(TextFile.detect(plainLE)?.encoding, .utf16LEPlain, "BOM なしの UTF-16 LE")
+        check(TextFile.detect(plainLE)?.text, "hello 日本\nworld", "BOM なしの UTF-16 LE の本文")
+        check(TextFile.detect("abc def".data(using: .utf16BigEndian)!)?.encoding, .utf16BEPlain, "BOM なしの UTF-16 BE")
+        check((try? TextFile.encode("ab", format: TextFormat(encoding: .utf16LEPlain, lineEnding: .lf)))?.count, 4, "BOM なしで保存")
+        let latin = Data("café naïve".data(using: .isoLatin1)!)
+        check(TextFile.detect(latin)?.encoding, .latin1, "UTF-8・Shift_JIS・EUC-JP で読めなければ Latin-1")
+        check(TextFile.detect(latin)?.text, "café naïve", "Latin-1 の本文")
+        check(TextFile.detect(Data([0x80, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0xFF, 0x81, 0x82]))?.encoding, nil, "制御文字が多ければテキストにしない")
+        check(TextFile.detect(Data([0x50, 0x4B, 0x03, 0x04, 0x00, 0x00])) == nil, "NUL を含むバイナリは UTF-16 にしない")
+        check(TextFile.detect(Data((0..<64).flatMap { [UInt8($0 % 7), 0] })) == nil, "16ビットの数値の並びは UTF-16 にしない")
         check(TextFile.detect(Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x1A])) == nil, "バイナリは読まない")
 
         check(TextFile.lineEnding(of: "a\nb\n"), .lf)

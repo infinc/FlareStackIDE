@@ -7,6 +7,17 @@ enum SettingsIndex {
         let anchor: String
         var keywords = ""
         var plugin: String?
+        var key: String?
+    }
+
+    static func currentValue(_ entry: Entry) -> String? {
+        guard let key = entry.key, let value = UserDefaults.standard.object(forKey: key) else { return nil }
+        switch value {
+        case let flag as Bool where CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID(): return flag ? "オン" : "オフ"
+        case let number as NSNumber: return NumberFormatter.localizedString(from: number, number: .decimal)
+        case let text as String: return text.isEmpty ? "（空）" : text
+        default: return "変更あり"
+        }
     }
 
     static func identifier(_ anchor: String) -> NSUserInterfaceItemIdentifier { .init("setting." + anchor) }
@@ -15,21 +26,21 @@ enum SettingsIndex {
         Entry(title: "背景色の場所", tab: "背景色", anchor: "場所", keywords: "背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface"),
         Entry(title: "背景色", tab: "背景色", anchor: "色", keywords: "RGB 16進数 hex color background"),
         Entry(title: "背景色をシステム既定に戻す", tab: "背景色", anchor: "システム既定に戻す", keywords: "リセット reset default"),
-        Entry(title: "アクセント色を使う", tab: "背景色", anchor: "アクセント色を使う", keywords: "アクセント 強調 色 ボタン accent highlight color"),
+        Entry(title: "アクセント色を使う", tab: "背景色", anchor: "アクセント色を使う", keywords: "アクセント 強調 色 ボタン accent highlight color", key: "Accent.Enabled"),
         Entry(title: "アクセント色をテーマに合わせる", tab: "背景色", anchor: "テーマに合わせる", keywords: "アクセント テーマ accent theme"),
-        Entry(title: "フォント", tab: "フォント", anchor: "フォント", keywords: "書体 等幅 font typeface"),
-        Entry(title: "フォントサイズ", tab: "フォント", anchor: "フォントサイズ", keywords: "文字の大きさ pt size"),
-        Entry(title: "文字色", tab: "フォント", anchor: "文字色", keywords: "文字 色 foreground text color"),
-        Entry(title: "行間", tab: "フォント", anchor: "行間", keywords: "行の高さ line spacing height"),
-        Entry(title: "行を折り返す", tab: "フォント", anchor: "行を折り返す", keywords: "折り返し wrap"),
-        Entry(title: "通知の表示時間", tab: "通知", anchor: "表示時間", keywords: "トースト 秒 toast notification duration"),
-        Entry(title: "通知の大きさ", tab: "通知", anchor: "大きさ", keywords: "トースト toast notification size"),
+        Entry(title: "フォント", tab: "フォント", anchor: "フォント", keywords: "書体 等幅 font typeface", key: "Editor.Font"),
+        Entry(title: "フォントサイズ", tab: "フォント", anchor: "フォントサイズ", keywords: "文字の大きさ pt size", key: "Editor.FontSize"),
+        Entry(title: "文字色", tab: "フォント", anchor: "文字色", keywords: "文字 色 foreground text color", key: "Editor.Foreground"),
+        Entry(title: "行間", tab: "フォント", anchor: "行間", keywords: "行の高さ line spacing height", key: "Editor.LineSpacing"),
+        Entry(title: "行を折り返す", tab: "フォント", anchor: "行を折り返す", keywords: "折り返し wrap", key: "Editor.Wrap"),
+        Entry(title: "通知の表示時間", tab: "通知", anchor: "表示時間", keywords: "トースト 秒 toast notification duration", key: "Toast.Duration"),
+        Entry(title: "通知の大きさ", tab: "通知", anchor: "大きさ", keywords: "トースト toast notification size", key: "Toast.Size"),
         Entry(title: "テスト通知を表示", tab: "通知", anchor: "テスト通知を表示", keywords: "トースト toast test"),
-        Entry(title: "クラッシュの自動報告", tab: "通知", anchor: "クラッシュ報告", keywords: "クラッシュ 報告 Issue GitHub crash report"),
-        Entry(title: "ターミナルのカーソルの形", tab: "ターミナル", anchor: "カーソルの形", keywords: "四角 棒線 cursor terminal"),
-        Entry(title: "ターミナルのカーソルを点滅させる", tab: "ターミナル", anchor: "カーソルを点滅させる", keywords: "点滅 cursor blink terminal"),
-        Entry(title: "上のバーの太さ", tab: "大タブ", anchor: "上のバーの太さ", keywords: "大タブ 高さ ツールバー toolbar height"),
-        Entry(title: "左のアイコン列の幅", tab: "大タブ", anchor: "左のアイコン列の幅", keywords: "大タブ アイコン 幅 サイドバー sidebar width"),
+        Entry(title: "クラッシュの自動報告", tab: "通知", anchor: "クラッシュ報告", keywords: "クラッシュ 報告 Issue GitHub crash report", key: "CrashReport.Auto"),
+        Entry(title: "ターミナルのカーソルの形", tab: "ターミナル", anchor: "カーソルの形", keywords: "四角 棒線 cursor terminal", key: "Terminal.CursorBar"),
+        Entry(title: "ターミナルのカーソルを点滅させる", tab: "ターミナル", anchor: "カーソルを点滅させる", keywords: "点滅 cursor blink terminal", key: "Terminal.CursorBlink"),
+        Entry(title: "上のバーの太さ", tab: "大タブ", anchor: "上のバーの太さ", keywords: "大タブ 高さ ツールバー toolbar height", key: "BigTab.Height"),
+        Entry(title: "左のアイコン列の幅", tab: "大タブ", anchor: "左のアイコン列の幅", keywords: "大タブ アイコン 幅 サイドバー sidebar width", key: "BigTab.Width"),
         Entry(title: "表示の言語", tab: "言語", anchor: "表示の言語", keywords: "English 英語 日本語 language"),
         Entry(title: "すべて初期値に戻す", tab: "", anchor: "すべて初期値に戻す", keywords: "リセット reset"),
     ]
@@ -38,7 +49,7 @@ enum SettingsIndex {
         PluginStore.installedIDs.compactMap(PluginStore.installed).flatMap { info -> [Entry] in
             let settings = info.settings ?? []
             var entries = settings.map {
-                Entry(title: $0.title, tab: info.name, anchor: "plugin.\(info.id).\($0.key)", keywords: "\(info.id) \(info.name)", plugin: info.id)
+                Entry(title: $0.title, tab: info.name, anchor: "plugin.\(info.id).\($0.key)", keywords: "\(info.id) \(info.name)", plugin: info.id, key: "Plugin.\(info.id).\($0.key)")
             }
             if settings.isEmpty, NativePlugins.plugin(info.id) is PluginSettingsProviding {
                 entries.append(Entry(title: "\(info.name) の設定", tab: info.name, anchor: "", keywords: info.id, plugin: info.id))
@@ -109,7 +120,7 @@ final class SettingsSearchBox: NSView, NSSearchFieldDelegate, NSTableViewDataSou
             widthAnchor.constraint(equalToConstant: 220),
         ])
 
-        for (id, width) in [("title", 300.0), ("tab", 160.0)] {
+        for (id, width) in [("title", 260.0), ("tab", 150.0), ("value", 170.0)] {
             let column = NSTableColumn(identifier: .init(id))
             column.width = width
             list.addTableColumn(column)
@@ -184,10 +195,38 @@ final class SettingsSearchBox: NSView, NSSearchFieldDelegate, NSTableViewDataSou
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard results.indices.contains(row) else { return nil }
         let entry = results[row]
+        if tableColumn?.identifier.rawValue == "value" { return valueCell(entry, row: row) }
         let isTab = tableColumn?.identifier.rawValue == "tab"
         let label = NSTextField(labelWithString: isTab ? (entry.plugin == nil ? entry.tab : "プラグイン > \(entry.tab)") : entry.title)
         label.lineBreakMode = .byTruncatingTail
         if isTab { label.textColor = .secondaryLabelColor }
         return label
+    }
+
+    private func valueCell(_ entry: SettingsIndex.Entry, row: Int) -> NSView? {
+        guard let value = SettingsIndex.currentValue(entry) else {
+            guard entry.key != nil else { return nil }
+            let label = NSTextField(labelWithString: "既定")
+            label.textColor = .tertiaryLabelColor
+            return label
+        }
+        let label = NSTextField(labelWithString: value)
+        label.lineBreakMode = .byTruncatingTail
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let reset = NSButton(image: NSImage(systemSymbolName: "arrow.counterclockwise", accessibilityDescription: "既定に戻す")!,
+                             target: self, action: #selector(resetClicked(_:)))
+        reset.isBordered = false
+        reset.toolTip = "既定に戻す"
+        reset.tag = row
+        let stack = NSStackView(views: [label, reset])
+        stack.spacing = 4
+        return stack
+    }
+
+    @objc private func resetClicked(_ sender: NSButton) {
+        guard results.indices.contains(sender.tag), let key = results[sender.tag].key else { return }
+        Settings.reset(key)
+        list.reloadData(forRowIndexes: [sender.tag], columnIndexes: IndexSet(integersIn: 0..<list.numberOfColumns))
     }
 }

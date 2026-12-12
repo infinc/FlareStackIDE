@@ -1,27 +1,12 @@
 import AppKit
-@testable import FlareStackIDE
 
-final class TerminalCopyPlugin: NativePlugin {
-    let id = "terminal-copy"
-    func windowAddon(for editor: EditorWindowController) -> WindowAddon? { TerminalCopyAddon() }
-}
-
-final class TerminalCopyAddon: WindowAddon {
-    private static var users = 0
-
-    init() {
-        Self.users += 1
-        TerminalView.onSelect = { text in
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
+@_cdecl("flarestack_plugin_load_c")
+public func flarestackPluginLoadC(_ hostVersion: Int32) -> Int32 {
+    guard hostVersion >= 3 else { return 1 }
+    let ok = Host.onEvent("terminal_selection") { _, json in
+        guard let json, let text = WorkerJSON.decode(json)["text"] as? String, !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
-
-    func detach() {
-        Self.users -= 1
-        if Self.users <= 0 { TerminalView.onSelect = nil }
-    }
+    return ok ? 0 : 1
 }
-
-@_cdecl("flarestack_plugin_load")
-public func flarestackPluginLoad() { NativePlugins.register(TerminalCopyPlugin()) }

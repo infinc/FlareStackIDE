@@ -1,48 +1,13 @@
-import AppKit
-@testable import FlareStackIDE
+import Foundation
 
-final class HelpMePlugin: NativePlugin {
-    let id = "help-me"
-    func windowAddon(for editor: EditorWindowController) -> WindowAddon? { HelpMeAddon(editor: editor) }
+@_cdecl("flarestack_plugin_load_c")
+public func flarestackPluginLoadC(_ hostVersion: Int32) -> Int32 {
+    guard hostVersion >= 2 else { return 1 }
+    Host.registerButton("undo", symbol: "arrow.uturn.backward", tip: "巻き戻す", top: true) { _ in
+        if Host.perform("undo") == 1 { Host.toast("これ以上戻せません") }
+    }
+    Host.registerButton("redo", symbol: "arrow.uturn.forward", tip: "やり直す", top: true) { _ in
+        if Host.perform("redo") == 1 { Host.toast("これ以上進めません") }
+    }
+    return 0
 }
-
-final class HelpMeAddon: NSObject, WindowAddon {
-    private weak var editor: EditorWindowController?
-    private let undoButton = NSButton()
-    private let redoButton = NSButton()
-
-    init(editor: EditorWindowController) {
-        self.editor = editor
-        super.init()
-        configure(undoButton, symbol: "arrow.uturn.backward", tip: "巻き戻す", action: #selector(undoClicked))
-        configure(redoButton, symbol: "arrow.uturn.forward", tip: "やり直す", action: #selector(redoClicked))
-        editor.addTopButton(undoButton)
-        editor.addTopButton(redoButton)
-    }
-
-    private func configure(_ button: NSButton, symbol: String, tip: String, action: Selector) {
-        button.image = EditorWindowController.cloudImage(symbol)
-        button.isBordered = false
-        button.toolTip = tip
-        button.target = self
-        button.action = action
-    }
-
-    @objc private func undoClicked() {
-        guard let manager = editor?.textView.undoManager, manager.canUndo else { return Toasts.hint("これ以上戻せません", under: undoButton) }
-        manager.undo()
-    }
-
-    @objc private func redoClicked() {
-        guard let manager = editor?.textView.undoManager, manager.canRedo else { return Toasts.hint("これ以上進めません", under: redoButton) }
-        manager.redo()
-    }
-
-    func detach() {
-        undoButton.removeFromSuperview()
-        redoButton.removeFromSuperview()
-    }
-}
-
-@_cdecl("flarestack_plugin_load")
-public func flarestackPluginLoad() { NativePlugins.register(HelpMePlugin()) }

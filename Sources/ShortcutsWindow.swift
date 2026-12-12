@@ -60,7 +60,12 @@ final class ShortcutsWindow: NSWindowController, NSWindowDelegate, NSSearchField
             rows.append(Row(title: command.title, keys: command.detail, source: source(command.id), perform: command.perform,
                             menuTitle: title.flatMap { menuTitles.contains($0) ? $0 : nil }))
         }
-        for (plugin, item) in PluginShortcuts.all() where unbound || item.label != "未設定" {
+        for action in KeyBindingAction.allCases {
+            let label = KeyBindings.binding(for: action)?.label ?? "未設定"
+            guard unbound || label != "未設定" else { continue }
+            rows.append(Row(title: action.title, keys: label, source: appName, perform: nil, assignable: (KeyBindings.owner, action.rawValue)))
+        }
+        for (plugin, item) in PluginShortcuts.all() where plugin != KeyBindings.retiredPlugin && (unbound || item.label != "未設定") {
             let name = PluginStore.installed(plugin)?.name ?? appName
             rows.append(Row(title: item.title, keys: item.label, source: name, perform: nil, assignable: (plugin, item.id)))
         }
@@ -208,6 +213,12 @@ final class ShortcutsWindow: NSWindowController, NSWindowDelegate, NSSearchField
                 return setHint("そのキーは「\(L10n.translate(other))」で使われています。別のキーを押してください")
             }
             MenuKeys.set(title, key: key, modifiers: flags.rawValue)
+        } else if let target = row.assignable, target.plugin == KeyBindings.owner, let action = KeyBindingAction(rawValue: target.id) {
+            if let other = KeyBindings.conflict(keyCode: event.keyCode, modifiers: flags.rawValue, except: action) {
+                NSSound.beep()
+                return setHint("そのキーは「\(L10n.translate(other.title))」で使われています。別のキーを押してください")
+            }
+            KeyBindings.assign(action, keyCode: event.keyCode, modifiers: flags.rawValue, key: name)
         } else if let target = row.assignable {
             PluginShortcuts.set(plugin: target.plugin, id: target.id, keyCode: event.keyCode, modifiers: flags.rawValue, key: name)
         }
@@ -219,6 +230,8 @@ final class ShortcutsWindow: NSWindowController, NSWindowDelegate, NSSearchField
         stopRecording()
         if let title = row.menuTitle {
             MenuKeys.reset(title)
+        } else if let target = row.assignable, target.plugin == KeyBindings.owner, let action = KeyBindingAction(rawValue: target.id) {
+            KeyBindings.assign(action, keyCode: nil, modifiers: 0, key: "")
         } else if let target = row.assignable {
             PluginShortcuts.set(plugin: target.plugin, id: target.id, keyCode: nil, modifiers: 0, key: "")
         }

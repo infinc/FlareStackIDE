@@ -1,7 +1,7 @@
 import AppKit
 
 enum HostAPI {
-    static let version: Int32 = 2
+    static let version: Int32 = 3
     typealias Callback = @convention(c) (UnsafeMutableRawPointer?) -> Void
     typealias WorkerReply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Load = @convention(c) (Int32) -> Int32
@@ -39,6 +39,12 @@ enum HostAPI {
             return false
         }
         return true
+    }
+
+    static func selfTestLoad(_ symbol: UnsafeMutableRawPointer, id: String) -> Int32 {
+        loading = id
+        defer { loading = nil }
+        return unsafeBitCast(symbol, to: Load.self)(version)
     }
 
     static var paletteCommands: [PaletteCommand] {
