@@ -76,8 +76,8 @@ var capiClicks = 0
 var capiEvents: [String] = []
 
 func hostAPIUITests() {
-    suite("C の API v2") {
-        check(HostAPI.version, 2, "版")
+    suite("C の API v2 / v3") {
+        check(HostAPI.version, 3, "版")
         HostAPI.loading = "demo"
         let click: HostAPI.Callback = { _ in capiClicks += 1 }
         let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }
@@ -109,12 +109,30 @@ func hostAPIUITests() {
         let marks = HostAPI.marks(##"[{"line":2,"color":"#ff0000"},{"line":9}]"##, in: editor.textView)
         check(marks?.map(\.range), [NSRange(location: 2, length: 2)], "行の強調（範囲外は無視）")
         check(HostAPI.marks("nope", in: editor.textView) == nil, "壊れた JSON")
+        check(addon.setActive("go", true), true, "ボタンを強調")
+        check(button?.contentTintColor, NSColor.controlAccentColor, "強調の色")
+        check(addon.setActive("none", true), false, "ないボタン")
+        check(FocusLayout.set(editor, on: true, columns: 80, fullScreen: false), true, "集中モードに入る")
+        check(editor.textView.textContainerInset.width >= FocusLayout.defaultInset.width, "本文を中央に寄せる余白")
+        check(FocusLayout.set(editor, on: false, columns: 80, fullScreen: false), false, "集中モードを出る")
+        check(editor.textView.textContainerInset, FocusLayout.defaultInset, "余白を戻す")
+        HostAPI.loading = "demo"
+        check(HostAPI.listen("terminal_selection", listen, nil), 0, "ターミナルの選択のイベント（v3）")
+        HostAPI.loading = nil
+        capiEvents = []
+        TerminalView.onSelect?("ls -la")
+        check(capiEvents, [#"{"text":"ls -la"}"#], "ターミナルで選んだ文字が届く")
+        TerminalView.onSelect = nil
         addon.detach()
         check(button?.superview == nil, "外すとボタンも消える")
         check(CAPIWindowAddon.addon(for: editor, plugin: "demo") == nil, "外すと引けない")
         editor.window?.close()
         HostAPI.buttons.removeAll { $0.plugin == "demo" }
         HostAPI.listeners.removeAll { $0.plugin == "demo" }
+        let pipeCallback: WorkerPipes.Callback = { _, _, _, _ in }
+        let started = #"{"command":["/bin/cat"]}"#.withCString { flarestackHostPipeStart($0, nil, pipeCallback, nil) }
+        check(started, 0, "プラグイン以外からは言語サーバーの中継を始められない")
+        check((WorkerPipes.workerInterface().classes(for: #selector(PluginWorkerProtocol.startPipe(_:command:directory:environment:reply:)), argumentIndex: 1, ofReply: false) as NSSet).contains(NSString.self), "XPC でコマンドの配列を渡せる")
     }
 }
 

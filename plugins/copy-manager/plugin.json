@@ -1,7 +1,7 @@
 {
   "id": "copy-manager",
   "name": "Copy Manager",
-  "version": "1.7",
+  "version": "1.8",
   "author": "FlareStackIDE",
   "symbol": "paperclip",
   "summary": "コピーした履歴を保存して、選んでもう一度コピー",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "f6e1ac2256b43a3dceadd529f41fd82c6d18c6799c8c8b711016f37cadfc1fbb",
-    "plugin.dylib": "f0df49a13194b42d15aa10a2180755e0364658b0852ad95fbd7b25a30f6d432a"
+    "README.md": "e88b31354001f00da56f4fb6003131d7e5098d7fecea2d2500954847cd977731",
+    "plugin.dylib": "76e55c5006d45a40bbb34441be58a31595d477aff1bba28589900d570487e5b6"
   }
 }

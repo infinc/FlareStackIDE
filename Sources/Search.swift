@@ -56,6 +56,13 @@ enum ProjectSearch {
 
     private static func whole(_ text: String) -> NSRange { NSRange(location: 0, length: (text as NSString).length) }
 
+    static func preview(_ line: String, query: String, replacement: String, options: Options) -> String? {
+        guard let regex = matcher(query, options) else { return nil }
+        let template = options.regex ? replacement : NSRegularExpression.escapedTemplate(for: replacement)
+        let result = regex.stringByReplacingMatches(in: line, range: whole(line), withTemplate: template)
+        return result == line ? nil : result
+    }
+
     static func run(_ query: String, in base: URL, options: Options = Options(), cancelled: () -> Bool) -> [SearchHit] {
         guard let regex = matcher(query, options) else { return [] }
         let all = files(in: base)
@@ -227,6 +234,7 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
         replacement.font = .systemFont(ofSize: 12)
         replacement.target = self
         replacement.action = #selector(replaceClicked)
+        replacement.delegate = self
         replaceButton.bezelStyle = .rounded
         replaceButton.controlSize = .small
         replaceButton.target = self
@@ -328,7 +336,7 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
                 DispatchQueue.main.async {
                     guard let self, self.generation == current else { return }
                     self.hits = found
-                    self.rowHeights = found.map(Self.height)
+                    self.rowHeights = found.map(self.height)
                     let files = found.filter { $0.line == nil }.count
                     self.status.stringValue = found.isEmpty ? "一致するものはありません"
                         : "ファイル名 \(files) 件・コード \(found.count - files) 件" + (found.count >= ProjectSearch.maxHits ? "　·　さらに結果があります（上限 \(ProjectSearch.maxHits) 件）" : "")
@@ -393,9 +401,22 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
         rowHeights.indices.contains(row) ? rowHeights[row] : table.rowHeight
     }
 
-    private static func height(_ hit: SearchHit) -> CGFloat {
-        let (title, detail) = labels(hit)
-        let size = NSSize(width: textWidth, height: .greatestFiniteMagnitude)
+    private func preview(_ hit: SearchHit) -> String? {
+        let value = replacement.stringValue
+        guard hit.line != nil, !value.isEmpty || currentOptions.regex else { return nil }
+        return ProjectSearch.preview(hit.text, query: field.stringValue.trimmingCharacters(in: .whitespaces), replacement: value, options: currentOptions)
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard (obj.object as? NSTextField) === replacement else { return }
+        rowHeights = hits.map(height)
+        table.reloadData()
+        updateHeight()
+    }
+
+    private func height(_ hit: SearchHit) -> CGFloat {
+        let (title, detail) = Self.labels(hit, preview: preview(hit))
+        let size = NSSize(width: Self.textWidth, height: .greatestFiniteMagnitude)
         return max(ceil(title.sizeThatFits(size).height + detail.sizeThatFits(size).height) + 8, 40)
     }
 
@@ -409,7 +430,7 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
         label.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    private static func labels(_ hit: SearchHit) -> (title: NSTextField, detail: NSTextField) {
+    private static func labels(_ hit: SearchHit, preview: String?) -> (title: NSTextField, detail: NSTextField) {
         let title = NSTextField(labelWithString: "")
         let detail = NSTextField(labelWithString: "")
         wrapping(title, lines: 3)
@@ -424,6 +445,10 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
             if NSMaxRange(hit.match) <= text.length, hit.match.location >= 0 {
                 text.addAttributes([.backgroundColor: NSColor.findHighlightColor.withAlphaComponent(0.55),
                                     .foregroundColor: NSColor.black], range: hit.match)
+            }
+            if let preview {
+                text.append(NSAttributedString(string: "\n→ " + preview, attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.systemGreen, .paragraphStyle: style]))
             }
             title.attributedStringValue = text
             detail.stringValue = "\(hit.url.lastPathComponent) : \(line) 行目　—　\(hit.relative)"
@@ -446,7 +471,7 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
                                       : NSImage(systemSymbolName: "text.alignleft", accessibilityDescription: nil)!)
         icon.contentTintColor = .secondaryLabelColor
         icon.translatesAutoresizingMaskIntoConstraints = false
-        let (title, detail) = Self.labels(hit)
+        let (title, detail) = Self.labels(hit, preview: preview(hit))
         [icon, title, detail].forEach(cell.addSubview)
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),

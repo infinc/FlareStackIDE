@@ -18,14 +18,21 @@ enum LineIndex {
         var buffer = [unichar](repeating: 0, count: chunk)
         var base = range.location
         let end = NSMaxRange(range)
+        var previous: unichar = 0
         buffer.withUnsafeMutableBufferPointer { ptr in
             while base < end {
                 let count = min(chunk, end - base)
                 text.getCharacters(ptr.baseAddress!, range: NSRange(location: base, length: count))
-                for i in 0..<count where ptr[i] == 10 { result.append(base + i + 1) }
+                for i in 0..<count {
+                    let c = ptr[i]
+                    if previous == 13, c != 10 { result.append(base + i) }
+                    if c == 10 { result.append(base + i + 1) }
+                    previous = c
+                }
                 base += count
             }
         }
+        if previous == 13, end >= text.length || text.character(at: end) != 10 { result.append(end) }
         return result
     }
 
@@ -68,10 +75,11 @@ enum LineIndex {
                 return
             }
             let oldEnd = NSMaxRange(range) - delta
-            let first = line(of: range.location, in: entry.starts) + 1
+            let scan = NSRange(location: max(range.location - 1, 0), length: NSMaxRange(range) - max(range.location - 1, 0))
+            let first = line(of: scan.location, in: entry.starts) + 1
             var last = first
             while last < entry.starts.count, entry.starts[last] <= oldEnd { last += 1 }
-            let added = breaks(storage.string as NSString, in: range)
+            let added = breaks(storage.string as NSString, in: scan)
             entry.starts.replaceSubrange(first..<last, with: added)
             if delta != 0 {
                 for i in (first + added.count)..<entry.starts.count { entry.starts[i] += delta }

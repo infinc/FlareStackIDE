@@ -71,6 +71,23 @@ func diffModelTests() {
 }
 
 func multiCursorTests() {
+    suite("列のカーソル（⌥でまっすぐ下へドラッグ）") {
+        let scroll = CodeScrollView.make()
+        scroll.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let view = scroll.documentView as! NSTextView
+        view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        view.string = "abcd\nefgh\nij\nklmn"
+        view.layoutManager?.ensureLayout(for: view.textContainer!)
+        func point(_ index: Int) -> NSPoint {
+            let layout = view.layoutManager!
+            let rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: NSRange(location: index, length: 1), actualCharacterRange: nil), in: view.textContainer!)
+            return NSPoint(x: rect.minX + view.textContainerOrigin.x + 1, y: rect.midY + view.textContainerOrigin.y)
+        }
+        let top = point(2), bottom = NSPoint(x: top.x, y: point(15).y)
+        check(view.columnCarets(from: top, to: bottom), [2, 7, 12, 15], "各行の同じ列（短い行は行末）")
+        check(view.columnCarets(from: top, to: NSPoint(x: top.x + 1, y: top.y)), nil, "同じ行ならクリック扱い")
+        check(view.columnCarets(from: top, to: NSPoint(x: top.x + 40, y: bottom.y)), nil, "斜めは AppKit の矩形選択に任せる")
+    }
     suite("複数カーソル") {
         let view = CodeTextView()
         view.string = "foo bar\nfoo baz\nqux foo"

@@ -22,7 +22,7 @@ extension HostAPI {
         let context: UnsafeMutableRawPointer?
     }
 
-    static let events: Set<String> = ["file_opened", "text_changed", "selection_changed", "file_closed"]
+    static let events: Set<String> = ["file_opened", "text_changed", "selection_changed", "file_closed", "terminal_selection"]
     static let actions: [String: Selector] = [
         "undo": Selector(("undo:")), "redo": Selector(("redo:")), "save": #selector(EditorWindowController.saveDocument(_:)),
         "find": #selector(NSResponder.performTextFinderAction(_:)), "command_palette": #selector(EditorWindowController.showCommandPalette(_:)),
@@ -43,6 +43,7 @@ extension HostAPI {
     static func listen(_ event: String, _ callback: EventCallback, _ context: UnsafeMutableRawPointer?) -> Int32 {
         guard let plugin = loading, events.contains(event) else { return -1 }
         listeners.append(Listener(plugin: plugin, event: event, callback: callback, context: context))
+        if event == "terminal_selection" { TerminalView.onSelect = { terminalSelected($0) } }
         return 0
     }
 
@@ -123,6 +124,12 @@ final class CAPIWindowAddon: NSObject, WindowAddon {
             }
         }
         Self.all.append(self)
+    }
+
+    func setActive(_ id: String, _ active: Bool) -> Bool {
+        guard let view = views.first(where: { $0.id == id })?.view else { return false }
+        view.contentTintColor = active ? .controlAccentColor : nil
+        return true
     }
 
     static func addon(for editor: EditorWindowController, plugin: String) -> CAPIWindowAddon? {

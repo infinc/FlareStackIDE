@@ -118,6 +118,7 @@ enum PluginStore {
     private static var changePending = false
     private static let fileQueue = DispatchQueue(label: "\(appName).plugins.files", qos: .userInitiated, attributes: .concurrent)
     static let otherCategory = "その他"
+    static let builtIn: Set<String> = [KeyBindings.retiredPlugin]
 
     static var source: URL {
         var text = UserDefaults.standard.string(forKey: "Plugins.Source") ?? defaultSource
@@ -165,7 +166,17 @@ enum PluginStore {
 
     private static func loadCache() -> [PluginInfo] {
         guard let data = try? Data(contentsOf: cacheURL) else { return [] }
-        return (try? JSONDecoder().decode([PluginInfo].self, from: data)) ?? []
+        return ((try? JSONDecoder().decode([PluginInfo].self, from: data)) ?? []).filter { !builtIn.contains($0.id) }
+    }
+
+    static func retireBuiltIn() {
+        let found = builtIn.filter { FileManager.default.fileExists(atPath: folder($0).path) }
+        guard !found.isEmpty else { return }
+        for id in found { try? uninstall(id) }
+        invalidate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            Toasts.post("Shortcut は本体に入りました", message: "プラグインを削除しました。割り当てたキーはそのまま使えます（ヘルプ > キーボードショートカット）")
+        }
     }
 
     private static func invalidate() {
@@ -192,6 +203,30 @@ enum PluginStore {
 
     private static func fetch(_ path: String, _ completion: @escaping (Result<Data, Error>) -> Void) {
         fetch(url: source.appendingPathComponent(path), completion)
+    }
+
+    private static let etagKey = "Plugins.CatalogETag"
+
+    private static func fetchCatalog(_ completion: @escaping (Result<Data?, Error>, String?) -> Void) {
+        var request = URLRequest(url: source.appendingPathComponent("index.json"), cachePolicy: .reloadIgnoringLocalCacheData)
+        let saved = (UserDefaults.standard.dictionary(forKey: etagKey) as? [String: String])?[source.absoluteString]
+        if let saved, !remote.isEmpty, FileManager.default.fileExists(atPath: cacheURL.path) {
+            request.setValue(saved, forHTTPHeaderField: "If-None-Match")
+        }
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 200
+            let result: Result<Data?, Error>
+            if error == nil, status == 304 {
+                result = .success(nil)
+            } else if let data, error == nil, status == 200 {
+                result = .success(data)
+            } else {
+                result = .failure(error ?? failure("取得できませんでした (\(status))\n\(request.url?.absoluteString ?? "")"))
+            }
+            let etag = http?.value(forHTTPHeaderField: "ETag")
+            DispatchQueue.main.async { completion(result, etag) }
+        }.resume()
     }
 
     private static func fetch(url: URL, _ completion: @escaping (Result<Data, Error>) -> Void) {
@@ -229,7 +264,7 @@ enum PluginStore {
 
     private static func copyBundled(_ bundled: URL) -> [String] {
         let fm = FileManager.default
-        let ids = (try? fm.contentsOfDirectory(atPath: bundled.path))?.filter(isValidID) ?? []
+        let ids = (try? fm.contentsOfDirectory(atPath: bundled.path))?.filter { isValidID($0) && !builtIn.contains($0) } ?? []
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
         var rejected: [String] = []
         for id in ids {
@@ -312,7 +347,7 @@ enum PluginStore {
     static var installedIDs: [String] {
         if let installedIDsCache { return installedIDsCache }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let ids = names.filter { isValidID($0) && isInstalled($0) }.sorted()
+        let ids = names.filter { isValidID($0) && !builtIn.contains($0) && isInstalled($0) }.sorted()
         installedIDsCache = ids
         return ids
     }
@@ -337,8 +372,15 @@ enum PluginStore {
         if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return }
         loading = true
         changed()
-        fetch("index.json") { result in
-            guard case .success(let data) = result else {
+        fetchCatalog { result, etag in
+            if case .success(nil) = result {
+                loading = false
+                catalogError = nil
+                refreshedAt = Date()
+                DispatchQueue.main.async(execute: notifyUpdates)
+                return changed()
+            }
+            guard case .success(let fetched) = result, let data = fetched else {
                 loading = false
                 if case .failure(let error) = result { catalogError = error }
                 return changed()
@@ -350,12 +392,13 @@ enum PluginStore {
                     return changed()
                 }
                 if let list = try? JSONDecoder().decode([PluginInfo].self, from: data) {
-                    remote = list.filter { isValidID($0.id) }
+                    remote = list.filter { isValidID($0.id) && !builtIn.contains($0.id) }
                     remoteRaw = rawCatalog(data)
                     catalogError = nil
                     refreshedAt = Date()
                     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     try? data.write(to: cacheURL, options: .atomic)
+                    UserDefaults.standard.set(etag.map { [source.absoluteString: $0] }, forKey: etagKey)
                     DispatchQueue.main.async(execute: notifyUpdates)
                 } else {
                     catalogError = failure("プラグイン一覧の形式が正しくありません")

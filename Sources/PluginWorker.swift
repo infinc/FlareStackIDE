@@ -2,6 +2,14 @@ import Foundation
 
 @objc(FlareStackPluginWorker) protocol PluginWorkerProtocol {
     func run(_ library: String, request: Data, reply: @escaping (Data?, String?) -> Void)
+    func startPipe(_ id: Int, command: [String], directory: String?, environment: [String: String], reply: @escaping (String?) -> Void)
+    func sendPipe(_ id: Int, body: Data)
+    func stopPipe(_ id: Int)
+}
+
+@objc(FlareStackPluginWorkerClient) protocol PluginWorkerClientProtocol {
+    func pipeMessages(_ id: Int, messages: [Data])
+    func pipeExited(_ id: Int, status: Int32)
 }
 
 enum PluginWorker {
@@ -12,11 +20,17 @@ enum PluginWorker {
         NSError(domain: appName, code: 2, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
-    private static func connect() -> NSXPCConnection {
+    static func connect() -> NSXPCConnection {
         if let connection { return connection }
         let made = NSXPCConnection(serviceName: serviceName)
-        made.remoteObjectInterface = NSXPCInterface(with: PluginWorkerProtocol.self)
-        made.invalidationHandler = { DispatchQueue.main.async { connection = nil } }
+        made.remoteObjectInterface = WorkerPipes.workerInterface()
+        made.exportedInterface = WorkerPipes.clientInterface()
+        made.exportedObject = WorkerPipes.client
+        made.interruptionHandler = { WorkerPipes.workerLost() }
+        made.invalidationHandler = {
+            WorkerPipes.workerLost()
+            DispatchQueue.main.async { connection = nil }
+        }
         made.resume()
         connection = made
         return made

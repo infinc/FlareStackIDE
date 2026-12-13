@@ -297,7 +297,11 @@ final class CodeTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option, event.clickCount == 1 else { return super.mouseDown(with: event) }
         let before = extraCarets.count > 1 ? extraCarets : (selectedRange().length == 0 ? [selectedRange().location] : [])
+        let start = convert(event.locationInWindow, from: nil)
         super.mouseDown(with: event)
+        if let window, let column = columnCarets(from: start, to: convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
+            return setCarets(column)
+        }
         guard selectedRanges.count == 1, selectedRange().length == 0, !before.isEmpty else { return }
         let caret = selectedRange().location
         setCarets(before.contains(caret) ? before.filter { $0 != caret }.ifEmpty([caret]) : before + [caret])

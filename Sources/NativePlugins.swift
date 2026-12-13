@@ -129,6 +129,23 @@ enum NativePlugins {
 
     private static var activeCache: [NativePlugin]?
     static var enabled = true
+    static let projectDisabledKey = "Plugins.ProjectDisabled"
+
+    static func disabled(in project: URL?) -> Set<String> {
+        guard let project else { return [] }
+        let all = UserDefaults.standard.dictionary(forKey: projectDisabledKey) as? [String: [String]] ?? [:]
+        return Set(all[project.standardizedFileURL.path] ?? [])
+    }
+
+    static func setEnabled(_ id: String, _ on: Bool, in project: URL) {
+        let path = project.standardizedFileURL.path
+        var all = UserDefaults.standard.dictionary(forKey: projectDisabledKey) as? [String: [String]] ?? [:]
+        var ids = Set(all[path] ?? [])
+        if on { ids.remove(id) } else { ids.insert(id) }
+        all[path] = ids.isEmpty ? nil : ids.sorted()
+        UserDefaults.standard.set(all, forKey: projectDisabledKey)
+        NotificationCenter.default.post(name: .pluginsChanged, object: nil)
+    }
 
     static func invalidate() { activeCache = nil }
 
@@ -218,6 +235,13 @@ enum NativePlugins {
         return registering
     }
 
+    static func selfTestLoad(_ symbol: UnsafeMutableRawPointer) -> NativePlugin? {
+        registering = nil
+        unsafeBitCast(symbol, to: Entry.self)()
+        defer { registering = nil }
+        return registering
+    }
+
     static func fileWindow(for url: URL) -> FileWindow? { active.lazy.compactMap { $0.fileWindow(for: url) }.first }
 
     static func request(for url: URL) {
@@ -259,7 +283,8 @@ final class TextAddons {
 
     func sync() {
         guard let code else { return }
-        let plugins = NativePlugins.active.filter { only?.contains($0.id) ?? true }
+        let off = NativePlugins.disabled(in: code.projectDirectory)
+        let plugins = NativePlugins.active.filter { (only?.contains($0.id) ?? true) && !off.contains($0.id) }
         let ids = Set(plugins.map(\.id))
         items.filter { !ids.contains($0.id) }.forEach { $0.addon.detach() }
         items.removeAll { !ids.contains($0.id) }
@@ -293,7 +318,8 @@ final class WindowAddons {
 
     func sync() {
         guard let editor else { return }
-        let plugins = NativePlugins.active
+        let off = NativePlugins.disabled(in: editor.projectDirectory)
+        let plugins = NativePlugins.active.filter { !off.contains($0.id) }
         let ids = Set(plugins.map(\.id))
         items.filter { !ids.contains($0.id) }.forEach { $0.addon.detach() }
         items.removeAll { !ids.contains($0.id) }

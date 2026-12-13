@@ -1,7 +1,7 @@
 {
   "id": "snippets",
   "name": "Snippets",
-  "version": "1.7",
+  "version": "1.8",
   "author": "FlareStackIDE",
   "symbol": "text.insert",
   "summary": "トリガーの単語と Tab で定型文を展開",
@@ -10,8 +10,8 @@
   "files": ["plugin.dylib", "snippets.json", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "ed4cd94de313965a1f25afa137f1b028c7fafabe94fd770b83983bed43d988a4",
-    "plugin.dylib": "da25b8ca6c9a35fd8529862b0c5d51244a874529d7285b09bc0ec9909b5a1c6c",
+    "README.md": "242fa6efa5a2c5f3bc17b8fab8756b20075c368efbcad2634fc1767ab4f7476c",
+    "plugin.dylib": "fea526abebaa5c6cc76af539175be304d8ded5cdb45fcffb56fb250861401ce2",
     "snippets.json": "75b84c8a66891626b371ff4bdab59f99ed1ce67116a8ecb70d4ec39342aaeeff"
   }
 }

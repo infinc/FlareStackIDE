@@ -1,7 +1,7 @@
 {
   "id": "light-editor",
   "name": "Light Editor",
-  "version": "1.8",
+  "version": "1.9",
   "author": "FlareStackIDE",
   "symbol": "doc.text",
   "summary": "ファイルだけを開く軽量エディタ",
@@ -12,7 +12,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "adfba6eea4dafd3f85d5b64d3a21f6b96a995a0bc022eb1bae9006dde99de3e2",
-    "plugin.dylib": "cdd22fea63031024fa95fc969c8a199473897a6938365192c1901943dd3cab36"
+    "README.md": "8bc04eb297532992e498ffbb6aefb59974ef8d6df4bffa042b881706a65a85d2",
+    "plugin.dylib": "3cf2924ecb3f36ea83f270ca42bf70507f6ed8a74a5f1951446034f8d8a4056b"
   }
 }

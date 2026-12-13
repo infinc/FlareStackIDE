@@ -37,12 +37,14 @@ struct TextEncoding: Equatable {
     static let utf8BOM = TextEncoding(id: "utf-8-bom", title: "UTF-8（BOM 付き）", short: "UTF-8 BOM", encoding: .utf8, bom: [0xEF, 0xBB, 0xBF])
     static let utf16LE = TextEncoding(id: "utf-16le", title: "UTF-16 LE", short: "UTF-16 LE", encoding: .utf16LittleEndian, bom: [0xFF, 0xFE])
     static let utf16BE = TextEncoding(id: "utf-16be", title: "UTF-16 BE", short: "UTF-16 BE", encoding: .utf16BigEndian, bom: [0xFE, 0xFF])
+    static let utf16LEPlain = TextEncoding(id: "utf-16le-nobom", title: "UTF-16 LE（BOM なし）", short: "UTF-16 LE", encoding: .utf16LittleEndian, bom: [])
+    static let utf16BEPlain = TextEncoding(id: "utf-16be-nobom", title: "UTF-16 BE（BOM なし）", short: "UTF-16 BE", encoding: .utf16BigEndian, bom: [])
     static let shiftJIS = TextEncoding(id: "shift_jis", title: "Shift_JIS", short: "Shift_JIS", encoding: cf(.dosJapanese), bom: [])
     static let eucJP = TextEncoding(id: "euc-jp", title: "EUC-JP", short: "EUC-JP", encoding: .japaneseEUC, bom: [])
     static let iso2022JP = TextEncoding(id: "iso-2022-jp", title: "ISO-2022-JP（JIS）", short: "JIS", encoding: .iso2022JP, bom: [])
     static let latin1 = TextEncoding(id: "iso-8859-1", title: "ISO-8859-1（Latin-1）", short: "Latin-1", encoding: .isoLatin1, bom: [])
 
-    static let all: [TextEncoding] = [utf8, utf8BOM, utf16LE, utf16BE, shiftJIS, eucJP, iso2022JP, latin1]
+    static let all: [TextEncoding] = [utf8, utf8BOM, utf16LE, utf16BE, utf16LEPlain, utf16BEPlain, shiftJIS, eucJP, iso2022JP, latin1]
 }
 
 struct TextFormat: Equatable {
@@ -76,6 +78,7 @@ enum TextFile {
         for encoding in [TextEncoding.utf8BOM, .utf16LE, .utf16BE] where starts(data, with: encoding.bom) {
             if let text = decode(data, as: encoding) { return (text, encoding) }
         }
+        if let plain = plainUTF16(data), let text = decode(data, as: plain), mostlyPrintable(text) { return (text, plain) }
         guard !isBinary(data) else { return nil }
         if hasJISEscape(data), data.allSatisfy({ $0 < 0x80 }), let text = decode(data, as: .iso2022JP) { return (text, .iso2022JP) }
         if let text = String(data: data, encoding: .utf8) { return (text, .utf8) }
@@ -86,7 +89,35 @@ enum TextFile {
         }
         if let sjis { return (sjis, .shiftJIS) }
         if let euc { return (euc, .eucJP) }
+        if looksLikeLatin1(data), let text = decode(data, as: .latin1) { return (text, .latin1) }
         return nil
+    }
+
+    static func plainUTF16(_ data: Data) -> TextEncoding? {
+        let bytes = [UInt8](data.prefix(8192))
+        guard bytes.count >= 4, bytes.count % 2 == 0 else { return nil }
+        var evenZero = 0, oddZero = 0
+        for i in stride(from: 0, to: bytes.count, by: 2) {
+            if bytes[i] == 0 { evenZero += 1 }
+            if bytes[i + 1] == 0 { oddZero += 1 }
+        }
+        let pairs = bytes.count / 2
+        if oddZero * 10 >= pairs * 4, evenZero * 20 < pairs { return .utf16LEPlain }
+        if evenZero * 10 >= pairs * 4, oddZero * 20 < pairs { return .utf16BEPlain }
+        return nil
+    }
+
+    private static func mostlyPrintable(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars.prefix(4096)
+        let control = scalars.filter { $0.value < 0x20 && $0 != "\n" && $0 != "\r" && $0 != "\t" }.count
+        return control * 200 < max(scalars.count, 1)
+    }
+
+    static func looksLikeLatin1(_ data: Data) -> Bool {
+        let bytes = data.prefix(65536)
+        guard !bytes.isEmpty else { return false }
+        let control = bytes.filter { $0 < 0x09 || (0x0E..<0x20).contains($0) || $0 == 0x7F }.count
+        return control * 200 < bytes.count
     }
 
     private static func hasJISEscape(_ data: Data) -> Bool {

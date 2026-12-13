@@ -1,16 +1,17 @@
 {
   "id": "help-me",
   "name": "Help Me",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "arrow.uturn.backward.circle",
   "summary": "上のバーのボタンで編集を巻き戻す・やり直す",
   "fileExtensions": [],
   "category": "編集",
+  "abi": "c",
+  "hostAPI": 2,
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 6,
   "hashes": {
-    "README.md": "f0fe8b21b4d59b586bd868132bf97fde296ba8f66633636f49401b48b606c383",
-    "plugin.dylib": "b444771385c7bb640027731ec8ae9fb83f9891a7613cdf708d1153ffb2f6645f"
+    "README.md": "1afdabed743ffd54cd394022f689e3fed98af1a07bdf1cb16a112ddf590d767c",
+    "plugin.dylib": "6a88e003effda7b1dcfcb06b0cdf53b8310230ba69bff71d2474cb4792b9378c"
   }
 }

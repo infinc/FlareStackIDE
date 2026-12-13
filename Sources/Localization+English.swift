@@ -1218,5 +1218,24 @@ Git リポジトリを初期化 => Initialize Git repository
 左のプロジェクトをクリックで開く・⌘O でファイルやフォルダを開く => Click a project on the left to open it · ⌘O opens a file or folder
 新しいフォルダを作る => Create a new folder
 新規プロジェクト => New Project
+集中モードの切り替え（⌥⌘Z） => Toggle Focus Mode (⌥⌘Z)
+このプロジェクトで使うプラグイン => Plugins used in this project
+インストール済みの Swift プラグインはありません。 => No Swift plugins are installed.
+外したプラグインは、このプロジェクトのウィンドウには付きません（ビューア・色付けは対象外）。 => Unchecked plugins are not attached to this project's windows (viewers and highlighting are not affected).
+UTF-16 BE（BOM なし） => UTF-16 BE (no BOM)
+UTF-16 LE（BOM なし） => UTF-16 LE (no BOM)
+オン => On
+変更あり => Changed
+既定 => Default
+（空） => (empty)
+Shortcut は本体に入りました => Shortcut is now built in
+プラグインを削除しました。割り当てたキーはそのまま使えます（ヘルプ > キーボードショートカット） => The plugin was removed. Your keys still work (Help > Keyboard Shortcuts)
+flarestack_plugin_load が register を呼びませんでした => flarestack_plugin_load did not call register
+flarestack_plugin_load_c が {} を返しました => flarestack_plugin_load_c returned {}
+register した id が {} です => The registered id is {}
+入口の関数がありません => No entry function
+終了を受け取れません（{}） => Did not receive the exit ({})
+送ったメッセージが戻りません（{}） => The sent message did not come back ({})
+開始できません => Could not start
 """#
 }

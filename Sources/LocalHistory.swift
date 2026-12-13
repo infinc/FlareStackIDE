@@ -344,7 +344,14 @@ final class ProjectSettingsView: NSView {
                                          Self.limitRow("まとめる間隔", merge, "秒"),
                                          Self.limitRow("対象のファイル", megabytes, "MB 以下")])
         limits.spacing = 14
-        let stack = NSStackView(views: [title, path, section, history, note, limits, usageRow])
+        let pluginSection = NSTextField(labelWithString: "このプロジェクトで使うプラグイン")
+        pluginSection.font = .systemFont(ofSize: 12, weight: .semibold)
+        let pluginNote = NSTextField(wrappingLabelWithString: "外したプラグインは、このプロジェクトのウィンドウには付きません（ビューア・色付けは対象外）。")
+        pluginNote.font = .systemFont(ofSize: 11)
+        pluginNote.textColor = .secondaryLabelColor
+        pluginNote.preferredMaxLayoutWidth = 400
+        let stack = NSStackView(views: [title, path, section, history, note, limits, usageRow, pluginSection, pluginNote, pluginList()])
+        stack.setCustomSpacing(18, after: usageRow)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -363,6 +370,54 @@ final class ProjectSettingsView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func pluginList() -> NSView {
+        let off = NativePlugins.disabled(in: project.url)
+        let infos = PluginStore.installedIDs.compactMap(PluginStore.installed).filter(\.isNative)
+        let rows = NSStackView()
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 4
+        rows.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        for info in infos {
+            let box = NSButton(checkboxWithTitle: info.name, target: self, action: #selector(pluginToggled(_:)))
+            box.identifier = NSUserInterfaceItemIdentifier(info.id)
+            box.state = off.contains(info.id) ? .off : .on
+            box.controlSize = .small
+            rows.addArrangedSubview(box)
+        }
+        if infos.isEmpty {
+            let none = NSTextField(labelWithString: "インストール済みの Swift プラグインはありません。")
+            none.font = .systemFont(ofSize: 11)
+            none.textColor = .secondaryLabelColor
+            rows.addArrangedSubview(none)
+        }
+        let document = FlippedView()
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(rows)
+        document.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = NSScrollView()
+        scroll.documentView = document
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            rows.topAnchor.constraint(equalTo: document.topAnchor),
+            rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            rows.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            scroll.widthAnchor.constraint(equalToConstant: 412),
+            scroll.heightAnchor.constraint(equalToConstant: min(CGFloat(max(infos.count, 1)) * 22 + 14, 180)),
+        ])
+        return scroll
+    }
+
+    @objc private func pluginToggled(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        NativePlugins.setEnabled(id, sender.state == .on, in: project.url)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
