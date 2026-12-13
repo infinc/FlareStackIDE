@@ -1,7 +1,7 @@
 {
   "id": "scroll-assistant",
   "name": "Scroll Assistant",
-  "version": "1.10",
+  "version": "1.11",
   "author": "FlareStackIDE",
   "symbol": "sidebar.right",
   "summary": "編集画面の右にコード全体を小さく表示してスクロール",
@@ -10,7 +10,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "73b5f516f18dd0c65fc725d9bbc6e199c2d1d685a6c6129455de2594ffe11b4b",
+    "README.md": "3878a6cc7fd17b9c77442d4abc5d649fc90013ecc108de10de5993bb368b3273",
     "plugin.dylib": "74ed5d57e23ffad409cf9b51dfff45000ab71fa852d4a6db0e5a7d1eec4de7d1"
   }
 }

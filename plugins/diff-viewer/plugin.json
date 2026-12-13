@@ -1,7 +1,7 @@
 {
   "id": "diff-viewer",
   "name": "Diff Viewer",
-  "version": "1.0",
+  "version": "1.1",
   "author": "FlareStackIDE",
   "symbol": "plus.forwardslash.minus",
   "summary": "今のファイルを HEAD・ステージ・過去のコミットと左右 / インラインで比較",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "ca9e76eb0e4955406855ffc3b350068bab75862115b2e1a9997f0d3b0089772d",
+    "README.md": "36e4129e233cb1a036d74772b8553626b23b7528cdc0d3d852e9442cfb1cd252",
     "plugin.dylib": "c6a7aff13a53b14a51fa4c27f467e46353b4b321731d411d99a71ecc0e0de80c"
   }
 }

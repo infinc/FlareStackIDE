@@ -1,7 +1,7 @@
 {
   "id": "font-preview",
   "name": "Font Preview",
-  "version": "1.3",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "textformat",
   "summary": "フォントファイルの見本・文字・グリフを表示",
@@ -14,7 +14,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "09c8b3616a712a9bab423d1e7fb9889de2a0c7f822ef8579d35f4309d5c235af",
+    "README.md": "b34ef81b4e3465885c2a6417986cb23d590238e716b55e926f1e8af3063db7b2",
     "plugin.dylib": "fe81e94ccdaed5bf77ae2b3e85cbc36b6f91f132972d0b34fecbf2804f916dca"
   }
 }

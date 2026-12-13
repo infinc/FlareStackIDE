@@ -1,7 +1,7 @@
 {
   "id": "html-preview",
   "name": "HTML Preview",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "globe",
   "summary": "HTML ファイルを同じフォルダの CSS / JS と一緒にリアルタイムでプレビュー",
@@ -20,7 +20,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "38b899f4b3bfa8b7bb0a333d9639469ec5b077d0634d4c4f5071d8dfe1b483b6",
+    "README.md": "1e94daec42bb5da79f2a941f7ae08dfe2f5b2f0864b8f63d314e45f96688ed28",
     "plugin.dylib": "30e42025eb6f8db79f9e1bd6746bb09e6ba6f1ee7a2f0e7ec48d522d8852ceda"
   }
 }

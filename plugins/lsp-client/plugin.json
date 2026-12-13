@@ -1,7 +1,7 @@
 {
   "id": "lsp-client",
   "name": "LSP Client",
-  "version": "1.9",
+  "version": "1.10",
   "author": "FlareStackIDE",
   "symbol": "brain",
   "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
@@ -24,7 +24,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "abfe82344318bf93779b2461c8879729d2cd15328d1f44523ca0bd97af505166",
+    "README.md": "4656b8f506f635e52806167adb7d610268b9b04991d3a657854b5deb4ad6c37d",
     "plugin.dylib": "fb747e95e16aabbfc1e7e3979cf58686bec7b853d15c7006369f06ebdb56ae45"
   }
 }

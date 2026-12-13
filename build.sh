@@ -2,6 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+unset LC_ALL
+export LC_COLLATE=C
 NAME="FlareStackIDE"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 BASE_VERSION="${VERSION#v}"

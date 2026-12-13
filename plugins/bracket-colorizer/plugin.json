@@ -1,7 +1,7 @@
 {
   "id": "bracket-colorizer",
   "name": "Bracket Colorizer",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "curlybraces",
   "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
@@ -17,7 +17,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "3e75987205fbd1a0098c3b1e5ba75de1430fc9af5eff48ed5b5df1a22bb66e9c",
+    "README.md": "a9560367b95904380b87d482da03aeb12d31f7ca5f3ff4689b549f8edd70563b",
     "plugin.dylib": "2db46f46282e984786b859aef08e09a0d5fe629fd2d419910a93b4998cdd1215"
   }
 }

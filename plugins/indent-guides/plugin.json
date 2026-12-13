@@ -1,7 +1,7 @@
 {
   "id": "indent-guides",
   "name": "Indent Guides",
-  "version": "1.3",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "text.alignleft",
   "summary": "インデントの深さごとに縦の線を引く",
@@ -16,7 +16,7 @@
   ],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "2b33a526d60f5c427e5eb4b5a424d7fd91440142fe3426d05ed661d6af4e57bf",
+    "README.md": "ba03c66e7c3269575c35a5f849107c12004fe7abfbcd5f632a5dce6d390d0536",
     "plugin.dylib": "4b1fd46e2e2edea2087ed7d4bc33413ef0313754745b02eadf2ef67846b17b9a"
   }
 }

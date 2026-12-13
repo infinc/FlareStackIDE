@@ -23,6 +23,10 @@ Python・JavaScript・TypeScript・Swift・Go・Rust・C / C++・Java・HTML・�
 
 ## 更新履歴
 
+### v1.8
+
+- 本体 v1.4.3 に合わせて作り直し
+
 ### v1.6
 
 - Intel Mac（x86_64）への対応

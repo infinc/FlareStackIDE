@@ -1,7 +1,7 @@
 {
   "id": "emmet",
   "name": "Emmet",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "chevron.left.forwardslash.chevron.right",
   "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
@@ -10,7 +10,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "e3eb7d930d617caf1f65ae38e0b81f1ea5ca9ae3d469ca6b37eefb41f5f99438",
+    "README.md": "bf1806009dd7ce1185b8d14a965fad07f7ae0b63fbf109e518018b11d70c03b5",
     "plugin.dylib": "5e3a24160eddb14c3aef3f188a0a41aa7cf1f4ccf2b4bcb435db9650c049d55c"
   }
 }

@@ -1,7 +1,7 @@
 {
   "id": "runner",
   "name": "Runner",
-  "version": "1.12",
+  "version": "1.13",
   "author": "FlareStackIDE",
   "symbol": "play.circle",
   "summary": "起動構成を作ってプログラムを実行",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 6,
   "hashes": {
-    "README.md": "060bd4e16bcf764655d3d64653c7977ae3f11b7a4e651c795081d9d093e855f4",
+    "README.md": "2f66ffba0d6e3a314f3d0496a1f63e1271a03a3a93ca53cffb456f7478872c00",
     "plugin.dylib": "839900d6bb9cd8ad3e7698a27df32b0fe3b55cc9ec6e0274938ff773f0667ee3"
   }
 }
