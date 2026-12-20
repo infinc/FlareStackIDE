@@ -3,6 +3,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     private var splash: NSWindow?
     private var splashMonitor: Any?
+    private var splashStatus: NSTextField?
     private var mainWindow: NSWindow?
     private let welcome = WelcomeViewController()
     private var editors: [EditorWindowController] = []
@@ -16,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     private var currentVersion: String { AppUpdate.shared.currentVersion }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        showSplash()
+        splashStep("Checking previous session")
         PluginGuard.install()
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Recovery.offer(); Updater.reportRestored() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { LocalHistory.pruneAll() }
@@ -35,13 +38,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
                 editor.openRight(url)
             }
         }
-        showSplash()
         NotificationCenter.default.addObserver(self, selector: #selector(appUpdateChanged), name: .appUpdateChanged, object: nil)
         AppUpdate.shared.check()
         KeyBindings.install()
-        PluginStore.installBundled {
+        splashStep("Installing bundled plugins")
+        PluginStore.installBundled { [weak self] in
+            self?.splashStep("Refreshing plugin catalog")
             PluginStore.retireBuiltIn()
             PluginStore.refreshCatalog()
+            self?.splashStep("Verifying plugins")
             NativePlugins.prewarm()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishLaunch() }
@@ -49,10 +54,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
 
     private func finishLaunch() {
         guard !launched else { return }
+        splashStep("Ready")
         if let monitor = splashMonitor { NSEvent.removeMonitor(monitor) }
         splashMonitor = nil
         splash?.orderOut(nil)
         splash = nil
+        splashStatus = nil
         showMainWindow()
         launched = true
         RelaunchSession.restore(RelaunchSession.take()) { self.openEditor($0) }
@@ -118,6 +125,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         let view = NSImageView(frame: NSRect(origin: .zero, size: size))
         view.image = image
         view.imageScaling = .scaleProportionallyUpOrDown
+        let status = NSTextField(labelWithString: "")
+        status.font = .systemFont(ofSize: 8)
+        status.textColor = NSColor(white: 0.55, alpha: 1)
+        status.frame = NSRect(x: 8, y: 6, width: size.width - 16, height: 12)
+        status.autoresizingMask = [.width, .maxYMargin]
+        view.addSubview(status)
+        splashStatus = status
         window.contentView = view
         window.level = .floating
         window.center()
@@ -129,10 +143,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         }
     }
 
+    private func splashStep(_ text: String) {
+        splashStatus?.stringValue = text
+    }
+
     private func showMainWindow() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
         window.title = "\(appName) v\(currentVersion)"
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 640, height: 420)
@@ -421,6 +440,7 @@ func buildMainMenu() -> NSMenu {
                                    keyEquivalent: CommandPalette.defaultKey)
     palette.keyEquivalentModifierMask = CommandPalette.defaultModifiers
     CommandPalette.menuItem = palette
+    viewMenu.addItem(withTitle: "ファイルへ移動…", action: #selector(EditorWindowController.showFileSearch(_:)), keyEquivalent: "p")
     viewMenu.addItem(withTitle: "シンボルへ移動…", action: #selector(EditorWindowController.showSymbolSearch(_:)), keyEquivalent: "t")
     viewMenu.addItem(.separator())
     viewMenu.addItem(withTitle: "分割を上下 / 左右に切り替え", action: #selector(EditorWindowController.toggleSplitOrientation(_:)), keyEquivalent: "")

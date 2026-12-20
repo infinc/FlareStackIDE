@@ -529,7 +529,9 @@ enum PluginStore {
 
     static var updatableIDs: [String] { installedIDs.filter { hasUpdate($0) && !isBusy($0) } }
 
-    static func updateAll(_ ids: [String]? = nil) {
+    static func updateAll(_ ids: [String]? = nil) { updateAll(ids, showsProgress: true) }
+
+    static func updateAll(_ ids: [String]?, showsProgress: Bool) {
         let targets = (ids ?? updatableIDs).filter { hasUpdate($0) && !isBusy($0) }
         guard !targets.isEmpty else { return }
         if targets.count == 1 { return update(targets[0]) }
@@ -537,16 +539,19 @@ enum PluginStore {
         var done: [String] = []
         var failed: [(String, Error)] = []
         var outcomes: [String: Bool] = [:]
+        let progress = showsProgress ? Toasts.progress("\(targets.count) 個のプラグインを更新中…") : nil
         for id in targets {
             group.enter()
             install(id) { error in
                 let name = info(id)?.name ?? id
                 outcomes[id] = error == nil
+                progress?.update("\(outcomes.count) / \(targets.count)", Double(outcomes.count) / Double(targets.count))
                 if let error { failed.append((name, error)) } else { done.append("\(name) v\(installed(id)?.version ?? "")") }
                 group.leave()
             }
         }
         group.notify(queue: .main) {
+            progress?.finish(failed.isEmpty ? "更新が終わりました" : "更新が終わりました（\(failed.count) 個は失敗）", failed: !failed.isEmpty)
             let undone = revertBrokenGroups(outcomes)
             if !undone.isEmpty {
                 let names = Set(undone.map { info($0)?.name ?? $0 })
@@ -611,7 +616,7 @@ enum PluginStore {
                 manual.append(id)
             }
         }
-        updateAll(automatic)
+        updateAll(automatic, showsProgress: false)
         guard !manual.isEmpty else { return }
         let lines = manual.compactMap { id in installed(id).map { "\($0.name)　v\($0.version) → v\(latestVersion(id) ?? "")" } }
         if manual.count == 1, let local = installed(manual[0]) {

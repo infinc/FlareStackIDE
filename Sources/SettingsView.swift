@@ -30,11 +30,11 @@ final class LayoutPreview: NSView {
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
         NSGraphicsContext.saveGraphicsState()
         outline.addClip()
-        NSColor.separatorColor.setFill()
+        Settings.borderColor.setFill()
         bounds.fill()
         for (surface, rect) in regions() {
             let color = Settings.surfaceColor(surface) ?? surface.systemColor
-            color.setFill()
+            (Settings.surfaceFill(surface) ?? color).setFill()
             rect.fill()
             let ink = (color.usingColorSpace(.sRGB).map { $0.isDark } ?? false) ? NSColor(white: 1, alpha: 0.35) : NSColor(white: 0, alpha: 0.25)
             ink.setFill()
@@ -61,6 +61,8 @@ final class LayoutPreview: NSView {
                     NSRect(x: rect.minX + 10 + CGFloat(i % 2) * 10, y: y, width: (rect.width - 30) * w, height: 3).fill()
                     y += 10
                 }
+            case .border:
+                break
             }
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -76,7 +78,7 @@ final class LayoutPreview: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let hit = regions().first(where: { $0.1.contains(point) })?.0 else { return }
+        let hit = regions().first(where: { $0.1.contains(point) })?.0 ?? .border
         selected = hit
         onSelect?(hit)
     }
@@ -91,6 +93,9 @@ final class PreferencesView: NSView {
     private let sliders = (0..<3).map { _ in NSSlider(value: 0, minValue: 0, maxValue: 255, target: nil, action: nil) }
     private let sliderValues = (0..<3).map { _ in NSTextField(labelWithString: "0") }
     private let systemButton = NSButton(title: "システム既定に戻す", target: nil, action: nil)
+    private let transparencyToggle = NSButton(checkboxWithTitle: "透明化を使う", target: nil, action: nil)
+    private let transparencySlider = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    private let transparencyValue = NSTextField(labelWithString: "50%")
     private let accentToggle = NSButton(checkboxWithTitle: "アクセント色を使う", target: nil, action: nil)
     private let accentWell = NSColorWell()
     private let accentHexField = NSTextField()
@@ -221,7 +226,7 @@ final class PreferencesView: NSView {
     private func colorPane() -> NSView {
         preview.translatesAutoresizingMaskIntoConstraints = false
         preview.onSelect = { [weak self] _ in self?.loadColor() }
-        surfacePopup.addItems(withTitles: Surface.allCases.map(\.title))
+        surfacePopup.addItems(withTitles: Surface.selectable.map(\.title))
         surfacePopup.target = self
         surfacePopup.action = #selector(surfaceChanged)
         surfaceDetail.font = .systemFont(ofSize: 11)
@@ -251,6 +256,17 @@ final class PreferencesView: NSView {
             sliderValues[i].widthAnchor.constraint(equalToConstant: 28).isActive = true
             rows.append([Self.label(name), NSStackView(views: [sliders[i], sliderValues[i]])])
         }
+        transparencyToggle.identifier = SettingsIndex.identifier("透明化を使う")
+        transparencyToggle.target = self
+        transparencyToggle.action = #selector(transparencyToggled)
+        transparencySlider.target = self
+        transparencySlider.action = #selector(transparencyChanged)
+        transparencySlider.isContinuous = true
+        transparencySlider.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        transparencyValue.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        transparencyValue.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        rows.append([Self.label("透明化"), transparencyToggle])
+        rows.append([Self.label("透明度"), NSStackView(views: [transparencySlider, transparencyValue])])
         rows.append([NSGridCell.emptyContentView, systemButton])
         let grid = Self.grid(rows)
         let hint = NSTextField(wrappingLabelWithString: "プレビューの場所をクリックして選べます")
@@ -455,7 +471,7 @@ final class PreferencesView: NSView {
         let wasLoading = loading
         loading = true
         defer { loading = wasLoading }
-        surfacePopup.selectItem(at: Surface.allCases.firstIndex(of: surface) ?? 0)
+        surfacePopup.selectItem(at: Surface.selectable.firstIndex(of: surface) ?? 0)
         surfaceDetail.stringValue = surface.detail
         let custom = Settings.surfaceColor(surface)
         var color = custom ?? surface.systemColor
@@ -468,6 +484,10 @@ final class PreferencesView: NSView {
             sliderValues[i].stringValue = "\(Int(sliders[i].doubleValue))"
         }
         systemButton.isEnabled = custom != nil
+        transparencyToggle.state = Settings.transparencyOn(surface) ? .on : .off
+        transparencySlider.integerValue = Settings.transparency(surface)
+        transparencySlider.isEnabled = Settings.transparencyOn(surface)
+        transparencyValue.stringValue = "\(Settings.transparency(surface))%"
         let accent = NSColor(hex: Settings.accentHex)
         accentToggle.state = Settings.accentEnabled ? .on : .off
         accentWell.color = accent ?? Settings.themeAccent
@@ -475,6 +495,16 @@ final class PreferencesView: NSView {
         accentHexField.placeholderString = accent == nil ? "テーマに従う" : "#RRGGBB"
         [accentWell, accentHexField].forEach { $0.isEnabled = Settings.accentEnabled }
         accentThemeButton.isEnabled = Settings.accentEnabled && accent != nil
+    }
+
+    @objc private func transparencyToggled() {
+        guard !loading else { return }
+        Settings.setTransparencyOn(transparencyToggle.state == .on, for: surface)
+    }
+
+    @objc private func transparencyChanged() {
+        guard !loading else { return }
+        Settings.setTransparency(transparencySlider.integerValue, for: surface)
     }
 
     @objc private func accentToggled() {
@@ -503,7 +533,7 @@ final class PreferencesView: NSView {
     }
 
     @objc private func surfaceChanged() {
-        preview.selected = Surface.allCases[max(surfacePopup.indexOfSelectedItem, 0)]
+        preview.selected = Surface.selectable[max(surfacePopup.indexOfSelectedItem, 0)]
         loadColor()
     }
 

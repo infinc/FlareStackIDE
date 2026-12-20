@@ -5,3 +5,5 @@ plugins/diff-viewer/DiffModel.swift
 plugins/test-runner/TestModel.swift
 plugins/debugger/LaunchOptions.swift
 plugins/git-blame/BlameCore.swift
+plugins/lsp-client/LSPProjectConfig.swift
+plugins/snippets/SnippetModel.swift

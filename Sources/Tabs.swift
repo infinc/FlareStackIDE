@@ -434,9 +434,7 @@ final class TabStrip: NSView {
         scroll.verticalScrollElasticity = .none
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
-        let line = NSBox()
-        line.boxType = .separator
-        line.translatesAutoresizingMaskIntoConstraints = false
+        let line = HairlineView()
         addSubview(line)
 
         var constraints = [
@@ -484,6 +482,7 @@ final class TabStrip: NSView {
 final class FeedView: NSView {
     var onRemove: (() -> Void)?
     let content: NSView
+    private let body = NSView()
     private var tab: TabItemView!
     var title: String {
         get { tab.title }
@@ -525,9 +524,16 @@ final class FeedView: NSView {
         minus.action = #selector(minusClicked)
 
         content.translatesAutoresizingMaskIntoConstraints = false
+        body.translatesAutoresizingMaskIntoConstraints = false
+        body.wantsLayer = true
         addSubview(bar)
+        addSubview(body)
         addSubview(content)
         NSLayoutConstraint.activate([
+            body.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: bottomAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -540,7 +546,10 @@ final class FeedView: NSView {
         applyColors()
     }
 
-    @objc private func applyColors() { paint(.feed) }
+    @objc private func applyColors() {
+        paintAppearance(.feed)
+        body.layer?.backgroundColor = Settings.surfaceFill(.feed)?.cgColor
+    }
 
     required init?(coder: NSCoder) { fatalError() }
 

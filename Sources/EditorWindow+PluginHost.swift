@@ -129,6 +129,7 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
         topFeedHost.subviews.forEach { $0.removeFromSuperview() }
         topFeedHeight.constant = open ? 0 : height
         topFeedLine.isHidden = open
+        topFeedLineHeight.constant = open ? 0 : 1
         if !open { show(feed, in: topFeedHost) }
     }
 

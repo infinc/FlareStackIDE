@@ -271,7 +271,9 @@ final class WelcomeBackdrop: NSView {
 final class WelcomeViewController: NSViewController {
     weak var delegate: WelcomeDelegate?
     private let list = NSStackView()
-    private let sidebar = NSVisualEffectView()
+    private let sidebar = NSView()
+    private let sidebarEffect = NSVisualEffectView()
+    private let titleBack = NSView()
     private let sidebarBack = NSView()
     private let backdrop = WelcomeBackdrop()
     private let countLabel = NSTextField(labelWithString: "")
@@ -282,9 +284,11 @@ final class WelcomeViewController: NSViewController {
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 960, height: 620))
 
-        sidebar.material = .sidebar
-        sidebar.blendingMode = .behindWindow
         sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebarEffect.material = .sidebar
+        sidebarEffect.blendingMode = .behindWindow
+        sidebarEffect.translatesAutoresizingMaskIntoConstraints = false
+        titleBack.translatesAutoresizingMaskIntoConstraints = false
 
         let header = NSTextField(labelWithString: "プロジェクト")
         header.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -313,6 +317,7 @@ final class WelcomeViewController: NSViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
         sidebarBack.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(sidebarEffect)
         sidebar.addSubview(sidebarBack)
         sidebar.addSubview(header)
         sidebar.addSubview(countLabel)
@@ -367,10 +372,20 @@ final class WelcomeViewController: NSViewController {
         root.addSubview(sidebar)
         root.addSubview(separator)
         root.addSubview(center)
+        root.addSubview(titleBack)
+        let top = root.safeAreaLayoutGuide.topAnchor
 
         NSLayoutConstraint.activate([
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sidebar.topAnchor.constraint(equalTo: root.topAnchor),
+            sidebar.topAnchor.constraint(equalTo: top),
+            sidebarEffect.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            sidebarEffect.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            sidebarEffect.topAnchor.constraint(equalTo: sidebar.topAnchor),
+            sidebarEffect.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+            titleBack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            titleBack.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            titleBack.topAnchor.constraint(equalTo: root.topAnchor),
+            titleBack.bottomAnchor.constraint(equalTo: top),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             sidebar.widthAnchor.constraint(equalToConstant: 300),
             sidebarBack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
@@ -378,7 +393,7 @@ final class WelcomeViewController: NSViewController {
             sidebarBack.topAnchor.constraint(equalTo: sidebar.topAnchor),
             sidebarBack.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
             separator.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            separator.topAnchor.constraint(equalTo: root.topAnchor),
+            separator.topAnchor.constraint(equalTo: top),
             separator.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             header.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 20),
             header.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 14),
@@ -397,7 +412,7 @@ final class WelcomeViewController: NSViewController {
             list.bottomAnchor.constraint(equalTo: clip.bottomAnchor),
             backdrop.leadingAnchor.constraint(equalTo: separator.trailingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            backdrop.topAnchor.constraint(equalTo: root.topAnchor),
+            backdrop.topAnchor.constraint(equalTo: top),
             backdrop.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             center.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
             center.centerYAnchor.constraint(equalTo: root.centerYAnchor),
@@ -451,9 +466,18 @@ final class WelcomeViewController: NSViewController {
     }
 
     @objc private func applyColors() {
-        view.window?.paint(.bigTab)
-        view.paint(.editor)
+        if let window = view.window {
+            let clear = Settings.isTranslucent(.bigTab) || Settings.isTranslucent(.feed)
+            window.isOpaque = !clear
+            window.backgroundColor = clear ? .clear : (Settings.surfaceColor(.bigTab) ?? .windowBackgroundColor)
+            window.appearance = Settings.surfaceColor(.bigTab).map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
+            window.invalidateShadow()
+        }
+        titleBack.paint(.bigTab)
+        view.paintAppearance(.feed)
+        backdrop.paint(.feed)
         sidebarBack.paint(.feed)
+        sidebarEffect.isHidden = Settings.surfaceColor(.feed) != nil || Settings.isTranslucent(.feed)
         sidebar.appearance = sidebarBack.appearance ?? view.appearance
         backdrop.needsDisplay = true
         actions.forEach { $0.applyAccent() }

@@ -10,8 +10,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     let root: FileNode
     let outline = TreeOutline()
     private let treeScroll = NSScrollView()
-    let mainSplit = NSSplitView()
-    let rightSplit = NSSplitView()
+    let mainSplit = BorderSplitView()
+    let rightSplit = BorderSplitView()
     let editorScroll = CodeScrollView.make()
     var textView: NSTextView { editorScroll.documentView as! NSTextView }
     let fileLabel = NSTextField(labelWithString: "")
@@ -36,7 +36,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     let leftPane = NSView()
     private let rightColumn = NSView()
     let topFeedHost = NSView()
-    let topFeedLine = NSBox()
+    let topFeedLine = HairlineView()
+    var topFeedLineHeight: NSLayoutConstraint!
     var topFeedHeight: NSLayoutConstraint!
     var pluginFeed: FeedView?
     private let pluginPage = PluginPage()
@@ -58,7 +59,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     private var commandPalette: CommandPalette?
     private let settingsMenu = EditorSettingsMenu()
     let fileTabs = TabStrip()
-    let editorSplit = NSSplitView()
+    let editorSplit = BorderSplitView()
     var splitPane: SplitPane?
     var tabs: [URL: TabItemView] = [:]
     var buffers: [URL: Buffer] = [:]
@@ -219,9 +220,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             button.identifier = NSUserInterfaceItemIdentifier(Self.topPrefix + id)
             insertTopButton(button)
         }
-        let topLine = NSBox()
-        topLine.boxType = .separator
-        topLine.translatesAutoresizingMaskIntoConstraints = false
+        let topLine = HairlineView()
 
         strip.translatesAutoresizingMaskIntoConstraints = false
         folderButton = ToolStripButton(symbol: "folder", tip: "ディレクトリ", target: self, action: #selector(toggleTree))
@@ -237,9 +236,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         prepareStripButtons()
         strip.addSubview(upper)
         strip.addSubview(lower)
-        let stripLine = NSBox()
-        stripLine.boxType = .separator
-        stripLine.translatesAutoresizingMaskIntoConstraints = false
+        let stripLine = HairlineView(vertical: true)
 
         let column = NSTableColumn(identifier: .init("name"))
         outline.addTableColumn(column)
@@ -316,14 +313,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         mainSplit.dividerStyle = .thin
         topFeedHost.translatesAutoresizingMaskIntoConstraints = false
         topFeedHost.clipsToBounds = true
-        topFeedLine.boxType = .separator
         topFeedLine.isHidden = true
-        topFeedLine.translatesAutoresizingMaskIntoConstraints = false
         rightSplit.translatesAutoresizingMaskIntoConstraints = false
         [topFeedHost, topFeedLine, rightSplit].forEach(rightColumn.addSubview)
         topFeedHeight = topFeedHost.heightAnchor.constraint(equalToConstant: 0)
+        topFeedLineHeight = topFeedLine.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             topFeedHeight,
+            topFeedLineHeight,
             topFeedHost.topAnchor.constraint(equalTo: rightColumn.topAnchor),
             topFeedHost.leadingAnchor.constraint(equalTo: rightColumn.leadingAnchor),
             topFeedHost.trailingAnchor.constraint(equalTo: rightColumn.trailingAnchor),
@@ -876,6 +873,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     @objc private func applySettings() {
+        window?.paintTranslucency()
         topBar.paint(.bigTab)
         strip.paint(.bigTab)
         applyAccent()

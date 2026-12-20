@@ -9,7 +9,7 @@
   "category": "Git",
   "permissions": ["process"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 7,
+  "apiVersion": 9,
   "hashes": {
     "README.md": "36e4129e233cb1a036d74772b8553626b23b7528cdc0d3d852e9442cfb1cd252",
     "plugin.dylib": "c6a7aff13a53b14a51fa4c27f467e46353b4b321731d411d99a71ecc0e0de80c"

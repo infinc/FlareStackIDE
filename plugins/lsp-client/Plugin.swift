@@ -113,7 +113,8 @@ enum LSPHub {
 
     private static func key(_ root: URL, _ language: String) -> String { language + ":" + root.standardizedFileURL.path }
 
-    private static func command(for spec: LSPServerSpec, custom: String?) -> [String]? {
+    private static func command(for spec: LSPServerSpec, custom: String?, project: LSPProjectEntry? = nil) -> [String]? {
+        if let project = project?.command, let found = LoginShell.which(project[0]) { return [found] + project.dropFirst() }
         if let custom = custom?.trimmingCharacters(in: .whitespaces), !custom.isEmpty {
             let parts = custom.split(separator: " ").map(String.init)
             return LoginShell.which(parts[0]).map { [$0] + parts.dropFirst() }
@@ -165,7 +166,21 @@ enum LSPHub {
         if let server = servers[id] { return server }
         guard !missing.contains(id) else { return nil }
         let custom = PluginStore.setting(LSPClientPlugin.pluginID, spec.setting)
+        let project = LSPProjectConfig.entry(root: root, server: spec.id)
         let server = LSPServer(root: root, language: language)
+        server.initializationOptions = project?.initializationOptions
+        server.projectSettings = project
+        server.configStamp = LSPProjectConfig.stamp(root: root)
+        server.onStall = { [weak server] in
+            guard let server, servers[id] === server else { return }
+            Toasts.post("\(server.displayName) が応答しません", message: "10秒以上返事がありません。再起動すると直ることがあります",
+                        actions: [("再起動", { restart(root: root) })])
+        }
+        server.onConfigChange = { [weak server] in
+            guard let server, servers[id] === server else { return }
+            Toasts.post("言語サーバーの設定が変わりました", message: "\(LSPProjectConfig.relativePath) を反映するには再起動します",
+                        actions: [("再起動", { restart(root: root) })])
+        }
         server.onNotification = { [weak server] method, params in
             if method == "textDocument/publishDiagnostics", let server { publish(params, from: server) }
         }
@@ -197,7 +212,7 @@ enum LSPHub {
         servers[id] = server
         let swift = spec.id == "swift"
         server.start {
-            guard let command = command(for: spec, custom: custom) else { return nil }
+            guard let command = command(for: spec, custom: custom, project: project) else { return nil }
             return swift ? command + SwiftWorkspace.arguments(root: root) : command
         }
         return server
@@ -253,6 +268,11 @@ enum LSPHub {
         }
         missing = missing.filter { !$0.hasSuffix(":" + path) }
         postFiles()
+    }
+
+    static func restart(root: URL) {
+        stopServers(root: root)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NotificationCenter.default.post(name: reopen, object: nil) }
     }
 
     static func postFiles() {
@@ -927,6 +947,119 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         }
     }
 
+    private func organizeImports() {
+        guard let doc, let textView = code?.textView else { return }
+        let provider = doc.server.capabilities["codeActionProvider"]
+        if let kinds = (provider as? [String: Any])?["codeActionKinds"] as? [String], !kinds.contains(where: { $0.hasPrefix("source") }) {
+            Toasts.post("この言語サーバーは import の整理に対応していません", in: textView.window)
+            return
+        }
+        guard provider != nil, provider as? Bool != false else {
+            Toasts.post("この言語サーバーは import の整理に対応していません", in: textView.window)
+            return
+        }
+        flush()
+        let text = doc.text as NSString
+        let params: [String: Any] = [
+            "textDocument": ["uri": doc.uri],
+            "range": ["start": LSPText.position(0, in: text), "end": LSPText.position(text.length, in: text)],
+            "context": ["diagnostics": [[String: Any]](), "only": ["source.organizeImports"], "triggerKind": 1] as [String: Any],
+        ]
+        doc.server.request("textDocument/codeAction", params) { [weak self, weak textView] result in
+            guard let self, let textView, let server = self.doc?.server else { return }
+            let actions = (result as? [[String: Any]] ?? []).filter { $0["disabled"] == nil && ($0["kind"] as? String ?? "source.organizeImports").hasPrefix("source.organizeImports") }
+            guard let action = actions.first else {
+                Toasts.post("整理する import はありません", in: textView.window)
+                return
+            }
+            self.perform(action, server: server, resolved: false)
+        }
+    }
+
+    private func callHierarchy() {
+        guard let doc, let textView = code?.textView, let params = params(at: textView.selectedRange().location) else { return }
+        guard doc.server.capabilities["callHierarchyProvider"] != nil, doc.server.capabilities["callHierarchyProvider"] as? Bool != false else {
+            Toasts.post("この言語サーバーは呼び出し階層に対応していません", in: textView.window)
+            return
+        }
+        doc.server.request("textDocument/prepareCallHierarchy", params) { [weak self, weak textView] result in
+            guard let self, let textView, let server = self.doc?.server else { return }
+            guard let item = (result as? [[String: Any]])?.first else {
+                Toasts.post("カーソルの位置に関数がありません", in: textView.window)
+                return
+            }
+            let name = item["name"] as? String ?? ""
+            var incoming: [(String, [String: Any])] = []
+            var outgoing: [(String, [String: Any])] = []
+            let group = DispatchGroup()
+            group.enter()
+            server.request("callHierarchy/incomingCalls", ["item": item]) { result in
+                incoming = (result as? [[String: Any]] ?? []).compactMap { Self.callTarget($0["from"]) }
+                group.leave()
+            }
+            group.enter()
+            server.request("callHierarchy/outgoingCalls", ["item": item]) { result in
+                outgoing = (result as? [[String: Any]] ?? []).compactMap { Self.callTarget($0["to"]) }
+                group.leave()
+            }
+            group.notify(queue: .main) { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                guard !incoming.isEmpty || !outgoing.isEmpty else {
+                    Toasts.post("「\(name)」の呼び出しは見つかりませんでした", in: textView.window)
+                    return
+                }
+                self.showCalls(name: name, incoming: incoming, outgoing: outgoing, in: textView)
+            }
+        }
+    }
+
+    private static func callTarget(_ item: Any?) -> (String, [String: Any])? {
+        guard let item = item as? [String: Any], let name = item["name"] as? String else { return nil }
+        let detail = item["detail"] as? String
+        return (detail.map { "\(name)　\($0)" } ?? name, item)
+    }
+
+    private func showCalls(name: String, incoming: [(String, [String: Any])], outgoing: [(String, [String: Any])], in textView: NSTextView) {
+        let menu = NSMenu()
+        func section(_ title: String, _ list: [(String, [String: Any])]) {
+            guard !list.isEmpty else { return }
+            let header = NSMenuItem(title: "\(title) \(list.count) 件", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for (label, item) in list.prefix(100) {
+                guard let url = LSPText.url(item["uri"] as? String),
+                      let range = (item["selectionRange"] as? [String: Any]) ?? (item["range"] as? [String: Any]),
+                      let target = resolve((url, range)) else { continue }
+                let entry = NSMenuItem(title: "\(label)　\(target.url.lastPathComponent):\(target.line)", action: #selector(referenceChosen(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = [target.url, NSValue(range: target.range)]
+                menu.addItem(entry)
+            }
+        }
+        section("「\(name)」を呼んでいる関数", incoming)
+        if !incoming.isEmpty, !outgoing.isEmpty { menu.addItem(.separator()) }
+        section("「\(name)」が呼んでいる関数", outgoing)
+        let caret = textView.firstRect(forCharacterRange: textView.selectedRange(), actualRange: nil)
+        let point = textView.window?.convertPoint(fromScreen: NSPoint(x: caret.minX, y: caret.minY)) ?? .zero
+        menu.popUp(positioning: nil, at: textView.convert(point, from: nil), in: textView)
+    }
+
+    private func openProjectConfig() {
+        guard let root else { return }
+        let file = LSPProjectConfig.url(root: root)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: file.path) {
+            do {
+                try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try LSPProjectConfig.template.write(to: file, atomically: true, encoding: .utf8)
+            } catch {
+                Toasts.post("設定ファイルを作れませんでした", message: error.localizedDescription, in: code?.textView.window)
+                return
+            }
+        }
+        editor?.reveal(file, range: NSRange(location: 0, length: 0))
+    }
+
     private func rename() {
         guard let doc, let textView = code?.textView else { return }
         let caret = textView.selectedRange().location
@@ -1118,14 +1251,16 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
             PaletteCommand(id: "lsp.rename", title: "LSP: 名前の変更", detail: "F2") { [weak self] in self?.rename() },
             PaletteCommand(id: "lsp.quickfix", title: "LSP: クイックフィックス", detail: "⌥↩") { [weak self] in self?.quickFix() },
             PaletteCommand(id: "lsp.workspaceSymbol", title: "LSP: ワークスペースのシンボルを検索") { [weak self] in self?.workspaceSymbol() },
+            PaletteCommand(id: "lsp.organizeImports", title: "LSP: import を整理") { [weak self] in self?.organizeImports() },
+            PaletteCommand(id: "lsp.callHierarchy", title: "LSP: 呼び出し階層") { [weak self] in self?.callHierarchy() },
+            PaletteCommand(id: "lsp.projectConfig", title: "LSP: プロジェクトの設定ファイルを開く") { [weak self] in self?.openProjectConfig() },
             PaletteCommand(id: "lsp.restart", title: "LSP: 言語サーバーを再起動") { [weak self] in self?.restart() },
         ]
     }
 
     private func restart() {
         guard let root else { return }
-        LSPHub.stopServers(root: root)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NotificationCenter.default.post(name: LSPHub.reopen, object: nil) }
+        LSPHub.restart(root: root)
     }
 
     func dismiss() {

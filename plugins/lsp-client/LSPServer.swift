@@ -153,6 +153,14 @@ final class LSPServer {
         return (capabilities["textDocumentSync"] as? [String: Any])?["change"] as? Int == 2
     }
     var onApplyEdit: (([String: Any]) -> Bool)?
+    var onStall: (() -> Void)?
+    var onConfigChange: (() -> Void)?
+    var initializationOptions: Any?
+    var projectSettings: LSPProjectEntry?
+    var configStamp: Date?
+    private var sent: [Int: Date] = [:]
+    private var stalled = false
+    private var watchdog: Timer?
 
     init(root: URL, language: String) {
         self.root = root
@@ -175,11 +183,26 @@ final class LSPServer {
         displayName = (executable as NSString).lastPathComponent.replacingOccurrences(of: "-langserver", with: "").capitalized
         guard connect(command) else { return false }
         sendInitialize()
+        startWatchdog()
         return true
     }
 
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self, !self.stopping else { return }
+            let stalledNow = LSPStall.isStalled(self.sent)
+            if stalledNow, !self.stalled { self.onStall?() }
+            self.stalled = stalledNow
+            if self.configStamp != LSPProjectConfig.stamp(root: self.root) {
+                self.configStamp = LSPProjectConfig.stamp(root: self.root)
+                self.onConfigChange?()
+            }
+        }
+    }
+
     private func sendInitialize() {
-        let params: [String: Any] = [
+        var params: [String: Any] = [
             "processId": ProcessInfo.processInfo.processIdentifier,
             "clientInfo": ["name": appName],
             "rootUri": root.absoluteString,
@@ -197,6 +220,7 @@ final class LSPServer {
                     "signatureHelp": ["signatureInformation": ["documentationFormat": ["plaintext"],
                                                                "parameterInformation": ["labelOffsetSupport": true]]],
                     "inlayHint": ["dynamicRegistration": false],
+                    "callHierarchy": ["dynamicRegistration": false],
                     "codeAction": [
                         "codeActionLiteralSupport": ["codeActionKind": ["valueSet": ["", "quickfix", "refactor", "refactor.extract",
                                                                                      "refactor.inline", "refactor.rewrite", "source",
@@ -209,11 +233,15 @@ final class LSPServer {
                 "workspace": ["configuration": true, "applyEdit": true, "workspaceEdit": ["documentChanges": true]],
             ],
         ]
+        if let initializationOptions { params["initializationOptions"] = initializationOptions }
         send(["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": params])
         handlers[0] = { [weak self] result in
             guard let self else { return }
             self.capabilities = (result as? [String: Any])?["capabilities"] as? [String: Any] ?? [:]
             self.send(["jsonrpc": "2.0", "method": "initialized", "params": [:] as [String: Any]])
+            if let settings = self.projectSettings?.settings {
+                self.send(["jsonrpc": "2.0", "method": "workspace/didChangeConfiguration", "params": ["settings": settings]])
+            }
             self.ready = true
             let pending = self.queued
             self.queued = []
@@ -259,11 +287,15 @@ final class LSPServer {
         let id = nextID
         nextID += 1
         handlers[id] = completion
-        whenReady { [weak self] in self?.send(["jsonrpc": "2.0", "id": id, "method": method, "params": params]) }
+        whenReady { [weak self] in
+            self?.sent[id] = Date()
+            self?.send(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
+        }
         return id
     }
 
     func cancel(_ id: Int) {
+        sent[id] = nil
         guard handlers.removeValue(forKey: id) != nil else { return }
         notify("$/cancelRequest", ["id": id])
     }
@@ -275,6 +307,8 @@ final class LSPServer {
     func stop() {
         guard !stopping else { return }
         stopping = true
+        watchdog?.invalidate()
+        watchdog = nil
         guard let transport, transport.isRunning else { return }
         request("shutdown", [:]) { [weak self] _ in
             self?.send(["jsonrpc": "2.0", "method": "exit"])
@@ -294,7 +328,9 @@ final class LSPServer {
             reply(id, to: method, params: message["params"])
         } else if let method {
             onNotification?(method, message["params"] as? [String: Any] ?? [:])
-        } else if let id = (message["id"] as? NSNumber)?.intValue, let handler = handlers.removeValue(forKey: id) {
+        } else if let id = (message["id"] as? NSNumber)?.intValue {
+            sent[id] = nil
+            guard let handler = handlers.removeValue(forKey: id) else { return }
             handler(message["error"] == nil ? message["result"] : nil)
         }
     }
@@ -303,8 +339,8 @@ final class LSPServer {
         let result: Any
         switch method {
         case "workspace/configuration":
-            let items = (params as? [String: Any])?["items"] as? [Any] ?? []
-            result = items.map { _ in NSNull() }
+            let items = (params as? [String: Any])?["items"] as? [[String: Any]] ?? []
+            result = items.map { projectSettings?.setting(section: $0["section"] as? String) ?? NSNull() }
         case "workspace/workspaceFolders":
             result = [["uri": root.absoluteString, "name": root.lastPathComponent]]
         case "workspace/applyEdit":
@@ -319,6 +355,9 @@ final class LSPServer {
     private func exited() {
         handlers.values.forEach { $0(nil) }
         handlers = [:]
+        sent = [:]
+        watchdog?.invalidate()
+        watchdog = nil
         if !stopping { onExit?() }
     }
 }

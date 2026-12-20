@@ -211,6 +211,8 @@ final class FixedLineHeights: NSObject, NSLayoutManagerDelegate {
 }
 
 final class CodeScrollView: NSScrollView {
+    private var lastInset: CGFloat = 0
+
     var gutter: NSView? {
         didSet {
             oldValue?.removeFromSuperview()
@@ -246,20 +248,35 @@ final class CodeScrollView: NSScrollView {
     override var backgroundColor: NSColor {
         didSet {
             wantsLayer = true
-            layer?.backgroundColor = backgroundColor.cgColor
+            layer?.backgroundColor = Settings.isTranslucent(.editor) ? nil : backgroundColor.cgColor
             paintGutter()
         }
+    }
+
+    override var isOpaque: Bool { Settings.isTranslucent(.editor) ? false : super.isOpaque }
+
+    override func updateLayer() {
+        super.updateLayer()
+        if Settings.isTranslucent(.editor) { layer?.backgroundColor = nil }
     }
 
     private func paintGutter() {
         guard let gutter else { return }
         gutter.wantsLayer = true
-        gutter.layer?.backgroundColor = backgroundColor.cgColor
+        gutter.layer?.backgroundColor = Settings.editorFill.cgColor
     }
 
     override func tile() {
         super.tile()
         (contentView as? CodeClipView)?.fitWidth()
+        let inset = contentView.contentInsets.left
+        if abs(inset - lastInset) > 0.5 {
+            var origin = contentView.bounds.origin
+            origin.x -= inset - lastInset
+            lastInset = inset
+            contentView.setBoundsOrigin(origin)
+            reflectScrolledClipView(contentView)
+        }
         guard let gutter else { return }
         let width = gutter.frame.width
         verticalScroller?.frame.origin.x -= width
@@ -351,11 +368,46 @@ final class CodeTextView: NSTextView {
 final class CodeClipView: NSClipView {
     private var fullWidth: CGFloat = 0
 
+    override var isOpaque: Bool { Settings.isTranslucent(.editor) ? false : super.isOpaque }
+
     private var reserved: CGFloat { (superview as? CodeScrollView)?.gutterWidth ?? 0 }
 
     override func setFrameSize(_ newSize: NSSize) {
         fullWidth = newSize.width
         super.setFrameSize(NSSize(width: max(newSize.width - reserved, 0), height: newSize.height))
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(updateMask), name: NSView.boundsDidChangeNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateMask), name: .settingsChanged, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        updateMask()
+    }
+
+    @objc private func updateMask() {
+        let inset = contentInsets.left
+        guard inset > 0, Settings.isTranslucent(.editor) else {
+            if layer?.mask != nil { layer?.mask = nil }
+            return
+        }
+        wantsLayer = true
+        let mask = layer?.mask ?? {
+            let made = CALayer()
+            made.backgroundColor = NSColor.black.cgColor
+            layer?.mask = made
+            return made
+        }()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.frame = NSRect(x: bounds.minX + inset, y: bounds.minY, width: max(bounds.width - inset, 0), height: bounds.height)
+        CATransaction.commit()
     }
 
     func fitWidth() {
@@ -429,8 +481,12 @@ enum CodeView {
 
     static func applySettings(_ textView: NSTextView, scroll: NSScrollView) {
         textView.font = Settings.font
-        textView.backgroundColor = Settings.background
-        scroll.backgroundColor = Settings.background
+        let fill = Settings.editorFill
+        let translucent = fill.alphaComponent < 1
+        textView.backgroundColor = fill
+        textView.drawsBackground = !translucent
+        scroll.backgroundColor = fill
+        scroll.drawsBackground = true
         textView.insertionPointColor = Settings.foreground
         textView.defaultParagraphStyle = Settings.paragraphStyle
         style(textView)

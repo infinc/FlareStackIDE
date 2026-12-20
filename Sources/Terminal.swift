@@ -670,8 +670,8 @@ final class TerminalView: NSView, NSTextInputClient {
     override func draw(_ dirtyRect: NSRect) {
         let defaultFg = NSColor.textColor
         let defaultBg = Settings.surfaceColor(.feed) ?? .textBackgroundColor
-        defaultBg.setFill()
-        dirtyRect.fill()
+        (Settings.isTranslucent(.feed) ? NSColor.clear : defaultBg).setFill()
+        dirtyRect.fill(using: .copy)
 
         let h = cellSize.height, w = cellSize.width
         let first = max(Int(dirtyRect.minY / h), 0)
@@ -1040,8 +1040,9 @@ final class TerminalPane: NSView {
     }
 
     @objc private func applyColors() {
-        paint(.feed)
+        paintAppearance(.feed)
         scroll.backgroundColor = Settings.surfaceColor(.feed) ?? .textBackgroundColor
+        scroll.drawsBackground = !Settings.isTranslucent(.feed)
         if window?.firstResponder === terminal { terminal.resetBlink() } else { terminal.needsDisplay = true }
     }
 
@@ -1165,6 +1166,7 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
     private let cwd: String
     private let bar: TabStrip
     private let container = NSView()
+    private let body = NSView()
     private let findBar = NSStackView()
     private let findField = NSSearchField()
     private let findStatus = NSTextField(labelWithString: "")
@@ -1205,11 +1207,20 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
         findBar.isHidden = true
         findField.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
+        body.translatesAutoresizingMaskIntoConstraints = false
+        body.wantsLayer = true
         addSubview(bar)
+        addSubview(body)
         addSubview(findBar)
         addSubview(container)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyColors), name: .settingsChanged, object: nil)
+        applyColors()
         NSLayoutConstraint.activate([
+            body.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: bottomAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -1227,6 +1238,11 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    @objc private func applyColors() {
+        paintAppearance(.feed)
+        body.layer?.backgroundColor = Settings.surfaceFill(.feed)?.cgColor
+    }
+
     private func makePane() -> TerminalPane {
         let pane = TerminalPane(cwd: cwd)
         pane.onExit = { [weak self, weak pane] in if let pane { self?.paneExited(pane) } }
@@ -1236,7 +1252,7 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
     func addSession() {
         counter += 1
         let pane = makePane()
-        let split = NSSplitView()
+        let split = BorderSplitView()
         split.isVertical = true
         split.dividerStyle = .thin
         split.translatesAutoresizingMaskIntoConstraints = false

@@ -147,7 +147,13 @@ final class LineNumberRuler: NSRulerView {
 
     static var textColor: NSColor { PluginStore.color(pluginID, "textColor") ?? Settings.foreground.withAlphaComponent(0.5) }
 
-    static var backgroundColor: NSColor { PluginStore.color(pluginID, "background") ?? Settings.background }
+    static var backgroundColor: NSColor {
+        let custom = PluginStore.color(pluginID, "background")
+        guard PluginStore.setting(pluginID, "backgroundTransparent") == "true" else { return custom ?? Settings.background }
+        let percent = PluginStore.setting(pluginID, "backgroundTransparency").flatMap(Double.init) ?? 50
+        let base = custom ?? Settings.surfaceColor(.editor) ?? .textBackgroundColor
+        return base.withAlphaComponent(1 - CGFloat(min(max(percent, 0), 100)) / 100)
+    }
 
     static var numberFont: NSFont { .monospacedDigitSystemFont(ofSize: max(Settings.fontSize - 2, 9), weight: .regular) }
 
@@ -170,18 +176,18 @@ final class LineNumberRuler: NSRulerView {
 
     private func lineStarts() -> [Int] { textView.map(LineIndex.starts(of:)) ?? [0] }
 
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { Self.backgroundColor.alphaComponent >= 1 }
 
     override func draw(_ dirtyRect: NSRect) {
         Self.backgroundColor.setFill()
-        bounds.fill()
+        bounds.fill(using: .copy)
         drawHashMarksAndLabels(in: dirtyRect)
     }
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
         Self.backgroundColor.setFill()
-        bounds.fill()
+        bounds.fill(using: .copy)
         Self.drawSeparator(in: bounds)
 
         let starts = lineStarts()

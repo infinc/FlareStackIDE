@@ -21,7 +21,21 @@ Python・JavaScript・TypeScript・Swift・Go・Rust・C / C++・Java・HTML・�
 | `$0` | 最後にカーソルを置く場所 |
 | `\n` / `\t` / `\\` | 改行 / タブ / `\` そのもの（設定の入力欄） |
 
+## プロジェクトのスニペット
+
+プロジェクトの `.flarestack/snippets.json` に、同梱のものと同じ形式で書くと、そのプロジェクトを開いているときだけ使えます（チームで共有できます）。同じトリガーなら、自分のスニペット → プロジェクト → 同梱の順に優先します。
+
+```json
+[
+  { "trigger": "log", "languages": ["swift"], "body": "print(\"$1\")$0" }
+]
+```
+
 ## 更新履歴
+
+### v1.9
+
+- プロジェクトの `.flarestack/snippets.json` を読むように
 
 ### v1.8
 

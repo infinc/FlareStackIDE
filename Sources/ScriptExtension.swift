@@ -300,7 +300,9 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     }
 
     func applySettings() {
-        preview.underPageBackgroundColor = Settings.background
+        let translucent = Settings.isTranslucent(.editor)
+        preview.setValue(!translucent, forKey: "drawsBackground")
+        preview.underPageBackgroundColor = translucent ? .clear : Settings.background
         floating = PluginStore.setting(id, "barTransparent") == "true"
         minimize = PluginStore.setting(id, "barMinimize") == "true"
         corner = PluginStore.setting(id, "barPosition").flatMap(FloatCorner.init) ?? .bottomRight

@@ -29,7 +29,7 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "test-runner",
@@ -41,7 +41,7 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "code-scanner",
@@ -53,18 +53,18 @@
     "fileExtensions": [],
     "category": "言語・補完",
     "permissions": ["process", "files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "lines",
     "name": "Lines",
-    "version": "1.15",
+    "version": "1.16",
     "author": "FlareStackIDE",
     "symbol": "list.number",
     "summary": "ファイル編集画面の左側に行数を表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "light-editor",
@@ -77,7 +77,7 @@
     "requires": ["lines"],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "web-feed",
@@ -89,7 +89,7 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "interpolate-code",
@@ -100,7 +100,7 @@
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "interpolate-variable",
@@ -111,7 +111,7 @@
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
     "fileExtensions": [],
     "category": "言語・補完",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "file-tab-cleaner",
@@ -122,7 +122,7 @@
     "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "shortcut",
@@ -133,7 +133,7 @@
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
     "fileExtensions": [],
     "category": "実行・ツール",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "terminal-copy",
@@ -158,7 +158,7 @@
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["clipboard"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "scroll-assistant",
@@ -169,18 +169,18 @@
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "snippets",
     "name": "Snippets",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "text.insert",
     "summary": "トリガーの単語と Tab で定型文を展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "code-folding",
@@ -192,7 +192,7 @@
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "bookmarks",
@@ -204,7 +204,7 @@
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "git-actions",
@@ -216,7 +216,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "git-blame",
@@ -228,7 +228,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "picture-video-viewer",
@@ -239,7 +239,7 @@
     "summary": "写真と動画をファイル編集画面で表示",
     "fileExtensions": ["jpg", "jpeg", "png", "gif", "svg", "webp", "bmp", "tif", "tiff", "heic", "ico", "mp4", "m4v", "mov", "avi"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "pdf-viewer",
@@ -250,7 +250,7 @@
     "summary": "PDF をファイル編集画面で表示",
     "fileExtensions": ["pdf"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "multi-cursor",
@@ -262,7 +262,7 @@
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "help-me",
@@ -285,7 +285,7 @@
     "summary": "今いる関数やクラスの行を上端に固定",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "color-preview",
@@ -296,7 +296,7 @@
     "summary": "色の図・RGB・16進数で色を作り、値をコピー",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "csv-viewer",
@@ -308,7 +308,7 @@
     "fileExtensions": ["csv", "tsv"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "emmet",
@@ -319,7 +319,7 @@
     "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "word-highlight",
@@ -342,7 +342,7 @@
     "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "session-restore",
@@ -353,7 +353,7 @@
     "summary": "終了時に開いていたタブとカーソル位置を次回の起動時に復元",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "scratch-pad",
@@ -364,7 +364,7 @@
     "summary": "左の大タブのメモボタンから保存しない一時的なメモを開く",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "merge-resolver",
@@ -376,7 +376,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process", "files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "diff-viewer",
@@ -388,7 +388,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "http-client",
@@ -400,19 +400,19 @@
     "fileExtensions": ["http", "rest"],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "lsp-client",
     "name": "LSP Client",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "brain",
     "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
     "fileExtensions": [],
     "category": "言語・補完",
     "permissions": ["process", "files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "hex-viewer",
@@ -423,7 +423,7 @@
     "summary": "テキストとして開けないファイルを16進数で表示",
     "fileExtensions": [],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "zen-mode",
@@ -446,7 +446,7 @@
     "summary": "インデントの深さごとに縦の線を引く",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "sqlite-viewer",
@@ -458,7 +458,7 @@
     "fileExtensions": ["sqlite", "sqlite3", "db", "db3", "s3db", "sl3"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "font-preview",
@@ -469,7 +469,7 @@
     "summary": "フォントファイルの見本・文字・グリフを表示",
     "fileExtensions": ["ttf", "otf", "ttc", "otc", "dfont", "woff", "woff2"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "comment-toggle",
@@ -492,7 +492,7 @@
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "diagram-preview",
@@ -503,7 +503,7 @@
     "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",
     "fileExtensions": ["mmd", "mermaid"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "html-preview",
@@ -515,7 +515,7 @@
     "fileExtensions": ["html", "htm", "xhtml"],
     "category": "ビューア",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "env-editor",
@@ -527,7 +527,7 @@
     "fileExtensions": [],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "debugger",
@@ -540,7 +540,7 @@
     "requires": ["lines"],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "remote-ssh",
@@ -552,7 +552,7 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 7
+    "apiVersion": 9
   },
   {
     "id": "word-count",

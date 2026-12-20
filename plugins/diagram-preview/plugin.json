@@ -9,7 +9,7 @@
   "category": "ビューア",
   "loadOnOpen": true,
   "files": ["plugin.dylib", "mermaid.min.js", "README.md"],
-  "apiVersion": 7,
+  "apiVersion": 9,
   "hashes": {
     "README.md": "4bd7fb5cf8409ce32aba0bb6d454e7741def7e0616dcba5c8f9ff32c8a25c88b",
     "mermaid.min.js": "a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e",

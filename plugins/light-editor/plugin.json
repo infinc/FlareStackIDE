@@ -10,7 +10,7 @@
   "permissions": ["files"],
   "requires": ["lines"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 7,
+  "apiVersion": 9,
   "hashes": {
     "README.md": "8bc04eb297532992e498ffbb6aefb59974ef8d6df4bffa042b881706a65a85d2",
     "plugin.dylib": "3cf2924ecb3f36ea83f270ca42bf70507f6ed8a74a5f1951446034f8d8a4056b"

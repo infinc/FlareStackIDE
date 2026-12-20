@@ -17,7 +17,10 @@ enum ProjectAddMode: String, CaseIterable {
 }
 
 enum Surface: String, CaseIterable {
-    case editor, feed, midTab, bigTab
+    case editor, feed, midTab, bigTab, border
+
+    static var allCases: [Surface] { [.editor, .feed, .midTab, .bigTab] }
+    static var selectable: [Surface] { allCases + [.border] }
 
     var title: String {
         switch self {
@@ -25,6 +28,7 @@ enum Surface: String, CaseIterable {
         case .feed: return "フィード"
         case .midTab: return "中タブ"
         case .bigTab: return "大タブ"
+        case .border: return "枠線"
         }
     }
 
@@ -34,16 +38,20 @@ enum Surface: String, CaseIterable {
         case .feed: return "ディレクトリ・プラグイン・ターミナル・Git の中身"
         case .midTab: return "「ディレクトリ」「ターミナル」の見出しや、ファイルのタブ列"
         case .bigTab: return "一番上のバーと一番左のアイコン列"
+        case .border: return "フィード・編集画面・タブなど、ウィンドウの境目の線"
         }
     }
 
     fileprivate var key: String { self == .editor ? "Editor.Background" : "Surface.\(rawValue)" }
+    fileprivate var transparencyOnKey: String { key + ".TransparencyOn" }
+    fileprivate var transparencyKey: String { key + ".Transparency" }
 
     var systemColor: NSColor {
         switch self {
         case .editor: return .textBackgroundColor
         case .feed: return .controlBackgroundColor
         case .midTab, .bigTab: return .windowBackgroundColor
+        case .border: return .separatorColor
         }
     }
 }
@@ -102,6 +110,28 @@ enum Settings {
     static func setSurfaceHex(_ hex: String, for surface: Surface) { set(hex, surface.key) }
 
     static func surfaceColor(_ surface: Surface) -> NSColor? { NSColor(hex: surfaceHex(surface)) }
+
+    static func transparencyOn(_ surface: Surface) -> Bool { value(surface.transparencyOnKey, false) }
+
+    static func setTransparencyOn(_ on: Bool, for surface: Surface) { set(on, surface.transparencyOnKey) }
+
+    static func transparency(_ surface: Surface) -> Int { min(max(value(surface.transparencyKey, 50), 0), 100) }
+
+    static func setTransparency(_ percent: Int, for surface: Surface) { set(min(max(percent, 0), 100), surface.transparencyKey) }
+
+    static func surfaceAlpha(_ surface: Surface) -> CGFloat {
+        transparencyOn(surface) ? 1 - CGFloat(transparency(surface)) / 100 : 1
+    }
+
+    static func isTranslucent(_ surface: Surface) -> Bool { surfaceAlpha(surface) < 1 }
+
+    static var anyTranslucent: Bool { Surface.allCases.contains(where: isTranslucent) }
+
+    static func surfaceFill(_ surface: Surface) -> NSColor? {
+        let alpha = surfaceAlpha(surface)
+        guard alpha < 1 else { return surfaceColor(surface) }
+        return (surfaceColor(surface) ?? surface.systemColor).withAlphaComponent(alpha)
+    }
 
     static var themeIndex: Int? {
         guard defaults.object(forKey: paletteKey) == nil else { return nil }
@@ -330,7 +360,8 @@ enum Settings {
 
     private static let editorKeys: [String] = ["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap",
                                                "Toast.Duration", "Toast.Size", "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height",
-                                               "BigTab.Width", "Accent.Enabled", "Accent.Color"] + Surface.allCases.map(\.key)
+                                               "BigTab.Width", "Accent.Enabled", "Accent.Color"] + Surface.selectable.map(\.key)
+        + Surface.selectable.flatMap { [$0.transparencyOnKey, $0.transparencyKey] }
 
     static func resetEditor() {
         editorKeys.forEach { defaults.removeObject(forKey: $0) }
@@ -354,7 +385,11 @@ enum Settings {
         NSFont(name: fontName, size: fontSize) ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
 
-    static var background: NSColor { surfaceColor(.editor) ?? .textBackgroundColor }
+    static var background: NSColor { editorFill }
+
+    static var borderColor: NSColor { surfaceFill(.border) ?? .separatorColor }
+
+    static var editorFill: NSColor { surfaceFill(.editor) ?? .textBackgroundColor }
 
     static var editorIsDark: Bool {
         if let color = surfaceColor(.editor) { return color.isDark }
