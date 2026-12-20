@@ -2,6 +2,7 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
     private var splash: NSWindow?
+    private var splashMonitor: Any?
     private var mainWindow: NSWindow?
     private let welcome = WelcomeViewController()
     private var editors: [EditorWindowController] = []
@@ -16,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         PluginGuard.install()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Recovery.offer(); Updater.reportRestored() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { LocalHistory.pruneAll() }
         ButtonHover.install()
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { _ in MenuKeys.apply() }
         EditorWindowController.installSplitHooks()
@@ -41,18 +44,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
             PluginStore.refreshCatalog()
             NativePlugins.prewarm()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.splash?.orderOut(nil)
-            self?.splash = nil
-            guard let self else { return }
-            self.showMainWindow()
-            self.launched = true
-            RelaunchSession.restore(RelaunchSession.take()) { self.openEditor($0) }
-            PluginStore.startPeriodicCheck()
-            let urls = self.pendingURLs
-            self.pendingURLs = []
-            urls.forEach(self.openFromFinder)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishLaunch() }
+    }
+
+    private func finishLaunch() {
+        guard !launched else { return }
+        if let monitor = splashMonitor { NSEvent.removeMonitor(monitor) }
+        splashMonitor = nil
+        splash?.orderOut(nil)
+        splash = nil
+        showMainWindow()
+        launched = true
+        RelaunchSession.restore(RelaunchSession.take()) { self.openEditor($0) }
+        PluginStore.startPeriodicCheck()
+        let urls = pendingURLs
+        pendingURLs = []
+        urls.forEach(openFromFinder)
     }
 
     @objc private func appUpdateChanged() {
@@ -116,6 +123,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         splash = window
+        splashMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+            self?.finishLaunch()
+            return event
+        }
     }
 
     private func showMainWindow() {
@@ -269,7 +280,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
             guard let self, let editor else { return }
             ProjectStore.touch(target)
             self.welcome.reload()
-            self.openEditor(target, tabbedWith: newWindow ? nil : editor.window, separate: newWindow)
+            if newWindow {
+                self.openEditor(target, separate: true)
+                return
+            }
+            if let window = editor.window, let error = editor.saveAll() {
+                NSAlert(error: error).beginSheetModal(for: window)
+                return
+            }
+            let old = editor.window
+            self.openEditor(target)
+            if self.editors.contains(where: { $0 === editor }), old?.isVisible == true { old?.close() }
         }
         editors.append(editor)
         if let host, let window = editor.window {
@@ -400,6 +421,7 @@ func buildMainMenu() -> NSMenu {
                                    keyEquivalent: CommandPalette.defaultKey)
     palette.keyEquivalentModifierMask = CommandPalette.defaultModifiers
     CommandPalette.menuItem = palette
+    viewMenu.addItem(withTitle: "シンボルへ移動…", action: #selector(EditorWindowController.showSymbolSearch(_:)), keyEquivalent: "t")
     viewMenu.addItem(.separator())
     viewMenu.addItem(withTitle: "分割を上下 / 左右に切り替え", action: #selector(EditorWindowController.toggleSplitOrientation(_:)), keyEquivalent: "")
     viewMenu.addItem(withTitle: "今のファイルを新しい分割で開く", action: #selector(EditorWindowController.splitCurrentFile(_:)), keyEquivalent: "")
@@ -411,6 +433,7 @@ func buildMainMenu() -> NSMenu {
 
     let helpMenu = NSMenu(title: "ヘルプ")
     helpMenu.addItem(withTitle: "キーボードショートカット", action: #selector(EditorWindowController.showShortcuts(_:)), keyEquivalent: "")
+    helpMenu.addItem(withTitle: "診断情報をコピー", action: #selector(Diagnostics.copyReport(_:)), keyEquivalent: "").target = Diagnostics.shared
 
     for (title, submenu) in [(appName, appMenu), ("ファイル", fileMenu), ("編集", editMenu), ("表示", viewMenu), ("ヘルプ", helpMenu)] {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")

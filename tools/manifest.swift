@@ -153,6 +153,14 @@ for id in catalogIDs {
 let indexText = "[\n" + entries.joined(separator: ",\n") + "\n]\n"
 try! indexText.write(to: indexURL, atomically: true, encoding: .utf8)
 sign(Data(indexText.utf8), to: plugins.appendingPathComponent("index.sig"))
+let metaURL = plugins.appendingPathComponent("index.meta.json")
+let indexHash = sha256(Data(indexText.utf8))
+let existingMeta = (try? Data(contentsOf: metaURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+if existingMeta?["indexSha256"] as? String != indexHash {
+    let sequence = max((existingMeta?["sequence"] as? Int ?? 0) + 1, Int(Date().timeIntervalSince1970))
+    try! "{\n  \"sequence\": \(sequence),\n  \"indexSha256\": \"\(indexHash)\"\n}\n".write(to: metaURL, atomically: true, encoding: .utf8)
+}
+sign(try! Data(contentsOf: metaURL), to: plugins.appendingPathComponent("index.meta.sig"))
 print(signer == nil ? "manifest: \(manifests.count) 件（署名なし）" : "manifest: \(manifests.count) 件に署名")
 
 func git(_ arguments: [String]) -> String? {

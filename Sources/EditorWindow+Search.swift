@@ -16,8 +16,8 @@ extension EditorWindowController {
                 }
                 let alert = NSAlert()
                 alert.messageText = "\(count) 件を置換しますか？"
-                alert.informativeText = plan.prefix(12).map { "・\(self.relativePath($0.url))（\($0.count) 件）" }.joined(separator: "\n")
-                    + (plan.count > 12 ? "\n…ほか \(plan.count - 12) ファイル" : "")
+                alert.informativeText = "\(plan.count) ファイルの差分を確認してください。"
+                alert.accessoryView = self.diffView(ProjectSearch.diffPreview(plan, name: { self.relativePath($0) }))
                 alert.addButton(withTitle: "置換")
                 alert.addButton(withTitle: "キャンセル")
                 alert.beginSheetModal(for: window) { response in
@@ -26,6 +26,31 @@ extension EditorWindowController {
                 }
             }
         }
+    }
+
+    private func diffView(_ lines: [ProjectSearch.DiffLine]) -> NSView {
+        let text = NSMutableAttributedString()
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        for line in lines {
+            let color: NSColor
+            switch line.kind {
+            case .file: color = .labelColor
+            case .removed: color = .systemRed
+            case .added: color = .systemGreen
+            }
+            let face = line.kind == .file ? NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold) : font
+            text.append(NSAttributedString(string: line.text + "\n", attributes: [.font: face, .foregroundColor: color]))
+        }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 260))
+        let textView = NSTextView(frame: scroll.bounds)
+        textView.isEditable = false
+        textView.textContainerInset = NSSize(width: 6, height: 6)
+        textView.autoresizingMask = [.width]
+        textView.textStorage?.setAttributedString(text)
+        scroll.documentView = textView
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        return scroll
     }
 
     private func applyReplacements(_ plan: [ProjectSearch.Replacement], count: Int) {

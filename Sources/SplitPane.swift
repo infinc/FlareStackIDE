@@ -319,7 +319,9 @@ final class CodeTextView: NSTextView {
 
     override func insertTab(_ sender: Any?) {
         guard let unit = editorConfigIndent, unit != "\t" else { return super.insertTab(sender) }
-        let column = (string as NSString).substring(to: selectedRange().location).split(separator: "\n", omittingEmptySubsequences: false).last?.count ?? 0
+        let text = codeText, caret = selectedRange().location
+        let lineStart = text.lineRange(for: NSRange(location: caret, length: 0)).location
+        let column = text.substring(with: NSRange(location: lineStart, length: caret - lineStart)).count
         insertText(String(repeating: " ", count: unit.count - column % unit.count), replacementRange: selectedRange())
     }
 
@@ -960,7 +962,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
         addons.each { $0.textChanged() }
         if highlighter != nil { scheduleRecolor() }
         guard let current, current.editable else { return }
-        ext?.update(text: textView.string)
+        if let ext, (ext as? ScriptExtension)?.needsText != false { ext.update(text: textView.string) }
         if Settings.autosaveImmediate {
             current.scheduleSave(prepare: { [weak self, weak current] in
                 if let self, let current, self.current === current { self.storeCurrent() }

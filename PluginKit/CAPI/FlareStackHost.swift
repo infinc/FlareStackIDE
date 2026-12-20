@@ -85,6 +85,14 @@ enum Host {
         return json.withCString { call($0) } == 0
     }
 
+    @discardableResult
+    static func setRangeMarks(_ marks: [(location: Int, length: Int)], color: String, alpha: Double = 0.3, publishLines: Bool = false) -> Bool {
+        guard let call = function("set_range_marks", as: (@convention(c) (UnsafePointer<CChar>?, Int32) -> Int32).self) else { return false }
+        let list = marks.map { ["location": $0.location, "length": $0.length, "color": color, "alpha": alpha] as [String: Any] }
+        let json = (try? JSONSerialization.data(withJSONObject: list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return json.withCString { call($0, publishLines ? 1 : 0) } == 0
+    }
+
     static func perform(_ action: String) -> Int32 {
         guard let call = function("perform", as: (@convention(c) (UnsafePointer<CChar>?) -> Int32).self) else { return -1 }
         return action.withCString { call($0) }

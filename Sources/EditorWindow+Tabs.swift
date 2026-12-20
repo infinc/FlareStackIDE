@@ -65,8 +65,9 @@ extension EditorWindowController {
     func updateFormat() {
         guard let current, selectedURL == current.url else { return formatButton.isHidden = true }
         formatButton.isHidden = false
+        MixedLineEndings.mark(textView)
         let label = !current.editable ? L("文字コード不明")
-            : current.text.contains("\r") ? "\(current.format.encoding.short) · \(L("混在"))" : current.format.label
+            : current.text.utf8.contains(13) ? "\(current.format.encoding.short) · \(L("混在"))" : current.format.label
         formatButton.attributedTitle = NSAttributedString(string: label, attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: Settings.accent ?? NSColor.secondaryLabelColor])
     }
@@ -78,6 +79,27 @@ extension EditorWindowController {
         cloudButton.toolTip = (!dirty ? (Settings.autosaveEnabled ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
         cloudButton.setAccessibilityLabel(cloudButton.toolTip)
         window?.isDocumentEdited = dirty
+        updateSaveLabel(dirty: dirty)
+    }
+
+    private func updateSaveLabel(dirty: Bool) {
+        saveFlash?.cancel()
+        if dirty {
+            wasDirty = true
+            saveLabel.stringValue = Settings.autosaveEnabled ? "保存中…" : "未保存"
+            saveLabel.textColor = .systemOrange
+            saveLabel.isHidden = false
+        } else if wasDirty {
+            wasDirty = false
+            saveLabel.stringValue = "保存しました"
+            saveLabel.textColor = .systemGreen
+            saveLabel.isHidden = false
+            let hide = DispatchWorkItem { [weak self] in self?.saveLabel.isHidden = true }
+            saveFlash = hide
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: hide)
+        } else {
+            saveLabel.isHidden = true
+        }
     }
 
     @discardableResult
@@ -127,6 +149,7 @@ extension EditorWindowController {
         if let focused = window?.firstResponder as? NSTextView, focused.isEditable,
            let url = focused === textView ? current?.url : splitPanes.first(where: { $0.textView === focused })?.fileURL {
             focused.cleanUpForSave(file: url)
+            if focused === textView { confirmMixedLineEndings() }
         }
         autosave()
     }

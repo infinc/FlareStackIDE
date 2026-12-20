@@ -11,7 +11,7 @@
   "settings": [
     { "key": "acceptKey", "title": "補完するキー", "type": "choice", "options": ["Tab", "Enter"], "default": "Tab" }
   ],
-  "apiVersion": 6,
+  "apiVersion": 7,
   "hashes": {
     "README.md": "174fcbce79e65dd56e794038ae6a5fd33aa31c7f103e81a2cb0a33d6f931fba8",
     "plugin.dylib": "b0a43a0b6731f43ca0c9deed5c0ef126370a06715d330b8d74b584f01dcce89c"

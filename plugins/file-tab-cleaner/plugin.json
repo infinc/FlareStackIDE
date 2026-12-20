@@ -8,7 +8,7 @@
   "fileExtensions": [],
   "category": "ウィンドウ・タブ",
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 6,
+  "apiVersion": 7,
   "hashes": {
     "README.md": "2c91fd01b259ab002150fc9becd07b42f2c616657952a12e0496699118ca067b",
     "plugin.dylib": "d8196fd209e07d9ee005ce6de19e534a6ec7e34c6214d7dca1117f69d16e838f"

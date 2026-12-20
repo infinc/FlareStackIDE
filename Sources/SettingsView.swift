@@ -112,6 +112,9 @@ final class PreferencesView: NSView {
     private let widthLabel = NSTextField(labelWithString: "")
     private let languagePopup = NSPopUpButton()
     private var loading = false
+    private var baseline = Settings.editorSnapshot()
+    private var rebase = true
+    private let undo = NSButton(title: "変更を取り消す", target: nil, action: nil)
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 660, height: 470))
@@ -127,8 +130,15 @@ final class PreferencesView: NSView {
         reset.bezelStyle = .rounded
         reset.translatesAutoresizingMaskIntoConstraints = false
         reset.identifier = SettingsIndex.identifier("すべて初期値に戻す")
+        undo.target = self
+        undo.action = #selector(undoClicked)
+        undo.bezelStyle = .rounded
+        undo.isEnabled = false
+        undo.translatesAutoresizingMaskIntoConstraints = false
+        undo.identifier = SettingsIndex.identifier("変更を取り消す")
         addSubview(tabs)
         addSubview(reset)
+        addSubview(undo)
         let search = SettingsSearchBox(overlayIn: self)
         addSubview(search)
         search.onPick = { [weak self, weak tabs] entry in
@@ -148,6 +158,8 @@ final class PreferencesView: NSView {
             reset.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8),
             reset.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
             reset.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+            undo.trailingAnchor.constraint(equalTo: reset.leadingAnchor, constant: -8),
+            undo.centerYAnchor.constraint(equalTo: reset.centerYAnchor),
             search.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
             search.centerYAnchor.constraint(equalTo: reset.centerYAnchor),
         ])
@@ -156,6 +168,27 @@ final class PreferencesView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowClosed), name: NSWindow.willCloseNotification, object: window)
+    }
+
+    @objc private func windowBecameKey() {
+        guard rebase else { return }
+        rebase = false
+        baseline = Settings.editorSnapshot()
+        undo.isEnabled = false
+    }
+
+    @objc private func windowClosed() { rebase = true }
+
+    @objc private func undoClicked() {
+        Settings.restoreEditor(baseline)
+        undo.isEnabled = false
+    }
 
     private static func label(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
@@ -356,9 +389,10 @@ final class PreferencesView: NSView {
     }
 
     private func bigTabPane() -> NSView {
+        heightSlider.action = #selector(bigTabHeightChanged)
+        widthSlider.action = #selector(bigTabWidthChanged)
         for (slider, label) in [(heightSlider, heightLabel), (widthSlider, widthLabel)] {
             slider.target = self
-            slider.action = #selector(bigTabChanged)
             slider.isContinuous = true
             slider.widthAnchor.constraint(equalToConstant: 220).isActive = true
             label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
@@ -414,6 +448,7 @@ final class PreferencesView: NSView {
         widthSlider.doubleValue = Double(Settings.bigTabWidth)
         widthLabel.stringValue = "\(Int(Settings.bigTabWidth)) pt"
         languagePopup.selectItem(at: AppLanguage.allCases.firstIndex(of: L10n.language) ?? 0)
+        undo.isEnabled = !NSDictionary(dictionary: baseline).isEqual(to: Settings.editorSnapshot())
     }
 
     private func loadColor() {
@@ -502,9 +537,13 @@ final class PreferencesView: NSView {
         Settings.terminalCursorBar = cursorShape.selectedSegment == 1
     }
 
-    @objc private func bigTabChanged() {
+    @objc private func bigTabHeightChanged() {
         guard !loading else { return }
         Settings.bigTabHeight = CGFloat(heightSlider.doubleValue.rounded())
+    }
+
+    @objc private func bigTabWidthChanged() {
+        guard !loading else { return }
         Settings.bigTabWidth = CGFloat(widthSlider.doubleValue.rounded())
     }
 

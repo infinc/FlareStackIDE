@@ -97,6 +97,12 @@ final class PTY {
         _ = ioctl(fd, TIOCSWINSZ, &size)
     }
 
+    var foregroundBusy: Bool {
+        guard fd >= 0, pid > 0 else { return false }
+        let group = tcgetpgrp(fd)
+        return group > 0 && group != pid
+    }
+
     func terminate() {
         guard fd >= 0 else { return }
         kill(pid, SIGHUP)
@@ -152,6 +158,8 @@ final class TerminalEmulator {
     private(set) var appCursor = false
     private(set) var bracketedPaste = false
     var onReply: ((String) -> Void)?
+    var onCommandDone: ((Int?) -> Void)?
+    private var oscText = ""
 
     private var style = TermStyle()
     private var wrapPending = false
@@ -215,9 +223,15 @@ final class TerminalEmulator {
         case .charset:
             state = .ground
         case .osc:
-            if v == 0x07 { state = .ground } else if v == 0x1B { state = .oscEscape }
+            if v == 0x07 {
+                finishOSC()
+            } else if v == 0x1B {
+                state = .oscEscape
+            } else if oscText.count < 64 {
+                oscText.unicodeScalars.append(s)
+            }
         case .oscEscape:
-            state = .ground
+            finishOSC()
         case .csi:
             if v == 0x1B { state = .escape; return }
             if (0x40...0x7E).contains(v) {
@@ -227,6 +241,14 @@ final class TerminalEmulator {
                 params.unicodeScalars.append(s)
             }
         }
+    }
+
+    private func finishOSC() {
+        state = .ground
+        defer { oscText = "" }
+        guard oscText.hasPrefix("133;D") else { return }
+        let parts = oscText.split(separator: ";", omittingEmptySubsequences: false)
+        onCommandDone?(parts.count > 2 ? Int(parts[2]) : nil)
     }
 
     private func ground(_ s: Unicode.Scalar) {
@@ -245,7 +267,7 @@ final class TerminalEmulator {
         state = .ground
         switch s {
         case "[": state = .csi; params = ""
-        case "]": state = .osc
+        case "]": state = .osc; oscText = ""
         case "(", ")", "*", "+": state = .charset
         case "7": saved = (cx, cy, style)
         case "8": restoreCursor()
@@ -534,9 +556,17 @@ final class TerminalView: NSView, NSTextInputClient {
                 self.blinkTimer = nil
                 return
             }
+            guard self.window?.isKeyWindow == true else {
+                if !self.blinkOn {
+                    self.blinkOn = true
+                    self.setNeedsDisplay(self.cursorRect)
+                }
+                return
+            }
             self.blinkOn.toggle()
             self.setNeedsDisplay(self.cursorRect)
         }
+        blinkTimer?.tolerance = 0.1
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -823,6 +853,7 @@ struct TerminalLink: Equatable {
     let column: Int?
     let row: Int
     let cols: Range<Int>
+    var url: URL? = nil
 }
 
 extension TerminalView {
@@ -831,6 +862,27 @@ extension TerminalView {
         #"([^\s:()"'<>|,]+\.[A-Za-z0-9]+)\((\d+),(\d+)\)"#,
         #"([^\s:()"'<>|,]*[A-Za-z0-9_][^\s:()"'<>|,]*):(\d+)(?::(\d+))?"#,
     ].map { try! NSRegularExpression(pattern: $0) }
+
+    private static let urlPattern = try! NSRegularExpression(pattern: #"https?://[^\s<>"'`]+"#)
+
+    static func trimmedURLLength(_ text: String) -> Int {
+        var end = text.endIndex
+        while end > text.startIndex, let last = text[..<end].last, ".,;:!?)]}".contains(last) {
+            if last == ")", text[..<end].filter({ $0 == "(" }).count >= text[..<end].filter({ $0 == ")" }).count { break }
+            end = text.index(before: end)
+        }
+        return text[..<end].utf16.count
+    }
+
+    static func urlLinkRanges(in text: String) -> [(range: NSRange, url: URL)] {
+        let ns = text as NSString
+        return urlPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            let raw = ns.substring(with: match.range)
+            let length = trimmedURLLength(raw)
+            guard length > 8, let url = URL(string: (raw as NSString).substring(to: length)) else { return nil }
+            return (NSRange(location: match.range.location, length: length), url)
+        }
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -877,6 +929,10 @@ extension TerminalView {
             columns += Array(repeating: x, count: cell.ch.utf16.count)
         }
         let ns = text as NSString
+        for (range, url) in Self.urlLinkRanges(in: text) where NSMaxRange(range) <= columns.count {
+            let cols = columns[range.location]..<(columns[NSMaxRange(range) - 1] + 1)
+            if cols.contains(col) { return TerminalLink(path: url.absoluteString, line: 0, column: nil, row: row, cols: cols, url: url) }
+        }
         for regex in Self.linkPatterns {
             for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 let range = match.range
@@ -895,6 +951,11 @@ extension TerminalView {
     }
 
     private func openLink(_ link: TerminalLink) {
+        if let url = link.url {
+            setHover(nil)
+            NSWorkspace.shared.open(url)
+            return
+        }
         guard let editor = window?.windowController as? EditorWindowController,
               let url = resolve(link.path, root: editor.baseDirectory) else { return NSSound.beep() }
         setHover(nil)
@@ -929,8 +990,17 @@ extension TerminalView {
     }
 }
 
+private final class PassThroughLabel: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class TerminalPane: NSView {
     let terminal = TerminalView()
+    private let badge = PassThroughLabel(labelWithString: "")
+    private var commandStart: Date?
+    private var lastExitCode: Int?
+    private var badgeTimer: Timer?
+    private var badgeHide: DispatchWorkItem?
     private let scroll = NSScrollView()
     private let pty = PTY()
     private let cwd: String
@@ -950,6 +1020,14 @@ final class TerminalPane: NSView {
         scroll.autoresizingMask = [.width, .height]
         addSubview(scroll)
 
+        badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        badge.textColor = .secondaryLabelColor
+        badge.isHidden = true
+        badge.wantsLayer = true
+        badge.layer?.cornerRadius = 4
+        badge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.25).cgColor
+        addSubview(badge)
+        terminal.emulator.onCommandDone = { [weak self] code in self?.lastExitCode = code }
         terminal.onInput = { [weak self] in self?.pty.write($0) }
         terminal.emulator.onReply = { [weak self] in self?.pty.write($0) }
         pty.onOutput = { [weak self] in self?.receive($0) }
@@ -969,9 +1047,59 @@ final class TerminalPane: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { pty.terminate() }
+    deinit {
+        badgeTimer?.invalidate()
+        pty.terminate()
+    }
 
-    func stop() { pty.terminate() }
+    func stop() {
+        badgeTimer?.invalidate()
+        badgeTimer = nil
+        pty.terminate()
+    }
+
+    private func startBadgeTimer() {
+        badgeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.pollCommand() }
+    }
+
+    private func pollCommand() {
+        if pty.foregroundBusy {
+            if commandStart == nil {
+                commandStart = Date()
+                lastExitCode = nil
+            }
+            let seconds = Int(Date().timeIntervalSince(commandStart ?? Date()))
+            if seconds >= 2 { showBadge("実行中 \(Self.clock(seconds))", color: .secondaryLabelColor) }
+        } else if let start = commandStart {
+            commandStart = nil
+            let seconds = Int(Date().timeIntervalSince(start))
+            guard seconds >= 2 else { return badge.isHidden = true }
+            let failed = (lastExitCode ?? 0) != 0
+            let code = lastExitCode.map { " · 終了コード \($0)" } ?? ""
+            showBadge("完了 \(Self.clock(seconds))\(code)", color: failed ? .systemRed : .systemGreen)
+            badgeHide?.cancel()
+            let hide = DispatchWorkItem { [weak self] in self?.badge.isHidden = true }
+            badgeHide = hide
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: hide)
+        }
+    }
+
+    private static func clock(_ seconds: Int) -> String {
+        seconds >= 60 ? String(format: "%d:%02d", seconds / 60, seconds % 60) : "\(seconds) 秒"
+    }
+
+    private func showBadge(_ text: String, color: NSColor) {
+        badgeHide?.cancel()
+        badge.stringValue = " \(text) "
+        badge.textColor = color
+        badge.sizeToFit()
+        badge.isHidden = false
+        placeBadge()
+    }
+
+    private func placeBadge() {
+        badge.setFrameOrigin(NSPoint(x: bounds.maxX - badge.frame.width - 16, y: bounds.maxY - badge.frame.height - 6))
+    }
 
     var running: Bool { pty.pid > 0 && started && !exited }
     private var exited = false
@@ -993,7 +1121,9 @@ final class TerminalPane: NSView {
         if size.height > 0, !started {
             started = true
             terminal.emulator.resize(cols: cols, rows: rows)
-            if !pty.start(cwd: cwd, cols: cols, rows: rows, command: command) {
+            if pty.start(cwd: cwd, cols: cols, rows: rows, command: command) {
+                startBadgeTimer()
+            } else {
                 terminal.emulator.feed(L("シェルを起動できませんでした") + "\r\n")
             }
         } else if cols != terminal.emulator.cols || rows != terminal.emulator.rows {
@@ -1001,6 +1131,7 @@ final class TerminalPane: NSView {
             pty.resize(cols: cols, rows: rows)
         }
         updateDocumentSize(stickToBottom: true)
+        if !badge.isHidden { placeBadge() }
     }
 
     private func receive(_ text: String) {

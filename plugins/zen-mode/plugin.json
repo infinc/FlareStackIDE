@@ -1,7 +1,7 @@
 {
   "id": "zen-mode",
   "name": "Zen Mode",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "rectangle.center.inset.filled",
   "summary": "タブ・アイコン列・フィードを隠して編集画面だけを表示",
@@ -15,7 +15,7 @@
     { "key": "width", "title": "本文の幅（文字数。自動 = 中央に寄せない）", "type": "number", "min": 60, "max": 200 }
   ],
   "hashes": {
-    "README.md": "3c3fc53eeb58c0f2c46d69d981d362fafde8c5cc8a0e8255c48510e41799d95f",
-    "plugin.dylib": "7d5eb6f3c58967e42e0ad8dc0b777f87e465208d88f6c16f7923089930763b40"
+    "README.md": "b66701dd1bb0747c200458ac2e48c8197f4c6c0542bbd0560a078f063dda2b40",
+    "plugin.dylib": "fb0b61e3f9afdfa6644012638aa00bb76f53f4e1dd4faf8253b2a4de6d9df97d"
   }
 }

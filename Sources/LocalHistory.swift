@@ -32,8 +32,13 @@ enum LocalHistory {
         return f
     }()
 
+    static var directoryOverride: URL?
+    static let totalKey = "LocalHistory.MaxTotalMB"
+    static var maxTotalBytes: Int { stored(totalKey, 500, 10...100_000) * 1_000_000 }
+    private static var lastPrune: [String: Date] = [:]
+
     static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        directoryOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(appName).appendingPathComponent("History")
     }
 
@@ -76,9 +81,12 @@ enum LocalHistory {
         queue.async {
             let fm = FileManager.default
             let key = target.path
-            try? fm.createDirectory(at: target, withIntermediateDirectories: true)
-            try? Data(project.utf8).write(to: projectFolder(project).appendingPathComponent("project.txt"))
-            try? Data(url.standardizedFileURL.path.utf8).write(to: target.appendingPathComponent("path.txt"))
+            let pathFile = target.appendingPathComponent("path.txt")
+            if !fm.fileExists(atPath: pathFile.path) {
+                try? fm.createDirectory(at: target, withIntermediateDirectories: true)
+                try? Data(project.utf8).write(to: projectFolder(project).appendingPathComponent("project.txt"))
+                try? Data(url.standardizedFileURL.path.utf8).write(to: pathFile)
+            }
             var existing = snapshots(in: target)
             let now = stamp.date(from: stamp.string(from: Date())) ?? Date()
             if existing.isEmpty, let previous, previous != data, previous.count <= maxBytes {
@@ -87,7 +95,7 @@ enum LocalHistory {
                 mergeStarts[key] = nil
             }
             if let last = existing.first {
-                if (try? Data(contentsOf: last.file)) == data { return }
+                if last.size == data.count, (try? Data(contentsOf: last.file)) == data { return }
                 if merge, let start = mergeStarts[key], now.timeIntervalSince(start) < mergeInterval, last.date >= start {
                     try? fm.removeItem(at: last.file)
                 } else {
@@ -97,8 +105,53 @@ enum LocalHistory {
                 mergeStarts[key] = now
             }
             if !merge { mergeStarts[key] = nil }
-            try? data.write(to: target.appendingPathComponent(stamp.string(from: now) + ".snap"))
-            for old in snapshots(in: target).dropFirst(maxEntries) { try? fm.removeItem(at: old.file) }
+            try? data.write(to: target.appendingPathComponent(stamp.string(from: now) + ".snap"), options: .atomic)
+            if existing.count >= maxEntries {
+                for old in snapshots(in: target).dropFirst(maxEntries) { try? fm.removeItem(at: old.file) }
+            }
+            let folder = projectFolder(project)
+            if lastPrune[folder.path].map({ Date().timeIntervalSince($0) > 60 }) ?? true {
+                lastPrune[folder.path] = Date()
+                prune(folder, limit: maxTotalBytes)
+            }
+        }
+    }
+
+    @discardableResult
+    static func prune(_ project: URL, limit: Int) -> Int {
+        let fm = FileManager.default
+        var removed = 0
+        var kept: [(entry: Entry, newest: Bool)] = []
+        let folders = (try? fm.contentsOfDirectory(at: project, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for folder in folders where (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+            for file in files where file.pathExtension == "snap" {
+                let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                if size == 0 || stamp.date(from: file.deletingPathExtension().lastPathComponent) == nil {
+                    try? fm.removeItem(at: file)
+                    removed += 1
+                }
+            }
+            let valid = snapshots(in: folder)
+            if valid.isEmpty {
+                try? fm.removeItem(at: folder)
+                continue
+            }
+            for (index, entry) in valid.enumerated() { kept.append((entry, index == 0)) }
+        }
+        var total = kept.reduce(0) { $0 + $1.entry.size }
+        for item in kept.filter({ !$0.newest }).sorted(by: { $0.entry.date < $1.entry.date }) where total > limit {
+            try? fm.removeItem(at: item.entry.file)
+            total -= item.entry.size
+            removed += 1
+        }
+        return removed
+    }
+
+    static func pruneAll() {
+        queue.async {
+            let projects = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            for project in projects { prune(project, limit: maxTotalBytes) }
         }
     }
 

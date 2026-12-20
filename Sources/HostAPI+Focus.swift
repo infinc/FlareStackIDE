@@ -66,7 +66,7 @@ extension HostAPI {
     static func terminalSelected(_ text: String) {
         let json = (try? JSONSerialization.data(withJSONObject: ["text": text])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         for listener in listeners where listener.event == "terminal_selection" {
-            json.withCString { listener.callback(listener.context, $0) }
+            CAPIWatchdog.run(listener.plugin) { json.withCString { listener.callback(listener.context, $0) } }
         }
     }
 }

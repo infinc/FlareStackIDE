@@ -19,11 +19,16 @@ final class PluginRow: NSView {
         version.font = .systemFont(ofSize: 10)
         version.textColor = .tertiaryLabelColor
         var titleViews: [NSView] = [name, version]
-        let current = PluginStore.installed(info.id) ?? info
-        if let note = PluginStore.compatibility(current) ?? PluginStore.requirementNames(current) {
+        if let icons = PluginPermission.icons(info) { titleViews.append(icons) }
+        let current = PluginStore.installed(info.id)
+        var problem = current.map { PluginStore.compatibility($0) } ?? PluginStore.remoteCompatibility(info)
+        if let text = problem, PluginStore.reinstallNeeded(info.id) { problem = text + " → " + "「再インストール」で直せます" }
+        let failed = PluginStore.lastFailure(info.id)
+        if let note = failed ?? problem ?? PluginStore.requirementNames(current ?? info) {
             let label = NSTextField(labelWithString: note)
             label.font = .systemFont(ofSize: 10)
-            label.textColor = PluginStore.compatibility(current) == nil ? .tertiaryLabelColor : .systemOrange
+            label.toolTip = failed
+            label.textColor = problem == nil && failed == nil ? .tertiaryLabelColor : .systemOrange
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(.init(1), for: .horizontal)
             titleViews.append(label)
@@ -201,7 +206,7 @@ final class PluginList: NSView {
     }
 
     @objc func installAll() {
-        let targets = PluginStore.catalog.filter { !PluginStore.isInstalled($0.id) && !PluginStore.isBusy($0.id) && PluginStore.compatibility($0) == nil }
+        let targets = PluginStore.catalog.filter { !PluginStore.isInstalled($0.id) && !PluginStore.isBusy($0.id) && PluginStore.remoteCompatibility($0) == nil }
         guard !targets.isEmpty else {
             Toasts.post("インストールできるプラグインはありません", in: window)
             return
@@ -367,7 +372,9 @@ final class PluginPage: NSView {
         let state = NativePlugins.needsRestart(id) ? "再起動後に反映" : PluginStore.hasUpdate(id) ? "更新あり" : installed ? "インストール済み" : "未インストール"
         icon.image = PluginStore.symbol(info.symbol, size: 40)
         name.stringValue = info.name
-        let notes = [PluginStore.requirementNames(info), PluginStore.compatibility(info)].compactMap { $0 }
+        let problem = installed ? PluginStore.compatibility(info) : PluginStore.remoteCompatibility(info)
+        let hint = PluginStore.reinstallNeeded(id) ? "再インストールで直せます" : nil
+        let notes = [PluginStore.requirementNames(info), problem, hint].compactMap { $0 }
         meta.stringValue = (["v\(info.version)", info.author, PluginStore.category(id), state] + notes).joined(separator: "　·　")
         access.stringValue = "権限: " + PluginPermission.summary(info)
         let action = PluginStore.actionTitle(id, long: true)
@@ -397,6 +404,7 @@ final class PluginManagerView: NSView {
     private let unsigned = NSButton(checkboxWithTitle: "署名のないプラグインを許可（開発用。改ざんを検出できません）", target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
     private let updateAll = NSButton(title: "すべてアップデート", target: nil, action: nil)
+    private let rollbackAll = NSButton(title: "すべて前の版に戻す", target: nil, action: nil)
     private let list = NSStackView()
 
     init() {
@@ -412,9 +420,12 @@ final class PluginManagerView: NSView {
         updateAll.bezelStyle = .rounded
         updateAll.target = self
         updateAll.action = #selector(updateAllClicked)
+        rollbackAll.bezelStyle = .rounded
+        rollbackAll.target = self
+        rollbackAll.action = #selector(rollbackAllClicked)
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
-        let top = NSStackView(views: [auto, NSView(), status, updateAll, check])
+        let top = NSStackView(views: [auto, NSView(), status, rollbackAll, updateAll, check])
         top.translatesAutoresizingMaskIntoConstraints = false
         list.orientation = .vertical
         list.alignment = .leading
@@ -467,7 +478,7 @@ final class PluginManagerView: NSView {
         var detail = "v\(info.version)　·　\(info.author)"
         if PluginStore.hasUpdate(info.id), let latest = PluginStore.latestVersion(info.id) { detail += "　·　v\(latest) があります" }
         let stopped = PluginGuard.isDisabled(info.id)
-        if stopped { detail += "　·　続けて終了したため停止中" }
+        if stopped { detail += PluginGuard.safeMode ? "　·　セーフモードで停止中" : "　·　続けて終了したため停止中" }
         let pending = NativePlugins.needsRestart(info.id)
         if pending { detail += "　·　再起動後に反映" }
         let meta = NSTextField(labelWithString: detail)
@@ -480,7 +491,15 @@ final class PluginManagerView: NSView {
         texts.spacing = 2
         texts.setContentHuggingPriority(.defaultLow, for: .horizontal)
         var views: [NSView] = [icon, texts, NSView()]
+        if let icons = PluginPermission.icons(info) { views.insert(icons, at: 2) }
         let busy = PluginStore.isBusy(info.id)
+        if PluginStore.reinstallNeeded(info.id), !busy {
+            views.append(PluginActionButton(title: "再インストール") { [weak self] in
+                PluginStore.reinstall(info.id) { error in
+                    if let error, let window = self?.window { NSAlert(error: error).beginSheetModal(for: window) }
+                }
+            })
+        }
         if PluginStore.hasUpdate(info.id) || busy {
             let update = PluginActionButton(title: busy ? "取得中…" : "アップデート") { PluginStore.update(info.id) }
             update.isEnabled = !busy
@@ -521,6 +540,7 @@ final class PluginManagerView: NSView {
         unsigned.state = PluginTrust.allowUnsigned ? .on : .off
         status.stringValue = PluginStore.loading ? "確認中…" : PluginStore.catalogError == nil ? "" : PluginStore.remote.isEmpty ? "確認できませんでした" : "オフライン（キャッシュを使用中）"
         updateAll.isHidden = PluginStore.updatableIDs.isEmpty
+        rollbackAll.isHidden = PluginStore.rollbackableIDs.isEmpty
         list.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let installed = PluginStore.installedIDs.compactMap(PluginStore.installed)
         if installed.isEmpty {
@@ -552,6 +572,24 @@ final class PluginManagerView: NSView {
     @objc private func checkClicked() { PluginStore.refreshCatalog() }
 
     @objc private func updateAllClicked() { PluginStore.updateAll() }
+
+    @objc private func rollbackAllClicked() {
+        let targets = PluginStore.rollbackableIDs
+        guard !targets.isEmpty else { return }
+        let lines = targets.compactMap { id in PluginStore.installed(id).flatMap { current in PluginStore.previousVersion(id).map { "\(current.name)　v\(current.version) → v\($0.version)" } } }
+        let alert = NSAlert()
+        alert.messageText = "\(targets.count) 個のプラグインを前の版に戻しますか？"
+        alert.informativeText = lines.joined(separator: "\n") + "\n\n戻した版は、次の更新まで自動更新で入れ直しません。"
+        alert.addButton(withTitle: "すべて戻す")
+        alert.addButton(withTitle: "キャンセル")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let result = PluginStore.rollbackAll(targets)
+        if !result.done.isEmpty { Toasts.post("\(result.done.count) 個のプラグインを前の版に戻しました", message: result.done.sorted().joined(separator: "\n"), in: window) }
+        if !result.failed.isEmpty {
+            Toasts.post("\(result.failed.count) 個のプラグインを戻せませんでした",
+                        message: result.failed.map { "\($0.0): \($0.1.localizedDescription)" }.joined(separator: "\n"), in: window)
+        }
+    }
 }
 
 private final class PluginActionButton: NSButton {

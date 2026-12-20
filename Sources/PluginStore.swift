@@ -35,7 +35,33 @@ enum PluginPermission {
         "clipboard": "クリップボードの読み取り",
     ]
 
+    static let symbols: [String: String] = [
+        "network": "network",
+        "files": "doc",
+        "process": "terminal",
+        "clipboard": "doc.on.clipboard",
+    ]
+
     static func title(_ key: String) -> String { titles[key] ?? key }
+
+    static func icons(_ info: PluginInfo) -> NSView? {
+        let keys = (info.permissions ?? []).filter { symbols[$0] != nil }
+        guard !keys.isEmpty else { return nil }
+        let views: [NSView] = keys.map { key in
+            let image = NSImage(systemSymbolName: symbols[key]!, accessibilityDescription: title(key))!
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .regular))!
+            let view = NSImageView(image: image)
+            view.contentTintColor = .tertiaryLabelColor
+            view.toolTip = title(key)
+            view.setAccessibilityLabel(title(key))
+            return view
+        }
+        let stack = NSStackView(views: views)
+        stack.spacing = 3
+        stack.setContentHuggingPriority(.required, for: .horizontal)
+        stack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return stack
+    }
 
     static func list(_ info: PluginInfo) -> [String] { (info.permissions ?? []).map(title) }
 
@@ -126,8 +152,10 @@ enum PluginStore {
         return URL(string: text)!
     }
 
+    static var directoryOverride: URL? { didSet { invalidate() } }
+
     static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        directoryOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(appName).appendingPathComponent("Plugins")
     }
 
@@ -152,6 +180,10 @@ enum PluginStore {
     }
 
     private static var rawCache: [String: [String: Any]?] = [:]
+
+    static func manifestObject(_ data: Data?) -> [String: Any]? {
+        data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
 
     static func rawManifest(_ id: String) -> [String: Any]? {
         let main = Thread.isMainThread
@@ -186,19 +218,44 @@ enum PluginStore {
         NativePlugins.invalidate()
     }
 
-    private static func changed() {
-        invalidate()
-        highlighters = [:]
+    static let catalogOnlyKey = "catalogOnly"
+    private static var installedChanged = false
+
+    private static func changed(catalogOnly: Bool = false) {
+        if !catalogOnly {
+            invalidate()
+            highlighters = [:]
+            installedChanged = true
+        }
         guard !changePending else { return }
         changePending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             changePending = false
-            NotificationCenter.default.post(name: .pluginsChanged, object: nil)
+            let info: [String: Any]? = installedChanged ? nil : [catalogOnlyKey: true]
+            installedChanged = false
+            NotificationCenter.default.post(name: .pluginsChanged, object: nil, userInfo: info)
         }
     }
 
-    private static func failure(_ message: String) -> Error {
-        NSError(domain: appName, code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    private static func failure(_ message: String, code: Int = 1) -> Error {
+        NSError(domain: appName, code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private static var failureReasons: [String: String] = [:]
+
+    static func lastFailure(_ id: String) -> String? { failureReasons[id] }
+
+    static func failureKind(_ error: Error) -> String {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain { return "通信" }
+        if ns.domain == appName {
+            switch ns.code {
+            case 2: return "署名・ハッシュ"
+            case 3: return "互換性"
+            default: break
+            }
+        }
+        return "取得"
     }
 
     private static func fetch(_ path: String, _ completion: @escaping (Result<Data, Error>) -> Void) {
@@ -276,7 +333,7 @@ enum PluginStore {
                 rejected.append("\(info.name): plugin.json の files に不正なパスがあります")
                 continue
             }
-            if let reason = compatibility(info).map({ "\(info.name): \($0)" })
+            if let reason = compatibility(info, raw: manifestObject(data)).map({ "\(info.name): \($0)" })
                 ?? PluginTrust.verifyInstalled(source, info: info, files: files) {
                 rejected.append(reason)
                 continue
@@ -292,11 +349,14 @@ enum PluginStore {
         return rejected
     }
 
-    static func compatibility(_ info: PluginInfo) -> String? {
-        let native = info.files?.contains(NativePlugins.binary) ?? (info.apiVersion != nil)
-        guard native else { return nil }
-        let raw = rawManifest(info.id)
-        if HostAPI.isCABI(raw) {
+    static func compatibility(_ info: PluginInfo) -> String? { compatibility(info, raw: rawManifest(info.id)) }
+
+    static func remoteCompatibility(_ info: PluginInfo) -> String? { compatibility(info, raw: remoteRaw[info.id]) }
+
+    static func compatibility(_ info: PluginInfo, raw: [String: Any]?) -> String? {
+        let cABI = HostAPI.isCABI(raw)
+        guard cABI || (info.files?.contains(NativePlugins.binary) ?? (info.apiVersion != nil)) else { return nil }
+        if cABI {
             return HostAPI.required(raw) <= HostAPI.version ? nil : "\(appName) を最新版にアップデートしてください"
         }
         guard let api = info.apiVersion, api <= NativePlugins.apiVersion else {
@@ -361,7 +421,7 @@ enum PluginStore {
 
     static func hasUpdate(_ id: String) -> Bool {
         guard let local = installed(id), let latest = remote.first(where: { $0.id == id }) else { return false }
-        return isNewer(latest.version, than: local.version) && compatibility(latest) == nil
+        return isNewer(latest.version, than: local.version) && remoteCompatibility(latest) == nil
             && UserDefaults.standard.string(forKey: skipKey(id)) != latest.version
     }
 
@@ -371,26 +431,33 @@ enum PluginStore {
         guard !loading, NativePlugins.enabled else { return }
         if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return }
         loading = true
-        changed()
+        changed(catalogOnly: true)
         fetchCatalog { result, etag in
             if case .success(nil) = result {
                 loading = false
                 catalogError = nil
                 refreshedAt = Date()
                 DispatchQueue.main.async(execute: notifyUpdates)
-                return changed()
+                return changed(catalogOnly: true)
             }
             guard case .success(let fetched) = result, let data = fetched else {
                 loading = false
                 if case .failure(let error) = result { catalogError = error }
-                return changed()
+                return changed(catalogOnly: true)
             }
             fetch("index.sig") { signature in
-                loading = false
                 guard PluginTrust.isSigned(data, signature: try? signature.get()) || PluginTrust.allowUnsigned else {
+                    loading = false
                     catalogError = failure("プラグイン一覧の署名を確認できませんでした")
-                    return changed()
+                    return changed(catalogOnly: true)
                 }
+                fetchFreshness(for: data) { freshnessError, sequence in
+                loading = false
+                if let freshnessError {
+                    catalogError = failure(freshnessError)
+                    return changed(catalogOnly: true)
+                }
+                if let sequence { storeSequence(sequence) }
                 if let list = try? JSONDecoder().decode([PluginInfo].self, from: data) {
                     remote = list.filter { isValidID($0.id) && !builtIn.contains($0.id) }
                     remoteRaw = rawCatalog(data)
@@ -403,7 +470,46 @@ enum PluginStore {
                 } else {
                     catalogError = failure("プラグイン一覧の形式が正しくありません")
                 }
-                changed()
+                changed(catalogOnly: true)
+                }
+            }
+        }
+    }
+
+    private static let sequenceKey = "Plugins.CatalogSequence"
+
+    private static func storedSequence() -> Int? {
+        (UserDefaults.standard.dictionary(forKey: sequenceKey) as? [String: Int])?[source.absoluteString]
+    }
+
+    private static func storeSequence(_ value: Int) {
+        var all = (UserDefaults.standard.dictionary(forKey: sequenceKey) as? [String: Int]) ?? [:]
+        all[source.absoluteString] = max(all[source.absoluteString] ?? 0, value)
+        UserDefaults.standard.set(all, forKey: sequenceKey)
+    }
+
+    static func catalogFreshness(index: Data, meta: Data?, signature: Data?, stored: Int?) -> (error: String?, sequence: Int?) {
+        guard let meta else {
+            return stored == nil ? (nil, nil) : ("カタログの発行情報を取得できませんでした。古いカタログに戻された可能性があるため、更新を止めました", nil)
+        }
+        guard PluginTrust.isSigned(meta, signature: signature) || PluginTrust.allowUnsigned else {
+            return ("カタログの発行情報の署名を確認できませんでした", nil)
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: meta) as? [String: Any],
+              let sequence = object["sequence"] as? Int, let hash = object["indexSha256"] as? String,
+              hash == PluginTrust.sha256(index) else {
+            return ("カタログの発行情報が一覧と合いません。公開の途中かもしれないため、あとでもう一度確認します", nil)
+        }
+        if let stored, sequence < stored { return ("古いカタログが返されたため、更新を止めました", nil) }
+        return (nil, sequence)
+    }
+
+    private static func fetchFreshness(for index: Data, completion: @escaping (String?, Int?) -> Void) {
+        let stored = storedSequence()
+        fetch("index.meta.json") { metaResult in
+            fetch("index.meta.sig") { signatureResult in
+                let outcome = catalogFreshness(index: index, meta: try? metaResult.get(), signature: try? signatureResult.get(), stored: stored)
+                completion(outcome.error, outcome.sequence)
             }
         }
     }
@@ -430,21 +536,56 @@ enum PluginStore {
         let group = DispatchGroup()
         var done: [String] = []
         var failed: [(String, Error)] = []
+        var outcomes: [String: Bool] = [:]
         for id in targets {
             group.enter()
             install(id) { error in
                 let name = info(id)?.name ?? id
+                outcomes[id] = error == nil
                 if let error { failed.append((name, error)) } else { done.append("\(name) v\(installed(id)?.version ?? "")") }
                 group.leave()
             }
         }
         group.notify(queue: .main) {
+            let undone = revertBrokenGroups(outcomes)
+            if !undone.isEmpty {
+                let names = Set(undone.map { info($0)?.name ?? $0 })
+                done = done.filter { line in !names.contains { line.hasPrefix($0 + " v") } }
+                Toasts.post("\(undone.count) 個のプラグインを更新前の版に戻しました",
+                            message: "依存し合うプラグインの更新が1つ失敗したため、組み合わせが壊れないよう戻しました\n" + names.sorted().joined(separator: "\n"))
+            }
             if !done.isEmpty { Toasts.post("\(done.count) 個のプラグインを更新しました", message: done.sorted().joined(separator: "\n")) }
             if !failed.isEmpty {
                 Toasts.post("\(failed.count) 個のプラグインの更新に失敗しました",
                             message: failed.map { "\($0.0): \($0.1.localizedDescription)" }.joined(separator: "\n"))
             }
         }
+    }
+
+    static func dependencyGroups(_ ids: [String], requires: (String) -> [String]) -> [[String]] {
+        var parent: [String: String] = Dictionary(uniqueKeysWithValues: ids.map { ($0, $0) })
+        func root(_ id: String) -> String {
+            var current = id
+            while let next = parent[current], next != current { current = next }
+            return current
+        }
+        for id in ids {
+            for dependency in requires(id) where parent[dependency] != nil { parent[root(id)] = root(dependency) }
+        }
+        var groups: [String: [String]] = [:]
+        for id in ids { groups[root(id), default: []].append(id) }
+        return groups.values.map { $0.sorted() }.sorted { $0.first ?? "" < $1.first ?? "" }
+    }
+
+    static func groupsToRevert(_ outcomes: [String: Bool], requires: (String) -> [String]) -> [String] {
+        dependencyGroups(Array(outcomes.keys), requires: requires).flatMap { group -> [String] in
+            group.contains { outcomes[$0] == false } ? group.filter { outcomes[$0] == true } : []
+        }
+    }
+
+    private static func revertBrokenGroups(_ outcomes: [String: Bool]) -> [String] {
+        let reverted = groupsToRevert(outcomes) { id in installed(id)?.requires ?? remote.first { $0.id == id }?.requires ?? [] }
+        return reverted.filter { (try? performRollback($0, remember: false)) != nil }
     }
 
     private static var updateTimer: Timer?
@@ -482,7 +623,19 @@ enum PluginStore {
         }
     }
 
+    static func reinstallNeeded(_ id: String) -> Bool {
+        guard !hasUpdate(id), let current = installed(id), compatibility(current) != nil,
+              let latest = remote.first(where: { $0.id == id }) else { return false }
+        return remoteCompatibility(latest) == nil
+    }
+
+    static func reinstall(_ id: String, completion: @escaping (Error?) -> Void) {
+        do { try uninstall(id) } catch { return completion(error) }
+        install(id, completion: completion)
+    }
+
     static func perform(_ id: String, completion: @escaping (Error?) -> Void) {
+        if reinstallNeeded(id) { return reinstall(id, completion: completion) }
         if isInstalled(id) && !hasUpdate(id) {
             guard confirmUninstall(id) else { return completion(nil) }
             do { try uninstall(id); completion(nil) } catch { completion(error) }
@@ -515,6 +668,7 @@ enum PluginStore {
         let finish: (Error?) -> Void = { error in
             busy.remove(id)
             detailsCache[id] = nil
+            failureReasons[id] = error.map { "\(failureKind($0))で失敗: \($0.localizedDescription.components(separatedBy: "\n").first ?? "")" }
             let waiters = installWaiters.removeValue(forKey: id) ?? []
             changed()
             completion(error)
@@ -533,7 +687,7 @@ enum PluginStore {
             guard files.allSatisfy(isSafe), !files.contains("plugin.json"), !files.contains(PluginTrust.signatureFile) else {
                 return finish(failure("plugin.json の files に不正なパスがあります"))
             }
-            if let reason = compatibility(info) { return finish(failure("\(info.name): \(reason)")) }
+            if let reason = compatibility(info, raw: manifestObject(data)) { return finish(failure("\(info.name): \(reason)", code: 3)) }
             fetch("\(id)/\(PluginTrust.signatureFile)") { signatureResult in
                 let signature = try? signatureResult.get()
                 do { try PluginTrust.checkManifest(data, signature: signature, name: info.name) } catch { return finish(error) }
@@ -622,11 +776,13 @@ enum PluginStore {
     static func previousVersion(_ id: String) -> PluginInfo? {
         guard isValidID(id), let data = try? Data(contentsOf: previousFolder(id).appendingPathComponent("plugin.json")),
               let info = try? JSONDecoder().decode(PluginInfo.self, from: data), info.version != installed(id)?.version,
-              compatibility(info) == nil else { return nil }
+              compatibility(info, raw: manifestObject(data)) == nil else { return nil }
         return info
     }
 
-    static func rollback(_ id: String) throws {
+    static func rollback(_ id: String) throws { try performRollback(id, remember: true) }
+
+    private static func performRollback(_ id: String, remember: Bool) throws {
         guard let previous = previousVersion(id), let current = installed(id) else { throw failure("戻せる版がありません") }
         let fm = FileManager.default
         if let reason = PluginTrust.verifyInstalled(previousFolder(id), info: previous, files: previous.files ?? ["main.js"]) {
@@ -640,10 +796,29 @@ enum PluginStore {
             try? fm.removeItem(at: staging)
             throw error
         }
-        UserDefaults.standard.set(current.version, forKey: skipKey(id))
+        if remember { UserDefaults.standard.set(current.version, forKey: skipKey(id)) }
         PluginPermission.grant(previous)
         invalidate()
         changed()
+    }
+
+    static var rollbackableIDs: [String] { installedIDs.filter { !isBusy($0) && previousVersion($0) != nil } }
+
+    @discardableResult
+    static func rollbackAll(_ ids: [String]? = nil) -> (done: [String], failed: [(String, Error)]) {
+        var done: [String] = []
+        var failed: [(String, Error)] = []
+        for id in ids ?? rollbackableIDs {
+            let name = info(id)?.name ?? id
+            do {
+                let version = previousVersion(id)?.version ?? ""
+                try rollback(id)
+                done.append("\(name) v\(version)")
+            } catch {
+                failed.append((name, error))
+            }
+        }
+        return (done, failed)
     }
 
     static func uninstall(_ id: String) throws {
@@ -775,8 +950,9 @@ enum PluginStore {
     static func actionTitle(_ id: String, long: Bool = false) -> String {
         if isBusy(id) { return "取得中…" }
         if hasUpdate(id) { return "更新" }
+        if reinstallNeeded(id) { return "再インストール" }
         if isInstalled(id) { return long ? "アンインストール" : "削除" }
-        if let info = remote.first(where: { $0.id == id }), compatibility(info) != nil { return "非対応" }
+        if let info = remote.first(where: { $0.id == id }), remoteCompatibility(info) != nil { return "非対応" }
         return "インストール"
     }
 }

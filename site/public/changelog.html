@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>変更履歴 · FlareStackIDE</title>
+<meta name="description" content="FlareStackIDE 本体とプラグインの変更履歴。">
+<meta name="theme-color" content="#07070a">
+<script>
+(function () {
+  var theme = null;
+  try { theme = localStorage.getItem("theme"); } catch (e) {}
+  if (theme !== "light" && theme !== "dark") {
+    theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  document.documentElement.setAttribute("data-theme", theme);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "light" ? "#fbfaf8" : "#07070a");
+})();
+</script>
+<link rel="icon" href="/favicon.png">
+<style>
+:root { --bg:#07070a; --bg-2:#0d0d12; --line:#1f1f2a; --line-2:#2a2a38; --text:#ececf1; --muted:#8b8b9a; --flare:#ff5a1f; color-scheme:dark; }
+:root[data-theme="light"] { --bg:#fbfaf8; --bg-2:#f3f1ed; --line:#e5e1dc; --line-2:#d3cec7; --text:#17171d; --muted:#55555f; --flare:#c93d07; color-scheme:light; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.7 "Noto Sans JP", system-ui, -apple-system, sans-serif; }
+.wrap { max-width:760px; margin:0 auto; padding:32px 20px 80px; }
+header { display:flex; align-items:center; gap:14px; margin-bottom:28px; }
+header a.brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-weight:700; }
+header a.brand img { width:28px; height:28px; }
+header .spacer { flex:1; }
+header a.back { color:var(--muted); text-decoration:none; font-size:13px; }
+header a.back:hover { color:var(--flare); }
+h1 { font-size:28px; margin:0 0 6px; }
+p.lead { color:var(--muted); margin:0 0 24px; }
+.tabs { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+.tab { padding:6px 14px; border-radius:999px; border:1px solid var(--line-2); background:transparent; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; }
+.tab[aria-pressed="true"] { background:var(--text); color:var(--bg); border-color:var(--text); }
+select, input { padding:8px 12px; border-radius:10px; border:1px solid var(--line-2); background:var(--bg); color:var(--text); font:inherit; font-size:14px; }
+.tools { display:flex; gap:10px; margin-bottom:20px; }
+.tools input { flex:1; }
+article { border:1px solid var(--line); background:var(--bg-2); border-radius:12px; padding:16px 20px; margin-bottom:14px; }
+article h2 { margin:0 0 2px; font-size:18px; }
+article time { color:var(--muted); font-size:12px; }
+article h3 { font-size:14px; margin:14px 0 4px; }
+article ul { margin:6px 0 0; padding-left:20px; }
+article p { margin:6px 0; }
+article code { font:12.5px ui-monospace, Menlo, monospace; background:var(--bg); padding:1px 5px; border-radius:4px; }
+.note { color:var(--muted); padding:20px 0; }
+a { color:var(--flare); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><img src="/icon.png" alt="">FlareStackIDE</a>
+    <span class="spacer"></span>
+    <a class="back" href="/">← トップへ</a>
+  </header>
+  <h1>変更履歴</h1>
+  <p class="lead">本体は GitHub Releases、プラグインは各 README の「更新履歴」から読み込みます。</p>
+  <div class="tabs" role="group" aria-label="種類">
+    <button class="tab" id="tab-app" type="button" aria-pressed="true">本体</button>
+    <button class="tab" id="tab-plugin" type="button" aria-pressed="false">プラグイン</button>
+  </div>
+  <div class="tools" id="plugin-tools" hidden>
+    <select id="plugin-select" aria-label="プラグイン"></select>
+  </div>
+  <div class="tools" id="app-tools">
+    <input id="filter" type="search" placeholder="リリースノートを検索" aria-label="リリースノートを検索">
+  </div>
+  <div id="list"><p class="note">読み込み中…</p></div>
+</div>
+<script>
+const list = document.getElementById("list");
+const filter = document.getElementById("filter");
+let releases = [];
+
+function clear() { while (list.firstChild) list.removeChild(list.firstChild); }
+function note(text) { clear(); const p = document.createElement("p"); p.className = "note"; p.textContent = text; list.appendChild(p); }
+
+function inline(parent, text) {
+  text.split(/(`[^`]+`)/).forEach(part => {
+    if (part.length > 2 && part[0] === "`" && part[part.length - 1] === "`") {
+      const c = document.createElement("code"); c.textContent = part.slice(1, -1); parent.appendChild(c);
+    } else if (part) {
+      parent.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+function render(markdown, parent) {
+  let ul = null;
+  markdown.split(/\r?\n/).forEach(raw => {
+    const line = raw.trimEnd();
+    const item = line.match(/^\s*[-*]\s+(.*)$/);
+    if (item) {
+      if (!ul) { ul = document.createElement("ul"); parent.appendChild(ul); }
+      const li = document.createElement("li"); inline(li, item[1]); ul.appendChild(li);
+      return;
+    }
+    ul = null;
+    const head = line.match(/^#{1,6}\s+(.*)$/);
+    if (head) { const h = document.createElement("h3"); inline(h, head[1]); parent.appendChild(h); return; }
+    if (line.trim()) { const p = document.createElement("p"); inline(p, line); parent.appendChild(p); }
+  });
+}
+
+function card(title, date, body) {
+  const a = document.createElement("article");
+  const h = document.createElement("h2"); h.textContent = title; a.appendChild(h);
+  if (date) { const t = document.createElement("time"); t.textContent = date; a.appendChild(t); }
+  render(body, a);
+  return a;
+}
+
+function showReleases() {
+  const q = filter.value.trim().toLowerCase();
+  const shown = releases.filter(r => !r.draft && (!q || (r.name + " " + r.tag_name + " " + (r.body || "")).toLowerCase().includes(q)));
+  if (!shown.length) return note(releases.length ? "一致するリリースはありません" : "リリースを取得できませんでした");
+  clear();
+  shown.forEach(r => list.appendChild(card(r.name || r.tag_name, (r.published_at || "").slice(0, 10), r.body || "（本文なし）")));
+}
+
+async function loadReleases() {
+  note("読み込み中…");
+  try {
+    const r = await fetch("https://api.github.com/repos/infinc/FlareStackIDE/releases?per_page=30");
+    releases = r.ok ? await r.json() : [];
+  } catch (e) { releases = []; }
+  showReleases();
+}
+
+async function loadPlugins() {
+  const select = document.getElementById("plugin-select");
+  if (select.options.length) return;
+  try {
+    const index = await (await fetch("/plugins/index.json")).json();
+    index.sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+      const o = document.createElement("option"); o.value = p.id; o.textContent = p.name + "  v" + p.version; select.appendChild(o);
+    });
+  } catch (e) { return note("プラグインの一覧を取得できませんでした"); }
+  showPlugin();
+}
+
+async function showPlugin() {
+  const id = document.getElementById("plugin-select").value;
+  if (!id) return;
+  note("読み込み中…");
+  try {
+    const r = await fetch("/plugins/" + encodeURIComponent(id) + "/README.md");
+    if (!r.ok) throw new Error();
+    const text = await r.text();
+    const at = text.search(/^##\s*更新履歴/m);
+    clear();
+    list.appendChild(card(document.getElementById("plugin-select").selectedOptions[0].textContent.trim(), "", at < 0 ? "更新履歴はありません" : text.slice(at).replace(/^##\s*更新履歴\s*/, "")));
+  } catch (e) { note("README を取得できませんでした"); }
+}
+
+function setTab(app) {
+  document.getElementById("tab-app").setAttribute("aria-pressed", String(app));
+  document.getElementById("tab-plugin").setAttribute("aria-pressed", String(!app));
+  document.getElementById("app-tools").hidden = !app;
+  document.getElementById("plugin-tools").hidden = app;
+  if (app) { releases.length ? showReleases() : loadReleases(); } else { loadPlugins(); }
+}
+
+document.getElementById("tab-app").addEventListener("click", () => setTab(true));
+document.getElementById("tab-plugin").addEventListener("click", () => setTab(false));
+document.getElementById("plugin-select").addEventListener("change", showPlugin);
+filter.addEventListener("input", showReleases);
+loadReleases();
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 {
   "id": "git-actions",
   "name": "Git Actions",
-  "version": "1.11",
+  "version": "1.12",
   "author": "FlareStackIDE",
   "symbol": "arrow.triangle.pull",
   "summary": "ステージ・コミット・push・pull・ブランチ切り替えを GUI で",
@@ -9,9 +9,9 @@
   "category": "Git",
   "permissions": ["process"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 6,
+  "apiVersion": 7,
   "hashes": {
     "README.md": "39b5ac368d7ff7aace52911fee86e8bad9b666fcf584d234ff4f12ceffc6a506",
-    "plugin.dylib": "45a19c5d536c3ff84c39fdef82c58d1ca37c6df0c2ebb062934fbf96917f11c6"
+    "plugin.dylib": "8c3687c747f69d1829c338dddf6196ee295cdf65c29df003b45a6b9c1c448362"
   }
 }

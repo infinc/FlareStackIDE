@@ -65,6 +65,34 @@ func uiTests() {
             check(SettingsIndex.find(entry.anchor, in: view) != nil, "\(entry.title) の項目がある")
         }
     }
+    suite("UI: 大タブの幅のスライダー") {
+        let defaults = UserDefaults.standard
+        let saved = (defaults.object(forKey: "BigTab.Width"), defaults.object(forKey: "BigTab.Height"))
+        defer {
+            defaults.set(saved.0, forKey: "BigTab.Width")
+            defaults.set(saved.1, forKey: "BigTab.Height")
+        }
+        defaults.removeObject(forKey: "BigTab.Width")
+        defaults.removeObject(forKey: "BigTab.Height")
+        let view = PreferencesView()
+        var sliders: [NSSlider] = []
+        func collect(_ root: NSView) {
+            if let slider = root as? NSSlider, slider.maxValue == Settings.bigTabWidthRange.upperBound || slider.maxValue == Settings.bigTabHeightRange.upperBound { sliders.append(slider) }
+            root.subviews.forEach(collect)
+        }
+        firstSubview(of: NSTabView.self, in: view)?.selectTabViewItem(withIdentifier: "大タブ")
+        collect(view)
+        guard let width = sliders.first(where: { $0.maxValue == Settings.bigTabWidthRange.upperBound }),
+              let height = sliders.first(where: { $0.maxValue == Settings.bigTabHeightRange.upperBound }) else { return check(false, "スライダーがない") }
+        width.doubleValue = 56
+        _ = width.target?.perform(width.action, with: width)
+        check(Settings.bigTabWidth, 56, "幅のスライダーが保存される")
+        check(width.doubleValue, 56, "スライダーが元の値に戻らない")
+        height.doubleValue = 48
+        _ = height.target?.perform(height.action, with: height)
+        check(Settings.bigTabHeight, 48, "太さのスライダーが保存される")
+        check(Settings.bigTabWidth, 56, "太さを動かしても幅は変わらない")
+    }
 }
 
 func firstSubview<T: NSView>(of type: T.Type, in root: NSView) -> T? {
@@ -76,8 +104,8 @@ var capiClicks = 0
 var capiEvents: [String] = []
 
 func hostAPIUITests() {
-    suite("C の API v2 / v3") {
-        check(HostAPI.version, 3, "版")
+    suite("C の API v2 / v3 / v4") {
+        check(HostAPI.version, 4, "版")
         HostAPI.loading = "demo"
         let click: HostAPI.Callback = { _ in capiClicks += 1 }
         let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }

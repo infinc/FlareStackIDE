@@ -14,7 +14,7 @@
     { "key": "width", "title": "列の幅", "type": "number", "min": 24, "max": 120 },
     { "key": "lineSpacing", "title": "行間", "type": "number", "min": 0, "max": 20 }
   ],
-  "apiVersion": 6,
+  "apiVersion": 7,
   "hashes": {
     "README.md": "a7a198b2addf88cf488f6bd4b32c82963ce64eb1343b18539f2c2add0fa12933",
     "plugin.dylib": "d44ae16c584af859009e6a47019f1ca27a2787fea563bb6e7b587363535d8e27"

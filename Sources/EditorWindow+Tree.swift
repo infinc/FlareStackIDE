@@ -5,6 +5,18 @@ extension EditorWindowController {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        let picked = multiSelection()
+        if picked.count > 1 {
+            let open = NSMenuItem(title: "右に開く", action: #selector(openRightSelection(_:)), keyEquivalent: "")
+            open.target = self
+            open.representedObject = picked
+            menu.addItem(open)
+            let remove = NSMenuItem(title: "削除", action: #selector(deleteSelection(_:)), keyEquivalent: "")
+            remove.target = self
+            remove.representedObject = picked
+            menu.addItem(remove)
+            return
+        }
         guard let node = outline.item(atRow: outline.clickedRow) as? FileNode else { return }
         let isRoot = node === root
         func add(_ title: String, _ action: Selector, enabled: Bool = true) {
@@ -29,13 +41,76 @@ extension EditorWindowController {
         add("削除", #selector(deleteItem(_:)), enabled: !isRoot)
     }
 
+    func multiSelection() -> [FileNode] {
+        let rows = outline.selectedRowIndexes
+        guard rows.count > 1, rows.contains(outline.clickedRow) else { return [] }
+        return rows.compactMap { outline.item(atRow: $0) as? FileNode }.filter { $0 !== root }
+    }
+
+    private func nodes(of sender: Any?) -> [FileNode] {
+        (sender as? NSMenuItem)?.representedObject as? [FileNode] ?? []
+    }
+
+    @objc private func openRightSelection(_ sender: Any?) {
+        nodes(of: sender).filter { !$0.isDirectory }.forEach { openRight($0.url) }
+    }
+
+    @objc private func deleteSelection(_ sender: Any?) {
+        let picked = nodes(of: sender)
+        let paths = picked.map { $0.url.standardizedFileURL.path }
+        let top = picked.filter { node in
+            let path = node.url.standardizedFileURL.path
+            return !paths.contains { path.hasPrefix($0 + "/") }
+        }
+        guard !top.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "選択した \(top.count) 件を削除しますか？"
+        alert.informativeText = "ゴミ箱に移動します。"
+        alert.addButton(withTitle: "削除")
+        alert.addButton(withTitle: "キャンセル")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if let error = saveAll() { showError(error); return }
+        var moved: [(original: URL, trashed: URL)] = []
+        var failure: Error?
+        for node in top {
+            var trashed: NSURL?
+            do {
+                try FileManager.default.trashItem(at: node.url, resultingItemURL: &trashed)
+                if let trashed = trashed as URL? { moved.append((node.url, trashed)) }
+            } catch {
+                failure = error
+            }
+        }
+        let gone = moved.map { $0.original.standardizedFileURL.path }
+        let inside = { (url: URL) -> Bool in
+            let path = url.standardizedFileURL.path
+            return gone.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
+        let closed = openURLs.filter(inside)
+        reopenTabs { inside($0) ? nil : $0 }
+        reloadTree()
+        refreshGit()
+        if let failure { showError(failure) }
+        guard !moved.isEmpty else { return }
+        Toasts.post("\(moved.count) 件をゴミ箱に移動しました", actions: [("元に戻す", { [weak self] in
+            self?.restoreFromTrash(moved, reopening: closed)
+        })], in: window)
+    }
+
     func node(of sender: Any?) -> FileNode? {
         (sender as? NSMenuItem)?.representedObject as? FileNode
     }
 
     func showError(_ error: Error) {
         guard let window else { return }
-        NSAlert(error: error).beginSheetModal(for: window)
+        Toasts.record("エラー", error.localizedDescription, failed: true)
+        let alert = NSAlert(error: error)
+        alert.addButton(withTitle: "ログを開く")
+        alert.addButton(withTitle: "Issueを作る")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertSecondButtonReturn { CrashReport.openLog() }
+            if response == .alertThirdButtonReturn { CrashReport.openIssue(forError: error.localizedDescription) }
+        }
     }
 
     func showMessage(_ text: String) {
@@ -270,24 +345,31 @@ extension EditorWindowController {
         refreshGit()
         guard let trashed = trashed as URL? else { return }
         Toasts.post("「\(original.lastPathComponent)」をゴミ箱に移動しました", actions: [("元に戻す", { [weak self] in
-            self?.restoreFromTrash(trashed, to: original, reopening: closed)
+            self?.restoreFromTrash([(original, trashed)], reopening: closed)
         })], in: window)
     }
 
-    private func restoreFromTrash(_ trashed: URL, to original: URL, reopening urls: [URL]) {
+    private func restoreFromTrash(_ items: [(original: URL, trashed: URL)], reopening urls: [URL]) {
         let fm = FileManager.default
-        guard !fm.fileExists(atPath: original.path) else {
-            return showMessage("「\(original.lastPathComponent)」は既に存在するため戻せません。")
+        var restored = 0
+        for item in items {
+            guard !fm.fileExists(atPath: item.original.path) else {
+                showMessage("「\(item.original.lastPathComponent)」は既に存在するため戻せません。")
+                continue
+            }
+            do {
+                try fm.createDirectory(at: item.original.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: item.trashed, to: item.original)
+                restored += 1
+            } catch {
+                showError(error)
+            }
         }
-        do {
-            try fm.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fm.moveItem(at: trashed, to: original)
-        } catch {
-            return showError(error)
-        }
+        guard restored > 0 else { return }
         reloadTree()
         refreshGit()
         urls.filter { fm.fileExists(atPath: $0.path) }.forEach { open($0) }
-        Toasts.post("「\(original.lastPathComponent)」を元に戻しました", in: window)
+        let label = items.count == 1 ? "「\(items[0].original.lastPathComponent)」" : "\(restored) 件"
+        Toasts.post("\(label)を元に戻しました", in: window)
     }
 }

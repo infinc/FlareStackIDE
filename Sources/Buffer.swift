@@ -81,7 +81,14 @@ final class Buffer {
     func save(atomically: Bool = true) throws {
         pendingSave?.cancel()
         pendingSave = nil
-        let data = try TextFile.write(text, to: url, format: format, atomically: atomically)
+        let data: Data
+        do {
+            data = try TextFile.write(text, to: url, format: format, atomically: atomically)
+        } catch {
+            Recovery.stash(url, text: text, reason: error.localizedDescription)
+            throw error
+        }
+        Recovery.clear(url)
         written = Self.stamp(url)
         dirty = false
         LocalHistory.record(url, data: data, previous: baseline)

@@ -174,6 +174,32 @@ final class DragReorder {
     }
 }
 
+private final class DropCue: NSView {
+    private let label = NSTextField(labelWithString: "")
+
+    init(_ text: String) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.borderWidth = 2
+        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.10).cgColor
+        label.stringValue = text
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.textColor = .controlAccentColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class TabItemView: NSView, NSTextFieldDelegate {
     static var droppedOutside: ((TabItemView, NSPoint) -> Void)?
 
@@ -192,6 +218,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         }
     }
     private var dragStart: NSEvent?
+    private var cue: DropCue?
     private var reorder: DragReorder?
     private var oldTitle = ""
     private var pressTimer: Timer?
@@ -234,7 +261,11 @@ final class TabItemView: NSView, NSTextFieldDelegate {
             pin.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.widthAnchor.constraint(lessThanOrEqualToConstant: 240),
-            heightAnchor.constraint(equalToConstant: 24),
+            {
+                let height = heightAnchor.constraint(equalToConstant: 24)
+                height.priority = .defaultHigh
+                return height
+            }(),
         ]
         if closable {
             let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "閉じる")!
@@ -285,6 +316,26 @@ final class TabItemView: NSView, NSTextFieldDelegate {
             reorder = DragReorder(view: self, event: start) { $0 is TabItemView }
         }
         reorder?.drag(event)
+        updateCue(event)
+    }
+
+    private func updateCue(_ event: NSEvent) {
+        guard let content = window?.contentView else { return }
+        let frame = convert(bounds, to: nil)
+        let split = event.locationInWindow.y < frame.minY - 80 && content.bounds.contains(content.convert(event.locationInWindow, from: nil))
+        guard split else { return hideCue() }
+        let area = content.convert(NSRect(x: 0, y: 0, width: content.bounds.width, height: max(frame.minY - 80, 0)), from: nil).insetBy(dx: 8, dy: 8)
+        if cue == nil {
+            let view = DropCue("ここで離すと分割で開く")
+            content.addSubview(view, positioned: .above, relativeTo: nil)
+            cue = view
+        }
+        cue?.frame = area
+    }
+
+    private func hideCue() {
+        cue?.removeFromSuperview()
+        cue = nil
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -295,6 +346,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
             let point = event.locationInWindow
             let frame = convert(bounds, to: nil)
             let outside = point.y < frame.minY - 80 || window.map { !$0.contentLayoutRect.contains(point) } == true
+            hideCue()
             reorder.end()
             onMove?()
             if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
@@ -446,7 +498,9 @@ final class FeedView: NSView {
         button.toolTip = tip
         button.translatesAutoresizingMaskIntoConstraints = false
         button.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        let height = button.heightAnchor.constraint(equalToConstant: 24)
+        height.priority = .defaultHigh
+        height.isActive = true
         return button
     }
 

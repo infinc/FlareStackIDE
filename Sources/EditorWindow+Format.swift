@@ -25,7 +25,7 @@ extension EditorWindowController {
         let header = menuItem("改行コード", nil)
         header.isEnabled = false
         menu.addItem(header)
-        let mixed = current.editable && current.text.contains("\r")
+        let mixed = current.editable && current.text.utf8.contains(13)
         if mixed {
             let note = menuItem("混在（選ぶとすべての行をそろえます）", nil)
             note.isEnabled = false
@@ -79,6 +79,10 @@ extension EditorWindowController {
 
     @objc private func lineEndingClicked(_ sender: NSMenuItem) {
         guard let ending = (sender.representedObject as? String).flatMap(LineEnding.init) else { return }
+        applyLineEnding(ending)
+    }
+
+    func applyLineEnding(_ ending: LineEnding) {
         let text = textView.string
         let unified = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         if unified != text {
@@ -216,5 +220,47 @@ extension EditorWindowController {
         current = nil
         if let next = openURLs.first { return open(next) }
         showEmpty()
+    }
+}
+
+
+enum MixedLineEndings {
+    private static var asked: Set<String> = []
+
+    static func lineRanges(in text: String, limit: Int = 300) -> [NSRange] {
+        let ns = text as NSString
+        guard ns.length > 0, text.utf8.contains(13) else { return [] }
+        var result: [NSRange] = []
+        var index = 0
+        while index < ns.length, result.count < limit {
+            let found = ns.range(of: "\r", options: .literal, range: NSRange(location: index, length: ns.length - index))
+            guard found.location != NSNotFound else { break }
+            let line = ns.lineRange(for: NSRange(location: found.location, length: 0))
+            result.append(line)
+            index = max(NSMaxRange(line), found.location + 1)
+        }
+        return result
+    }
+
+    static func mark(_ textView: NSTextView) {
+        let marks = lineRanges(in: textView.string).map { (range: $0, color: NSColor.systemOrange.withAlphaComponent(0.22)) }
+        CodeView.setBackgrounds(marks, owner: "mixed-eol", in: textView)
+    }
+
+    static func shouldAsk(_ url: URL, text: String) -> Bool {
+        text.utf8.contains(13) && asked.insert(url.path).inserted
+    }
+}
+
+extension EditorWindowController {
+    func confirmMixedLineEndings() {
+        guard let current, current.editable, MixedLineEndings.shouldAsk(current.url, text: textView.string) else { return }
+        let alert = NSAlert()
+        alert.messageText = "改行コードが混在しています"
+        alert.informativeText = "「\(current.url.lastPathComponent)」の行末が LF と CRLF などで混ざっています（色付きの行）。そろえて保存しますか？"
+        alert.addButton(withTitle: "\(current.format.lineEnding.rawValue) にそろえる")
+        alert.addButton(withTitle: "そのまま保存")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        applyLineEnding(current.format.lineEnding)
     }
 }

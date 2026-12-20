@@ -26,22 +26,42 @@ extension EditorWindowController {
 
     func windowDidMove(_ notification: Notification) { saveFrame() }
 
-    func windowWillEnterFullScreen(_ notification: Notification) { resizingFullScreen = true }
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        resizingFullScreen = true
+        setBackInset(10)
+    }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
         resizingFullScreen = false
         UserDefaults.standard.set(true, forKey: Self.fullScreenKey)
     }
 
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) { resizingFullScreen = false }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        resizingFullScreen = false
+        setBackInset(Self.trafficLightInset)
+    }
 
-    func windowWillExitFullScreen(_ notification: Notification) { resizingFullScreen = true }
+    func windowWillExitFullScreen(_ notification: Notification) {
+        resizingFullScreen = true
+        setBackInset(Self.trafficLightInset)
+    }
 
-    func windowDidFailToExitFullScreen(_ window: NSWindow) { resizingFullScreen = false }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        resizingFullScreen = false
+        setBackInset(10)
+    }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         resizingFullScreen = false
         UserDefaults.standard.set(false, forKey: Self.fullScreenKey)
         saveFrame()
+    }
+
+    private func setBackInset(_ inset: CGFloat) {
+        func find(_ view: NSView) -> NSLayoutConstraint? {
+            view.constraints.first { $0.identifier == Self.backLeadingID } ?? view.subviews.lazy.compactMap(find).first
+        }
+        guard let content = window?.contentView else { return }
+        find(content)?.constant = inset
     }
 }
