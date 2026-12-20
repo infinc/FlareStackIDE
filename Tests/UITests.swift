@@ -104,8 +104,26 @@ var capiClicks = 0
 var capiEvents: [String] = []
 
 func hostAPIUITests() {
-    suite("C の API v2 / v3 / v4") {
-        check(HostAPI.version, 4, "版")
+    suite("C の API v5（行の取得と範囲の置換）") {
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        view.isEditable = true
+        view.string = "a\nb\nc\n"
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        let json = HostAPI.selectedLines(in: view, path: "/x.py").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        check(json?["text"] as? String, "a\nb\n", "選択を含む行の範囲")
+        check(json?["rangeLength"] as? Int, 4, "改行で終わる選択は次の行を含めない")
+        check(json?["endsWithNewline"] as? Bool, true, "選択が改行で終わる")
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 4), with: "# a\n# b\n", selection: NSRange(location: 0, length: 8), undoName: "テスト"), 0, "範囲を置換")
+        check(view.string, "# a\n# b\nc\n", "置換後の本文")
+        check(view.selectedRange(), NSRange(location: 0, length: 8), "置換後の選択")
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 999), with: "x", selection: NSRange(location: 0, length: 0), undoName: nil), -1, "範囲外は断る")
+        view.isEditable = false
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 1), with: "x", selection: NSRange(location: 0, length: 0), undoName: nil), -1, "編集できないときは断る")
+        check(HostAPI.events.contains("toggle_comment"), "toggle_comment を購読できる")
+    }
+
+    suite("C の API v2 / v3 / v4 / v5") {
+        check(HostAPI.version, 5, "版")
         HostAPI.loading = "demo"
         let click: HostAPI.Callback = { _ in capiClicks += 1 }
         let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }

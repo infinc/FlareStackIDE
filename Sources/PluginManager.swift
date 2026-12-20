@@ -404,7 +404,6 @@ final class PluginManagerView: NSView {
     private let unsigned = NSButton(checkboxWithTitle: "署名のないプラグインを許可（開発用。改ざんを検出できません）", target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
     private let updateAll = NSButton(title: "すべてアップデート", target: nil, action: nil)
-    private let rollbackAll = NSButton(title: "すべて前の版に戻す", target: nil, action: nil)
     private let list = NSStackView()
 
     init() {
@@ -420,12 +419,9 @@ final class PluginManagerView: NSView {
         updateAll.bezelStyle = .rounded
         updateAll.target = self
         updateAll.action = #selector(updateAllClicked)
-        rollbackAll.bezelStyle = .rounded
-        rollbackAll.target = self
-        rollbackAll.action = #selector(rollbackAllClicked)
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
-        let top = NSStackView(views: [auto, NSView(), status, rollbackAll, updateAll, check])
+        let top = NSStackView(views: [auto, NSView(), status, updateAll, check])
         top.translatesAutoresizingMaskIntoConstraints = false
         list.orientation = .vertical
         list.alignment = .leading
@@ -508,16 +504,6 @@ final class PluginManagerView: NSView {
         }
         if stopped { views.append(PluginActionButton(title: "有効にする") { PluginGuard.enable(info.id) }) }
         if pending { views.append(PluginActionButton(title: "今すぐ再起動") { Updater.relaunch() }) }
-        if let previous = PluginStore.previousVersion(info.id), !busy {
-            views.append(PluginActionButton(title: "v\(previous.version) に戻す") { [weak self] in
-                do {
-                    try PluginStore.rollback(info.id)
-                    Toasts.post("\(info.name) を v\(previous.version) に戻しました", in: self?.window)
-                } catch {
-                    if let window = self?.window { NSAlert(error: error).beginSheetModal(for: window) }
-                }
-            })
-        }
         if !(PluginStore.installed(info.id)?.settings ?? []).isEmpty || NativePlugins.plugin(info.id) is PluginSettingsProviding {
             views.append(PluginActionButton(title: "設定") { [weak self] in
                 Popups.show("plugin-settings-\(info.id)", title: "\(info.name) の設定", over: self?.window) { PluginSettingsView(id: info.id) }
@@ -540,7 +526,6 @@ final class PluginManagerView: NSView {
         unsigned.state = PluginTrust.allowUnsigned ? .on : .off
         status.stringValue = PluginStore.loading ? "確認中…" : PluginStore.catalogError == nil ? "" : PluginStore.remote.isEmpty ? "確認できませんでした" : "オフライン（キャッシュを使用中）"
         updateAll.isHidden = PluginStore.updatableIDs.isEmpty
-        rollbackAll.isHidden = PluginStore.rollbackableIDs.isEmpty
         list.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let installed = PluginStore.installedIDs.compactMap(PluginStore.installed)
         if installed.isEmpty {
@@ -572,24 +557,6 @@ final class PluginManagerView: NSView {
     @objc private func checkClicked() { PluginStore.refreshCatalog() }
 
     @objc private func updateAllClicked() { PluginStore.updateAll() }
-
-    @objc private func rollbackAllClicked() {
-        let targets = PluginStore.rollbackableIDs
-        guard !targets.isEmpty else { return }
-        let lines = targets.compactMap { id in PluginStore.installed(id).flatMap { current in PluginStore.previousVersion(id).map { "\(current.name)　v\(current.version) → v\($0.version)" } } }
-        let alert = NSAlert()
-        alert.messageText = "\(targets.count) 個のプラグインを前の版に戻しますか？"
-        alert.informativeText = lines.joined(separator: "\n") + "\n\n戻した版は、次の更新まで自動更新で入れ直しません。"
-        alert.addButton(withTitle: "すべて戻す")
-        alert.addButton(withTitle: "キャンセル")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let result = PluginStore.rollbackAll(targets)
-        if !result.done.isEmpty { Toasts.post("\(result.done.count) 個のプラグインを前の版に戻しました", message: result.done.sorted().joined(separator: "\n"), in: window) }
-        if !result.failed.isEmpty {
-            Toasts.post("\(result.failed.count) 個のプラグインを戻せませんでした",
-                        message: result.failed.map { "\($0.0): \($0.1.localizedDescription)" }.joined(separator: "\n"), in: window)
-        }
-    }
 }
 
 private final class PluginActionButton: NSButton {

@@ -45,10 +45,6 @@ func pluginCompatibilityTests() {
         try FileManager.default.createDirectory(at: previous, withIntermediateDirectories: true)
         try cNew.write(to: previous.appendingPathComponent("plugin.json"))
         check(PluginStore.previousVersion(id)?.version, "2.0.0", "戻す版は .previous の plugin.json で調べる")
-        check(PluginStore.rollbackableIDs.contains(id), "戻せる版のあるプラグインを一覧にする")
-        let outcome = PluginStore.rollbackAll([id])
-        check(outcome.done.count + outcome.failed.count, 1, "一括で戻す対象を1つずつ処理する")
-        check(PluginStore.rollbackAll([]).done.count, 0, "対象が空なら何もしない")
     }
 
     suite("配布元から実際に更新する（Swift 版 → C API 版）") {

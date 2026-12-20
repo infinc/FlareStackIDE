@@ -1,7 +1,7 @@
 import AppKit
 
 enum HostAPI {
-    static let version: Int32 = 4
+    static let version: Int32 = 5
     typealias Callback = @convention(c) (UnsafeMutableRawPointer?) -> Void
     typealias WorkerReply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Load = @convention(c) (Int32) -> Int32

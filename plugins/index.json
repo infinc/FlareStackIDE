@@ -474,13 +474,14 @@
   {
     "id": "comment-toggle",
     "name": "Comment Toggle",
-    "version": "1.3",
+    "version": "1.4",
     "author": "FlareStackIDE",
     "symbol": "text.bubble",
     "summary": "⌘/ で選んだ行のコメントを付け外し",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "abi": "c",
+    "hostAPI": 5
   },
   {
     "id": "outline",

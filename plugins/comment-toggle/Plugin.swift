@@ -1,19 +1,4 @@
 import AppKit
-@testable import FlareStackIDE
-
-final class CommentTogglePlugin: NativePlugin {
-    let id = CommentToggleAddon.pluginID
-    private var observer: Any?
-
-    init() {
-        observer = NotificationCenter.default.addObserver(forName: PluginEvent.commentKey, object: nil, queue: .main) { note in
-            CommentToggleAddon.managed = note.userInfo?["managed"] as? Bool ?? false
-        }
-        NotificationCenter.default.post(name: PluginEvent.commentKeyRequest, object: nil)
-    }
-
-    func textAddon(for code: CodeEditing) -> TextAddon? { CommentToggleAddon(code: code) }
-}
 
 enum CommentSyntax: Equatable {
     case line(String)
@@ -103,74 +88,33 @@ enum CommentEdit {
     }
 }
 
-final class CommentToggleAddon: TextAddon, CommandProviding {
-    static let pluginID = "comment-toggle"
-    static var managed = false
-    private weak var code: CodeEditing?
-    private var monitor: Any?
-    private var observer: Any?
-
-    init(code: CodeEditing) {
-        self.code = code
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, !(Self.managed && event.window?.windowController is EditorWindowController), self.isFocused(in: event.window),
-                  event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-                  event.charactersIgnoringModifiers == "/" || event.keyCode == 44 else { return event }
-            self.toggle()
-            return nil
-        }
-        observer = NotificationCenter.default.addObserver(forName: PluginEvent.toggleComment, object: nil, queue: .main) { [weak self] note in
-            guard let self, self.isFocused(in: note.object as? NSWindow ?? NSApp.keyWindow) else { return }
-            self.toggle()
-        }
+private func toggle(_ info: UnsafePointer<CChar>?) {
+    let path = info.map { WorkerJSON.decode($0) }?["path"] as? String
+    guard let syntax = CommentSyntax.of(path.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }) else { return NSSound.beep() }
+    guard let lines = Host.selectedLines else { return }
+    let new = CommentEdit.toggle(lines.text, syntax: syntax)
+    guard new != lines.text else { return }
+    let old = lines.text as NSString
+    let length = (new as NSString).length
+    var selection = NSRange(location: lines.rangeLocation, length: length)
+    if lines.length == 0 {
+        let firstOld = old.lineRange(for: NSRange(location: 0, length: 0)).length
+        let firstNew = (new as NSString).lineRange(for: NSRange(location: 0, length: 0)).length
+        let content = firstNew - ((new as NSString).substring(to: firstNew).hasSuffix("\n") ? 1 : 0)
+        let moved = max(0, min(lines.location - lines.rangeLocation + firstNew - firstOld, content))
+        selection = NSRange(location: lines.rangeLocation + moved, length: 0)
+    } else {
+        let trailing = new.hasSuffix("\n") && !lines.endsWithNewline ? 1 : 0
+        selection.length = length - trailing
     }
-
-    private func isFocused(in window: NSWindow?) -> Bool {
-        guard let textView = code?.textView, let window, textView.window === window else { return false }
-        return window.firstResponder === textView
-    }
-
-    var commands: [PaletteCommand] {
-        [PaletteCommand(id: "comment-toggle.toggle", title: "コメントの切り替え", detail: "⌘/") { [weak self] in
-            NotificationCenter.default.post(name: PluginEvent.toggleComment, object: self?.code?.textView.window)
-        }]
-    }
-
-    private func toggle() {
-        guard let code, code.textView.isEditable else { return }
-        let textView = code.textView
-        guard let syntax = CommentSyntax.of(code.fileURL) else { return NSSound.beep() }
-        let text = textView.string as NSString
-        let selection = textView.selectedRange()
-        var covered = selection
-        if covered.length > 0, text.character(at: NSMaxRange(covered) - 1) == 0x0A { covered.length -= 1 }
-        let range = text.lineRange(for: covered)
-        let old = text.substring(with: range)
-        let new = CommentEdit.toggle(old, syntax: syntax)
-        guard new != old, textView.shouldChangeText(in: range, replacementString: new) else { return }
-        textView.textStorage?.replaceCharacters(in: range, with: new)
-        textView.didChangeText()
-        textView.undoManager?.setActionName("コメントの切り替え")
-        let length = (new as NSString).length
-        if selection.length == 0 {
-            let firstOld = (old as NSString).lineRange(for: NSRange(location: 0, length: 0)).length
-            let firstNew = (new as NSString).lineRange(for: NSRange(location: 0, length: 0)).length
-            let content = firstNew - ((new as NSString).substring(to: firstNew).hasSuffix("\n") ? 1 : 0)
-            let moved = max(0, min(selection.location - range.location + firstNew - firstOld, content))
-            textView.setSelectedRange(NSRange(location: range.location + moved, length: 0))
-        } else {
-            let trailing = new.hasSuffix("\n") && !(text.substring(with: selection) as String).hasSuffix("\n") ? 1 : 0
-            textView.setSelectedRange(NSRange(location: range.location, length: length - trailing))
-        }
-    }
-
-    func detach() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        monitor = nil
-        observer = nil
-    }
+    Host.replaceRange(location: lines.rangeLocation, length: lines.rangeLength, with: new,
+                      selectLocation: selection.location, selectLength: selection.length, undoName: "コメントの切り替え")
 }
 
-@_cdecl("flarestack_plugin_load")
-public func flarestackPluginLoad() { NativePlugins.register(CommentTogglePlugin()) }
+@_cdecl("flarestack_plugin_load_c")
+public func flarestackPluginLoadC(_ hostVersion: Int32) -> Int32 {
+    guard hostVersion >= 5 else { return 1 }
+    Host.onEvent("toggle_comment") { _, info in toggle(info) }
+    Host.registerCommand("toggle", "コメントの切り替え") { _ in Host.postEvent("toggleComment") }
+    return 0
+}

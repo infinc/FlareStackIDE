@@ -42,6 +42,20 @@ check_released_host() {
 }
 [ "${FLARESTACK_FORCE_PUBLISH:-}" = 1 ] || check_released_host || { echo "公開中の本体で読み込めないプラグインがあります。本体を先にリリースしてください" >&2; exit 1; }
 
+check_current_abi() {
+    local api manifest id found stale=0
+    api="$(grep -o 'static let apiVersion = [0-9]*' "$ROOT/Sources/NativePlugins.swift" | grep -o '[0-9]*$')"
+    for manifest in "$PLUGINS"/*/plugin.json; do
+        grep -q '"abi": *"c"' "$manifest" && continue
+        found="$(grep -o '"apiVersion": *[0-9]*' "$manifest" | grep -o '[0-9]*$' || true)"
+        [ -z "$found" ] && continue
+        id="$(basename "$(dirname "$manifest")")"
+        [ "$found" = "$api" ] || { echo "$id の apiVersion が $found です（今の本体は $api）。古い型番のプラグインは公開しません" >&2; stale=1; }
+    done
+    return "$stale"
+}
+check_current_abi || { echo "./build.sh でプラグインを作り直してから公開してください" >&2; exit 1; }
+
 for manifest in "$PLUGINS"/*/plugin.json; do
     dir="$(dirname "$manifest")"
     id="$(basename "$dir")"

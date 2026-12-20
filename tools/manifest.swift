@@ -61,7 +61,8 @@ if let module = try? Data(contentsOf: root.appendingPathComponent("build/module/
     let current = "\(apiVersion) \(sha256(module))"
     let locked = (try? String(contentsOf: lockURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     if let locked, locked != current, locked.hasPrefix("\(apiVersion) ") {
-        warn("本体のプラグイン向けの型が変わりました。公開済みのプラグインが落ちないよう Sources/NativePlugins.swift の apiVersion を上げてください（意図した互換なら plugins/abi.lock を消して再ビルド）")
+        let message = "本体のプラグイン向けの型が変わりました。公開済みのプラグインが落ちないよう Sources/NativePlugins.swift の apiVersion を上げてください（意図した互換なら plugins/abi.lock を消して再ビルド）"
+        if ProcessInfo.processInfo.environment["FLARESTACK_ALLOW_ABI_DRIFT"] == "1" { warn(message) } else { fail(message) }
     } else if locked != current {
         try! (current + "\n").write(to: lockURL, atomically: true, encoding: .utf8)
     }

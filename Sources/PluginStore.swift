@@ -802,25 +802,6 @@ enum PluginStore {
         changed()
     }
 
-    static var rollbackableIDs: [String] { installedIDs.filter { !isBusy($0) && previousVersion($0) != nil } }
-
-    @discardableResult
-    static func rollbackAll(_ ids: [String]? = nil) -> (done: [String], failed: [(String, Error)]) {
-        var done: [String] = []
-        var failed: [(String, Error)] = []
-        for id in ids ?? rollbackableIDs {
-            let name = info(id)?.name ?? id
-            do {
-                let version = previousVersion(id)?.version ?? ""
-                try rollback(id)
-                done.append("\(name) v\(version)")
-            } catch {
-                failed.append((name, error))
-            }
-        }
-        return (done, failed)
-    }
-
     static func uninstall(_ id: String) throws {
         guard isValidID(id) else { return }
         try? FileManager.default.removeItem(at: previousFolder(id))

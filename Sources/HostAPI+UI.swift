@@ -22,7 +22,7 @@ extension HostAPI {
         let context: UnsafeMutableRawPointer?
     }
 
-    static let events: Set<String> = ["file_opened", "text_changed", "selection_changed", "file_closed", "terminal_selection"]
+    static let events: Set<String> = ["file_opened", "text_changed", "selection_changed", "file_closed", "terminal_selection", "toggle_comment"]
     static let actions: [String: Selector] = [
         "undo": Selector(("undo:")), "redo": Selector(("redo:")), "save": #selector(EditorWindowController.saveDocument(_:)),
         "find": #selector(NSResponder.performTextFinderAction(_:)), "command_palette": #selector(EditorWindowController.showCommandPalette(_:)),
@@ -207,6 +207,13 @@ final class CAPITextAddon: NSObject, TextAddon {
         self.plugin = plugin
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(republishMarks), name: HostAPI.wordMarksRequest, object: code.textView)
+        NotificationCenter.default.addObserver(self, selector: #selector(commentToggled(_:)), name: HostAPI.toggleCommentEvent, object: nil)
+    }
+
+    @objc private func commentToggled(_ note: Notification) {
+        guard let textView = code?.textView, let window = textView.window, window === (note.object as? NSWindow ?? NSApp.keyWindow),
+              window.firstResponder === textView, textView.isEditable else { return }
+        HostAPI.emit(plugin, "toggle_comment", info)
     }
 
     @objc private func republishMarks() {
