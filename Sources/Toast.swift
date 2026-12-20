@@ -44,6 +44,7 @@ final class CountdownBar: NSView {
 final class Toast: NSVisualEffectView {
     typealias Action = (title: String, handler: () -> Void)
 
+    private let titleText: String
     private let titleLabel = NSTextField(labelWithString: "")
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
     private let progress = NSProgressIndicator()
@@ -55,6 +56,7 @@ final class Toast: NSVisualEffectView {
     private var tracking: NSTrackingArea?
 
     init(title: String, message: String? = nil, actions: [Action] = [], showsProgress: Bool = false) {
+        titleText = title
         super.init(frame: .zero)
         let size = Settings.toastSize
         material = .popover
@@ -148,6 +150,7 @@ final class Toast: NSVisualEffectView {
 
     func finish(_ status: String, failed: Bool = false) {
         update(status, failed ? progress.doubleValue : 1)
+        Toasts.record(titleText, status, failed: failed)
         messageLabel.textColor = failed ? .systemRed : .systemGreen
         startCountdown(Settings.toastDuration * (failed ? 2 : 1))
     }
@@ -194,7 +197,32 @@ private final class HintLabel: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+struct ToastRecord {
+    let date: Date
+    let title: String
+    let message: String
+    let failed: Bool
+}
+
+extension Notification.Name {
+    static let toastHistoryChanged = Notification.Name("FlareStackIDE.toastHistoryChanged")
+}
+
 enum Toasts {
+    private(set) static var history: [ToastRecord] = []
+    private static let historyLimit = 200
+
+    static func record(_ title: String, _ message: String?, failed: Bool = false) {
+        history.append(ToastRecord(date: Date(), title: title, message: message ?? "", failed: failed))
+        if history.count > historyLimit { history.removeFirst(history.count - historyLimit) }
+        NotificationCenter.default.post(name: .toastHistoryChanged, object: nil)
+    }
+
+    static func clearHistory() {
+        history = []
+        NotificationCenter.default.post(name: .toastHistoryChanged, object: nil)
+    }
+
     private static let containerID = NSUserInterfaceItemIdentifier("FlareStackIDE.toasts")
     private static weak var hintView: NSView?
 
@@ -235,6 +263,7 @@ enum Toasts {
 
     @discardableResult
     static func post(_ title: String, message: String? = nil, actions: [Toast.Action] = [], in window: NSWindow? = nil) -> Toast? {
+        record(title, message)
         let toast = Toast(title: title, message: message, actions: actions)
         guard show(toast, in: window) else { return nil }
         toast.startCountdown()
@@ -243,6 +272,7 @@ enum Toasts {
 
     @discardableResult
     static func notice(_ title: String, message: String? = nil, actions: [Toast.Action] = [], in window: NSWindow? = nil) -> Toast? {
+        record(title, message)
         let toast = Toast(title: title, message: message, actions: actions)
         return show(toast, in: window) ? toast : nil
     }
@@ -272,5 +302,64 @@ enum Toasts {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
         ])
         return stack
+    }
+}
+
+final class ToastHistoryView: NSView {
+    private let textView = NSTextView()
+    private static let format: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 460, height: 340))
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        textView.isEditable = false
+        textView.textContainerInset = NSSize(width: 8, height: 8)
+        textView.autoresizingMask = [.width]
+        scroll.documentView = textView
+        let clear = NSButton(title: "履歴を消去", target: self, action: #selector(clearClicked))
+        [scroll, clear].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            addSubview($0)
+        }
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 460),
+            heightAnchor.constraint(equalToConstant: 340),
+            scroll.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            clear.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
+            clear.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            clear.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .toastHistoryChanged, object: nil)
+        reload()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func clearClicked() { Toasts.clearHistory() }
+
+    @objc private func reload() {
+        let text = NSMutableAttributedString()
+        let entries = Toasts.history.reversed()
+        if entries.isEmpty {
+            text.append(NSAttributedString(string: "通知はありません", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.tertiaryLabelColor]))
+        }
+        for entry in entries {
+            let head = "\(Self.format.string(from: entry.date))  \(entry.title)\n"
+            text.append(NSAttributedString(string: head, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                                                                      .foregroundColor: entry.failed ? NSColor.systemRed : NSColor.labelColor]))
+            if !entry.message.isEmpty {
+                text.append(NSAttributedString(string: entry.message + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+            }
+            text.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
+        }
+        textView.textStorage?.setAttributedString(text)
     }
 }

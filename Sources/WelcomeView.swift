@@ -50,6 +50,8 @@ final class ProjectRow: HoverCard {
     var onOpen: (() -> Void)?
     var onRemove: (() -> Void)?
     var onRename: (() -> Void)?
+    var onTogglePin: (() -> Void)?
+    var onMove: ((Int) -> Void)?
     private let badge = NSTextField(labelWithString: "")
     private var buttons: [NSButton] = []
     private let missing: Bool
@@ -80,7 +82,9 @@ final class ProjectRow: HoverCard {
         let reveal = Self.button("folder", "Finderで表示", self, #selector(revealItem))
         let rename = Self.button("pencil", "名称変更", self, #selector(renameItem))
         reveal.isEnabled = !missing
-        buttons = [reveal, rename, gear]
+        let isPinned = ProjectStore.isPinned(project)
+        let pin = Self.button(isPinned ? "pin.fill" : "pin", isPinned ? "ピン留めを外す" : "ピン留め", self, #selector(togglePinItem))
+        buttons = [pin, reveal, rename, gear]
         let actions = NSStackView(views: buttons)
         actions.orientation = .horizontal
         actions.spacing = 4
@@ -154,6 +158,9 @@ final class ProjectRow: HoverCard {
         let menu = NSMenu()
         menu.addItem(withTitle: "開く", action: #selector(openItem), keyEquivalent: "").target = self
         menu.addItem(withTitle: "名前を変更…", action: #selector(renameItem), keyEquivalent: "").target = self
+        menu.addItem(withTitle: ProjectStore.isPinned(project) ? "ピン留めを外す" : "ピン留め", action: #selector(togglePinItem), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "上へ移動", action: #selector(moveProjectUp), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "下へ移動", action: #selector(moveProjectDown), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Finderで表示", action: missing ? nil : #selector(revealItem), keyEquivalent: "").target = self
         menu.addItem(withTitle: "パスをコピー", action: #selector(copyPath), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -164,6 +171,9 @@ final class ProjectRow: HoverCard {
     @objc private func openItem() { onOpen?() }
     @objc private func renameItem() { onRename?() }
     @objc private func removeItem() { onRemove?() }
+    @objc private func togglePinItem() { onTogglePin?() }
+    @objc private func moveProjectUp() { onMove?(-1) }
+    @objc private func moveProjectDown() { onMove?(1) }
     @objc private func revealItem() { NSWorkspace.shared.activateFileViewerSelecting([project.url]) }
 
     @objc private func copyPath() {
@@ -457,7 +467,7 @@ final class WelcomeViewController: NSViewController {
 
     func reload() {
         list.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let projects = ProjectStore.all
+        let projects = ProjectStore.ordered
         countLabel.stringValue = projects.isEmpty ? "" : "\(projects.count)"
         if projects.isEmpty {
             let empty = NSTextField(wrappingLabelWithString: "プロジェクトなし\n右の「新規作成」か「ファイルを開く」から追加できます")
@@ -474,6 +484,14 @@ final class WelcomeViewController: NSViewController {
             row.onOpen = { [weak self] in self?.delegate?.welcomeOpen(project) }
             row.onRemove = { [weak self] in self?.confirmRemove(project) }
             row.onRename = { [weak self] in self?.rename(project) }
+            row.onTogglePin = { [weak self] in
+                ProjectStore.togglePin(project)
+                self?.reload()
+            }
+            row.onMove = { [weak self] offset in
+                ProjectStore.move(project, by: offset)
+                self?.reload()
+            }
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         }

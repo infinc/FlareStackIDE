@@ -12,6 +12,11 @@ enum PluginGuard {
     private static let threshold = 2
     private static var notified: Set<String> = []
     private(set) static var crashedLastTime: [String] = []
+    private(set) static var safeMode = false
+    private static let pendingKey = "Launch.Pending"
+    private static let failuresKey = "Launch.Failures"
+    private static let safeModeFailures = 2
+    private static let stableAfter: TimeInterval = 20
 
     private static var logURL: URL { PluginStore.directory.appendingPathComponent("crash.log") }
 
@@ -22,7 +27,29 @@ enum PluginGuard {
         set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: disabledKey) }
     }
 
-    static func isDisabled(_ id: String) -> Bool { disabled.contains(id) }
+    static func isDisabled(_ id: String) -> Bool { safeMode || disabled.contains(id) }
+
+    private static func beginLaunch() {
+        let defaults = UserDefaults.standard
+        let failures = defaults.integer(forKey: failuresKey) + (defaults.bool(forKey: pendingKey) ? 1 : 0)
+        defaults.set(failures, forKey: failuresKey)
+        defaults.set(true, forKey: pendingKey)
+        safeMode = failures >= safeModeFailures
+        DispatchQueue.main.asyncAfter(deadline: .now() + stableAfter) { markStable() }
+    }
+
+    private static func markStable() {
+        Updater.markHealthy()
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+        UserDefaults.standard.removeObject(forKey: failuresKey)
+    }
+
+    private static func notifySafeMode() {
+        guard !notified.contains("safe-mode") else { return }
+        notified.insert("safe-mode")
+        Toasts.post("セーフモードで起動しています", message: "\(appName) が続けて終了したため、プラグインを読み込んでいません。「通常モードで再起動」で戻せます",
+                    actions: [("通常モードで再起動", { markStable(); Updater.relaunch() })])
+    }
 
     static func enable(_ id: String) {
         disabled.remove(id)
@@ -33,10 +60,11 @@ enum PluginGuard {
     }
 
     static func install() {
+        beginLaunch()
         let previous = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
         let ids = Array(Set(previous.split(separator: "\n").map(String.init))).sorted()
         crashedLastTime = ids
-        for id in ids {
+        for id in ids where !safeMode {
             let crashes = UserDefaults.standard.integer(forKey: countKey(id)) + 1
             UserDefaults.standard.set(crashes, forKey: countKey(id))
             guard crashes >= threshold else { continue }
@@ -64,6 +92,7 @@ enum PluginGuard {
         NSSetUncaughtExceptionHandler { exception in
             PluginGuard.record(exception.callStackReturnAddresses.map { UnsafeMutableRawPointer(bitPattern: $0.uintValue) })
         }
+        if safeMode { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { notifySafeMode() } }
         guard !ids.isEmpty else { return }
         CrashReport.collect(ids)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { reportPrevious(ids) }
@@ -89,6 +118,7 @@ enum PluginGuard {
     }
 
     static func cleanExit() {
+        markStable()
         for i in 0..<count {
             guard let line = lines[i] else { continue }
             UserDefaults.standard.removeObject(forKey: countKey(String(cString: line).trimmingCharacters(in: .newlines)))
@@ -109,7 +139,23 @@ enum PluginGuard {
         notifyDisabled(info)
     }
 
+    static func noteHang(_ id: String) {
+        guard fd >= 0, let data = (id + "\n").data(using: .utf8) else { return }
+        data.withUnsafeBytes { _ = write(fd, $0.baseAddress, $0.count) }
+    }
+
+    static func stopSlow(_ id: String) {
+        guard !disabled.contains(id) else { return }
+        disabled.insert(id)
+        NativePlugins.invalidate()
+        NotificationCenter.default.post(name: .pluginsChanged, object: nil)
+        let name = PluginStore.info(id)?.name ?? id
+        Toasts.post("\(name) を止めました", message: "反応が遅い処理が続いたため、このプラグインを止めています。\(appName) 本体は動き続けています",
+                    actions: [("有効にする", { enable(id) })])
+    }
+
     static func notifyDisabled(_ info: PluginInfo) {
+        if safeMode { return notifySafeMode() }
         guard !notified.contains(info.id) else { return }
         notified.insert(info.id)
         Toasts.post("\(info.name) を止めています", message: "このプラグインが原因で \(appName) が続けて終了したため、読み込んでいません",

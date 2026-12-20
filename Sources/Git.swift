@@ -1,13 +1,25 @@
 import AppKit
 
+extension NSColor {
+    static func adaptive(dark: NSColor, light: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
+    }
+
+    static let gitUntracked = adaptive(dark: .systemOrange, light: NSColor(srgbRed: 0.65, green: 0.30, blue: 0, alpha: 1))
+    static let gitAdded = adaptive(dark: .systemGreen, light: NSColor(srgbRed: 0, green: 0.42, blue: 0.12, alpha: 1))
+    static let gitModified = adaptive(dark: .systemCyan, light: NSColor(srgbRed: 0, green: 0.38, blue: 0.55, alpha: 1))
+    static let gitDeleted = adaptive(dark: .systemRed, light: NSColor(srgbRed: 0.70, green: 0.08, blue: 0.08, alpha: 1))
+    static let gitRenamed = adaptive(dark: .systemPurple, light: NSColor(srgbRed: 0.45, green: 0.12, blue: 0.65, alpha: 1))
+}
+
 enum GitFileState: Int {
     case modified, added, untracked
 
     var color: NSColor {
         switch self {
-        case .untracked: return .systemOrange
-        case .added: return .systemGreen
-        case .modified: return .systemCyan
+        case .untracked: return .gitUntracked
+        case .added: return .gitAdded
+        case .modified: return .gitModified
         }
     }
 }
@@ -41,6 +53,61 @@ enum Git {
         guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
         return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
     }
+
+    static func execute(_ args: [String], in dir: URL) -> (ok: Bool, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["--no-optional-locks", "-c", "core.quotePath=false"] + args
+        process.currentDirectoryURL = dir
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do { try process.run() } catch { return (false, error.localizedDescription) }
+        let watchdog = Process.watchdog(process, after: 60)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        watchdog.cancel()
+        let text = (String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (process.terminationReason == .exit && process.terminationStatus == 0, text)
+    }
+
+    struct Stash: Equatable {
+        let ref: String
+        let message: String
+    }
+
+    static func stashes(in dir: URL) -> [Stash] {
+        lines(["stash", "list", "--format=%gd%x09%gs"], in: dir).compactMap { line in
+            let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2, parts[0].hasPrefix("stash@{") else { return nil }
+            return Stash(ref: parts[0], message: parts[1])
+        }
+    }
+
+    static func localBranches(in dir: URL) -> [String] { lines(["branch", "--format=%(refname:short)"], in: dir).filter { !$0.hasPrefix("(") } }
+
+    static func remoteBranches(in dir: URL) -> [String] {
+        lines(["branch", "-r", "--format=%(refname:short)"], in: dir).filter { $0.contains("/") && !$0.hasSuffix("/HEAD") }
+    }
+
+    static func switchBranch(_ name: String, in dir: URL) -> (ok: Bool, output: String) { execute(["switch", name], in: dir) }
+
+    static func createBranch(_ name: String, in dir: URL) -> (ok: Bool, output: String) { execute(["switch", "-c", name], in: dir) }
+
+    static func trackRemote(_ remote: String, in dir: URL) -> (ok: Bool, output: String) { execute(["switch", "--track", remote], in: dir) }
+
+    static func stashPush(message: String, includeUntracked: Bool, in dir: URL) -> (ok: Bool, output: String) {
+        var args = ["stash", "push"]
+        if includeUntracked { args.append("--include-untracked") }
+        if !message.isEmpty { args += ["-m", message] }
+        return execute(args, in: dir)
+    }
+
+    static func stashApply(_ ref: String, drop: Bool, in dir: URL) -> (ok: Bool, output: String) {
+        execute(["stash", drop ? "pop" : "apply", ref], in: dir)
+    }
+
+    static func stashDrop(_ ref: String, in dir: URL) -> (ok: Bool, output: String) { execute(["stash", "drop", ref], in: dir) }
 
     private static func lines(_ args: [String], in dir: URL) -> [String] {
         (run(args, in: dir) ?? "").split(separator: "\n").map(String.init).filter { !$0.isEmpty }
@@ -175,11 +242,11 @@ struct GitChange {
 
     var color: NSColor {
         switch kind {
-        case .untracked: return .systemOrange
-        case .added: return .systemGreen
-        case .modified: return .systemCyan
-        case .deleted: return .systemRed
-        case .renamed: return .systemPurple
+        case .untracked: return .gitUntracked
+        case .added: return .gitAdded
+        case .modified: return .gitModified
+        case .deleted: return .gitDeleted
+        case .renamed: return .gitRenamed
         }
     }
 }

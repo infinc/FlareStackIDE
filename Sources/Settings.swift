@@ -60,7 +60,10 @@ enum Settings {
         ("ミッドナイト", ["#14182B", "#181D33", "#1E243D", "#252C48"]),
         ("フォレスト", ["#18241E", "#1C2A23", "#22332A", "#2A3D33"]),
         ("ブラック", ["#000000", "#0A0A0A", "#141414", "#1C1C1C"]),
+        ("ハイコントラスト（暗）", ["#000000", "#0D0D0D", "#1A1A1A", "#262626"]),
+        ("ハイコントラスト（明）", ["#FFFFFF", "#FFFFFF", "#EBEBEB", "#D6D6D6"]),
     ]
+    static let themeForegrounds: [Int: String] = [8: "#FFFFFF", 9: "#000000"]
     static let foregrounds: [(name: String, hex: String)] = [
         ("自動", ""), ("ブラック", "#1D1D1F"), ("グレー", "#6E6E73"), ("ホワイト", "#F2F2F2"),
         ("グリーン", "#7FD28A"), ("アンバー", "#F0B35A"), ("シアン", "#6CC8E0"),
@@ -109,7 +112,7 @@ enum Settings {
     static func applyTheme(_ index: Int) {
         guard themes.indices.contains(index) else { return }
         for (surface, hex) in zip(Surface.allCases, themes[index].colors) { defaults.set(hex, forKey: surface.key) }
-        defaults.set("", forKey: "Editor.Foreground")
+        defaults.set(themeForegrounds[index] ?? "", forKey: "Editor.Foreground")
         defaults.removeObject(forKey: paletteKey)
         defaults.set("", forKey: accentKey)
         changed()
@@ -198,7 +201,7 @@ enum Settings {
         set { set(newValue, "Editor.Foreground") }
     }
 
-    static let themeAccents = ["", "#0A7AFF", "#B0672A", "#2F7FD8", "#5B8DEF", "#8C9BFF", "#5FBF85", "#FF7A1A"]
+    static let themeAccents = ["", "#0A7AFF", "#B0672A", "#2F7FD8", "#5B8DEF", "#8C9BFF", "#5FBF85", "#FF7A1A", "#FFD60A", "#0040DD"]
 
     static var accentEnabled: Bool {
         get { value("Accent.Enabled", false) }
@@ -325,10 +328,25 @@ enum Settings {
 
     static func setPluginValue(_ id: String, _ key: String, _ value: String?) { set(value, "Plugin.\(id).\(key)") }
 
+    private static let editorKeys: [String] = ["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap",
+                                               "Toast.Duration", "Toast.Size", "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height",
+                                               "BigTab.Width", "Accent.Enabled", "Accent.Color"] + Surface.allCases.map(\.key)
+
     static func resetEditor() {
-        (["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap", "Toast.Duration", "Toast.Size",
-          "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height", "BigTab.Width", "Accent.Enabled", "Accent.Color"]
-            + Surface.allCases.map(\.key)).forEach { defaults.removeObject(forKey: $0) }
+        editorKeys.forEach { defaults.removeObject(forKey: $0) }
+        changed()
+    }
+
+    static func editorSnapshot() -> [String: Any] {
+        var snapshot: [String: Any] = [:]
+        for key in editorKeys { if let value = defaults.object(forKey: key) { snapshot[key] = value } }
+        return snapshot
+    }
+
+    static func restoreEditor(_ snapshot: [String: Any]) {
+        for key in editorKeys {
+            if let value = snapshot[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
         changed()
     }
 

@@ -16,6 +16,7 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     static let defaultModifiers: NSEvent.ModifierFlags = [.command, .shift]
     static weak var menuItem: NSMenuItem?
     private static let recentKey = "Palette.Recent"
+    static let pinnedRecents = 3
     private static let width: CGFloat = 560
     private static let rowHeight: CGFloat = 30
 
@@ -26,6 +27,7 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     private var height: NSLayoutConstraint!
     private var all: [PaletteCommand] = []
     private var shown: [PaletteCommand] = []
+    private var recordsRecent = true
 
     static func overrideKey(_ equivalent: String?, modifiers: NSEvent.ModifierFlags = []) {
         guard let item = menuItem else { return }
@@ -124,9 +126,18 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
 
     var isVisible: Bool { panel.isVisible }
 
-    func show(over parent: NSWindow, commands: [PaletteCommand]) {
+    func update(commands: [PaletteCommand], placeholder: String) {
         var seen = Set<String>()
         all = commands.filter { seen.insert($0.id).inserted }
+        field.placeholderString = placeholder
+        filter()
+    }
+
+    func show(over parent: NSWindow, commands: [PaletteCommand], placeholder: String = "コマンドを入力", recordsRecent: Bool = true) {
+        var seen = Set<String>()
+        all = commands.filter { seen.insert($0.id).inserted }
+        self.recordsRecent = recordsRecent
+        field.placeholderString = placeholder
         field.stringValue = ""
         filter()
         if panel.parent !== parent {
@@ -172,8 +183,12 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
 
     private func filter() {
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
-        let recent = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
-        let rank: (PaletteCommand) -> Int = { recent.firstIndex(of: $0.id).map { 100 - $0 } ?? 0 }
+        let recent = recordsRecent ? UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? [] : []
+        let latest = query.isEmpty ? Array(recent.prefix(Self.pinnedRecents)) : []
+        let rank: (PaletteCommand) -> Int = {
+            if let pinned = latest.firstIndex(of: $0.id) { return 1000 - pinned }
+            return recent.firstIndex(of: $0.id).map { 100 - $0 } ?? 0
+        }
         shown = all.compactMap { command in Self.score(command.title, query).map { (command, $0 + rank(command)) } }
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.title < $1.0.title }
             .map(\.0)
@@ -219,9 +234,11 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     private func runSelected() {
         guard shown.indices.contains(table.selectedRow) else { return }
         let command = shown[table.selectedRow]
-        var recent = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
-        recent.removeAll { $0 == command.id }
-        UserDefaults.standard.set(Array(([command.id] + recent).prefix(20)), forKey: Self.recentKey)
+        if recordsRecent {
+            var recent = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
+            recent.removeAll { $0 == command.id }
+            UserDefaults.standard.set(Array(([command.id] + recent).prefix(20)), forKey: Self.recentKey)
+        }
         let parent = panel.parent
         panel.close()
         parent?.makeKeyAndOrderFront(nil)

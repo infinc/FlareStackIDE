@@ -5,6 +5,20 @@ import WebKit
 
 private var highlighterStops: [ObjectIdentifier: Date] = [:]
 
+enum ScriptTimeLimit {
+    static let seconds = 3.0
+
+    private typealias SetLimit = @convention(c) (JSContextGroupRef?, Double, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
+
+    @discardableResult
+    static func apply(to context: JSContext, seconds: Double = ScriptTimeLimit.seconds) -> Bool {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "JSContextGroupSetExecutionTimeLimit"),
+              let group = JSContextGetGroup(context.jsGlobalContextRef) else { return false }
+        unsafeBitCast(symbol, to: SetLimit.self)(group, seconds, nil, nil)
+        return true
+    }
+}
+
 final class Highlighter {
     private let context = JSContext()!
     private let queue = DispatchQueue(label: "\(appName).highlight", qos: .userInitiated)
@@ -24,6 +38,7 @@ final class Highlighter {
         let file = folder.appendingPathComponent("main.js")
         guard let script = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         self.name = name
+        ScriptTimeLimit.apply(to: context)
         context.evaluateScript(script, withSourceURL: file)
         guard context.exception == nil, let highlight = context.objectForKeyedSubscript("highlight"), highlight.isObject else {
             PluginFault.report(name, context.exception?.toString() ?? "highlight が見つかりません")
@@ -192,6 +207,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
             (context, renderer) = cached
         } else {
             let context = JSContext()!
+            ScriptTimeLimit.apply(to: context)
             context.evaluateScript(script, withSourceURL: folder.appendingPathComponent("main.js"))
             guard context.exception == nil, let render = context.objectForKeyedSubscript("render"), render.isObject else { return nil }
             Self.renderers = Self.renderers.filter { !$0.key.hasPrefix(folder.path + "\n") }
@@ -209,7 +225,6 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.setURLSchemeHandler(LocalFileScheme(root: Self.projectRoot(of: file.deletingLastPathComponent())), forURLScheme: LocalFileScheme.scheme)
         preview = WKWebView(frame: .zero, configuration: config)
-
         images = ["doc.plaintext", "rectangle.split.2x1", "eye"].map { PluginStore.symbol($0, size: 12) }
         modes = NSSegmentedControl(images: images, trackingMode: .selectOne, target: nil, action: nil)
         single = NSSegmentedControl(images: [images[0]], trackingMode: .selectOne, target: nil, action: nil)
@@ -261,7 +276,19 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         split.addArrangedSubview(preview)
         applySettings()
         apply(mode)
+        askHiddenFolder(file.deletingLastPathComponent())
     }
+
+    private func askHiddenFolder(_ folder: URL) {
+        guard Self.projectRoot(of: folder) == nil, LocalFileScheme.shouldAsk(folder) else { return }
+        Toasts.post("隠しフォルダの画像を表示しますか？", message: folder.path, actions: [("許可", { [weak self] in
+            LocalFileScheme.allow(folder)
+            guard let self else { return }
+            self.update(text: self.latest)
+        })])
+    }
+
+    var needsText: Bool { mode != .code }
 
     func update(text: String) {
         latest = text
@@ -374,6 +401,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     }
 
     private func apply(_ next: Mode) {
+        if mode == .code, next != .code, let textView = (code as? NSScrollView)?.documentView as? NSTextView { latest = textView.string }
         mode = next
         modes.selectedSegment = next.rawValue
         updateCollapsed()
@@ -404,11 +432,41 @@ final class LocalFileScheme: NSObject, WKURLSchemeHandler {
         self.root = root.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
     }
 
-    private func allows(_ path: String) -> Bool {
+    private static let allowedKey = "Preview.AllowedFolders"
+    private static var asked: Set<String> = []
+
+    static var allowedFolders: [String] {
+        get { UserDefaults.standard.stringArray(forKey: allowedKey) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: allowedKey) }
+    }
+
+    private static func resolved(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+
+    private static func isHidden(_ path: String) -> Bool { path.split(separator: "/").contains { $0.hasPrefix(".") } }
+
+    static func isAllowed(_ directory: URL) -> Bool {
+        let real = resolved(directory)
+        return allowedFolders.contains { real == $0 || real.hasPrefix($0 + "/") }
+    }
+
+    static func allow(_ directory: URL) {
+        let real = resolved(directory)
+        if !allowedFolders.contains(real) { allowedFolders.append(real) }
+    }
+
+    static func needsPermission(_ directory: URL) -> Bool {
+        let real = resolved(directory)
+        return isHidden(real) && !real.hasPrefix(library + "/") && !isAllowed(directory)
+    }
+
+    static func shouldAsk(_ directory: URL) -> Bool { needsPermission(directory) && asked.insert(resolved(directory)).inserted }
+
+    func allows(_ path: String) -> Bool {
         let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         if let root { return real == root || real.hasPrefix(root + "/") }
         if real.hasPrefix(Self.library + "/") { return false }
-        return !real.split(separator: "/").contains { $0.hasPrefix(".") }
+        if Self.isAllowed(URL(fileURLWithPath: real)) { return true }
+        return !Self.isHidden(real)
     }
 
     static func url(for directory: URL) -> URL {

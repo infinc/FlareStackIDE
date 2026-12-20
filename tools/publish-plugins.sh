@@ -7,6 +7,8 @@ source "$ROOT/tools/r2.sh"
 PLUGINS="$ROOT/plugins"
 [ -f "$PLUGINS/index.json" ] && [ -f "$PLUGINS/index.sig" ] || { echo "plugins/index.json か index.sig がありません（./build.sh を先に実行）" >&2; exit 1; }
 
+[ "${FLARESTACK_SKIP_PREFLIGHT:-}" = 1 ] || "$ROOT/tools/preflight.sh" || { echo "preflight が失敗したため公開を止めました（FLARESTACK_SKIP_PREFLIGHT=1 で飛ばせる）" >&2; exit 1; }
+
 check_release_order() {
     local local_api remote_api version tag
     local_api="$(grep -o 'static let apiVersion = [0-9]*' "$ROOT/Sources/NativePlugins.swift" | grep -o '[0-9]*$')"
@@ -55,6 +57,8 @@ for manifest in "$PLUGINS"/*/plugin.json; do
     r2_put "plugins/$id/plugin.sig" "$dir/plugin.sig" no-cache
 done
 
+[ -f "$PLUGINS/index.meta.json" ] && r2_put "plugins/index.meta.json" "$PLUGINS/index.meta.json" no-cache
+[ -f "$PLUGINS/index.meta.sig" ] && r2_put "plugins/index.meta.sig" "$PLUGINS/index.meta.sig" no-cache
 r2_put "plugins/index.json" "$PLUGINS/index.json" no-cache
 r2_put "plugins/index.sig" "$PLUGINS/index.sig" no-cache
 [ -f "$PLUGINS/themes.json" ] && r2_put "plugins/themes.json" "$PLUGINS/themes.json" no-cache

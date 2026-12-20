@@ -6,7 +6,7 @@ enum GitCommand {
     private static let searchPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
         + (ProcessInfo.processInfo.environment["PATH"] ?? "")
 
-    static func run(_ args: [String], in dir: URL) -> (ok: Bool, output: String) {
+    static func run(_ args: [String], in dir: URL, started: ((Process) -> Void)? = nil) -> (ok: Bool, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = args
@@ -21,9 +21,30 @@ enum GitCommand {
         process.standardOutput = pipe
         process.standardError = pipe
         do { try process.run() } catch { return (false, error.localizedDescription) }
+        started?(process)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+final class RunningGit {
+    private let lock = NSLock()
+    private var process: Process?
+    private(set) var cancelled = false
+
+    func attach(_ process: Process) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.process = process
+        if cancelled { process.terminate() }
+    }
+
+    func cancel() {
+        lock.lock()
+        defer { lock.unlock() }
+        cancelled = true
+        process?.terminate()
     }
 }
 
@@ -449,15 +470,30 @@ final class GitActionsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         busy = true
         let window = window
         (actionButtons + [commitButton]).forEach { $0.isEnabled = false }
+        let network = ["fetch", "pull", "push"].contains(args.first ?? "")
+        let running = RunningGit()
+        var toast: Toast?
+        var ticker: Timer?
+        if network {
+            let began = Date()
+            toast = Toasts.notice("\(title) 中…", message: "経過 0 秒", actions: [("キャンセル", { running.cancel() })], in: window)
+            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                toast?.update("経過 \(Int(Date().timeIntervalSince(began))) 秒", 0)
+            }
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = GitCommand.run(args, in: state.top)
+            let result = GitCommand.run(args, in: state.top) { running.attach($0) }
             DispatchQueue.main.async {
+                ticker?.invalidate()
+                toast?.dismiss()
                 guard let self else { return }
                 self.busy = false
                 (self.actionButtons + [self.commitButton]).forEach { $0.isEnabled = true }
                 if result.ok {
                     if let done { Toasts.post(done, in: window) }
                     then?()
+                } else if running.cancelled {
+                    Toasts.post("\(title)を中止しました", in: window)
                 } else {
                     Toasts.post("\(title)に失敗しました", message: result.output, in: window)
                 }

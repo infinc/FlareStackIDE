@@ -82,6 +82,16 @@ let indexData = (try? Data(contentsOf: plugins.appendingPathComponent("index.jso
 let index = ((try? JSONSerialization.jsonObject(with: indexData)) as? [[String: Any]]) ?? []
 let listed = Dictionary(index.compactMap { entry in (entry["id"] as? String).map { ($0, entry) } }, uniquingKeysWith: { a, _ in a })
 row("index.json", "", signed(indexData, try? Data(contentsOf: plugins.appendingPathComponent("index.sig"))) ? [] : ["index.sig が無効"])
+let metaData = try? Data(contentsOf: plugins.appendingPathComponent("index.meta.json"))
+var metaProblems: [String] = []
+if let metaData {
+    if !signed(metaData, try? Data(contentsOf: plugins.appendingPathComponent("index.meta.sig"))) { metaProblems.append("index.meta.sig が無効") }
+    let meta = (try? JSONSerialization.jsonObject(with: metaData)) as? [String: Any]
+    if meta?["indexSha256"] as? String != sha256(indexData) { metaProblems.append("index.meta.json が index.json と合わない（manifest.swift を実行）") }
+} else {
+    metaProblems.append("index.meta.json がない（manifest.swift を実行）")
+}
+row("index.meta.json", "", metaProblems)
 
 let remoteIndex: [String: [String: Any]]? = offline ? nil : fetch("index.json")
     .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }
@@ -187,6 +197,44 @@ if remote, !noDmg {
     } else {
         row("GitHub Releases", "dmg", ["最新リリースを取れない"])
     }
+}
+
+func gitOutput(_ arguments: [String]) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    process.arguments = ["-C", root.path] + arguments
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = Pipe()
+    guard (try? process.run()) != nil else { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return process.terminationStatus == 0 ? String(data: data, encoding: .utf8) : nil
+}
+
+do {
+    var issues: [String] = []
+    let versionText = ((try? String(contentsOf: root.appendingPathComponent("VERSION"), encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let architecture = (try? String(contentsOf: root.appendingPathComponent("ARCHITECTURE.md"), encoding: .utf8)) ?? ""
+    if versionText.isEmpty {
+        issues.append("VERSION を読めない")
+    } else if let range = architecture.range(of: #"`VERSION`（現在 `([^`]+)`）"#, options: .regularExpression) {
+        let written = architecture[range].split(separator: "`")[2]
+        if written != versionText { issues.append("ARCHITECTURE.md の版が \(written)（VERSION は \(versionText)）") }
+    } else {
+        issues.append("ARCHITECTURE.md に VERSION の記述がない")
+    }
+    if let status = gitOutput(["status", "--porcelain", "--", "Sources", "plugins", "tools", "Worker", "PluginKit", "site", "Tests", "VERSION", "build.sh"]) {
+        func modified(_ path: String) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent(path).path))?[.modificationDate] as? Date
+        }
+        let paths = status.split(separator: "\n").map { String($0.dropFirst(3)) }.filter { ["swift", "js", "sh", "html", "css"].contains(($0 as NSString).pathExtension) }
+        let newest = paths.compactMap(modified).max()
+        if let newest, let documented = modified("ARCHITECTURE.md"), documented < newest {
+            issues.append("コードの変更（\(paths.count) 件）より ARCHITECTURE.md が古い")
+        }
+    }
+    row("ARCHITECTURE.md", "", issues)
 }
 
 print(rows.joined(separator: "\n"))

@@ -1,10 +1,4 @@
-import AppKit
-@testable import FlareStackIDE
-
-final class WordHighlightPlugin: NativePlugin {
-    let id = WordHighlightAddon.pluginID
-    func textAddon(for code: CodeEditing) -> TextAddon? { WordHighlightAddon(code: code) }
-}
+import Foundation
 
 enum WordFinder {
     private static let word = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_$"))
@@ -31,72 +25,37 @@ enum WordFinder {
         }
         return result
     }
-
-    static func lines(of ranges: [NSRange], in text: NSString) -> Set<Int> {
-        var lines = Set<Int>()
-        var line = 1, position = 0
-        for range in ranges {
-            while true {
-                let next = text.range(of: "\n", options: .literal, range: NSRange(location: position, length: range.location - position))
-                if next.location == NSNotFound { break }
-                line += 1
-                position = NSMaxRange(next)
-            }
-            lines.insert(line)
-        }
-        return lines
-    }
 }
 
-final class WordHighlightAddon: NSObject, TextAddon {
-    static let pluginID = "word-highlight"
-    private static let linesChanged = PluginEvent.wordMarks
-    private static let linesRequest = PluginEvent.wordMarksRequest
-    private weak var code: CodeEditing?
-    private var lines = Set<Int>()
-    private var active = false
+private let pluginID = "word-highlight"
+private let textLimit = 400_000
+private var active = false
 
-    init(code: CodeEditing) {
-        self.code = code
-        super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(publish), name: Self.linesRequest, object: code.textView)
-    }
-
-    private func clear() {
-        guard active, let textView = code?.textView else { return }
-        active = false
-        lines = []
-        CodeView.setBackgrounds([], owner: Self.pluginID, in: textView)
-        publish()
-    }
-
-    @objc private func publish() {
-        NotificationCenter.default.post(name: Self.linesChanged, object: code?.textView, userInfo: ["lines": lines])
-    }
-
-    func selectionChanged() {
-        guard let textView = code?.textView, let event = NSApp.currentEvent,
-              event.type == .leftMouseDown || event.type == .leftMouseUp, event.window === textView.window else { return }
-        let text = textView.codeText
-        guard textView.selectedRange().length == 0, text.length <= Highlighter.limit,
-              let target = WordFinder.word(in: text, at: textView.selectedRange().location) else { return clear() }
-        let ranges = WordFinder.ranges(of: target, in: text)
-        let color = (PluginStore.color(Self.pluginID, "highlightColor") ?? .systemBlue).withAlphaComponent(0.3)
-        active = true
-        lines = WordFinder.lines(of: ranges, in: text)
-        CodeView.setBackgrounds(ranges.map { ($0, color) }, owner: Self.pluginID, in: textView)
-        publish()
-    }
-
-    func textChanged() { clear() }
-
-    func fileOpened() { clear() }
-
-    func detach() {
-        NotificationCenter.default.removeObserver(self)
-        clear()
-    }
+private func clear() {
+    guard active else { return }
+    active = false
+    Host.setRangeMarks([], color: "#6E9EFF", publishLines: true)
 }
 
-@_cdecl("flarestack_plugin_load")
-public func flarestackPluginLoad() { NativePlugins.register(WordHighlightPlugin()) }
+private func selectionChanged(_ info: [String: Any]) {
+    guard info["mouse"] as? Bool == true, (info["length"] as? NSNumber)?.intValue == 0,
+          let location = (info["location"] as? NSNumber)?.intValue, let string = Host.currentText else { return clear() }
+    let text = string as NSString
+    guard text.length <= textLimit, let target = WordFinder.word(in: text, at: location) else { return clear() }
+    let ranges = WordFinder.ranges(of: target, in: text)
+    let color = Host.setting(pluginID, "highlightColor").flatMap { $0.isEmpty ? nil : $0 } ?? "#6E9EFF"
+    active = true
+    Host.setRangeMarks(ranges.map { ($0.location, $0.length) }, color: color, alpha: 0.3, publishLines: true)
+}
+
+@_cdecl("flarestack_plugin_load_c")
+public func flarestackPluginLoadC(_ hostVersion: Int32) -> Int32 {
+    guard hostVersion >= 4 else { return 1 }
+    Host.onEvent("selection_changed") { _, json in
+        guard let json else { return }
+        selectionChanged(WorkerJSON.decode(json))
+    }
+    Host.onEvent("text_changed") { _, _ in clear() }
+    Host.onEvent("file_opened") { _, _ in clear() }
+    return 0
+}

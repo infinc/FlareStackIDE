@@ -172,6 +172,7 @@ final class EditorSettingsMenu: NSObject {
             menu.addItem(.separator())
         }
         menu.addItem(item("プラグイン", #selector(pluginsClicked), symbol: "puzzlepiece.extension"))
+        menu.addItem(item("通知履歴…", #selector(historyClicked), symbol: "bell"))
         let theme = NSMenuItem(title: "テーマ", action: nil, keyEquivalent: "")
         theme.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: "テーマ")
         let themes = NSMenu()
@@ -235,6 +236,10 @@ final class EditorSettingsMenu: NSObject {
     @objc private func updateClicked() {
         guard let window else { return }
         AppUpdate.shared.present(in: window)
+    }
+
+    @objc private func historyClicked() {
+        Popups.show("toastHistory", title: "通知履歴", over: window) { ToastHistoryView() }
     }
 
     @objc private func pluginsClicked() {

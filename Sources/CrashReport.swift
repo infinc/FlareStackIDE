@@ -196,6 +196,23 @@ enum CrashReport {
         return (created?["html_url"] as? String).flatMap(URL.init(string:))
     }
 
+    static func openIssue(forError message: String) {
+        var components = URLComponents(string: "https://github.com/\(repositoryPath)/issues/new")!
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let body = "\(appName) v\(version)\n\n\(redact(message))"
+        components.queryItems = [URLQueryItem(name: "title", value: String(redact(message).prefix(80))), URLQueryItem(name: "body", value: body)]
+        if let url = components.url { NSWorkspace.shared.open(url) }
+    }
+
+    static func openLog() {
+        let log = PluginStore.directory.appendingPathComponent("crash.log")
+        if FileManager.default.fileExists(atPath: log.path) {
+            NSWorkspace.shared.open(log)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([PluginStore.directory])
+        }
+    }
+
     private static func openInBrowser(_ crash: Crash) {
         var components = URLComponents(string: "https://github.com/\(repositoryPath)/issues/new")!
         components.queryItems = [URLQueryItem(name: "title", value: crash.title), URLQueryItem(name: "body", value: body(crash, frames: 12))]

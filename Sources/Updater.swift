@@ -162,15 +162,72 @@ final class Updater {
         defer { try? fm.removeItem(at: staged) }
         try run("/usr/bin/ditto", [source.path, staged.path])
         _ = try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staged.path])
+        try backUp(target)
         _ = try fm.replaceItemAt(target, withItemAt: staged)
     }
+
+    static var backupFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(appName).appendingPathComponent("Backup")
+    }
+
+    static var backupApp: URL { backupFolder.appendingPathComponent("\(appName).app") }
+    static var healthyMarker: URL { backupFolder.appendingPathComponent("healthy") }
+    static var restoredMarker: URL { backupFolder.appendingPathComponent("restored") }
+    private static let verifyKey = "Update.VerifyBackup"
+
+    private static func backUp(_ target: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+        try? fm.removeItem(at: backupApp)
+        try run("/usr/bin/ditto", [target.path, backupApp.path])
+        UserDefaults.standard.set(true, forKey: verifyKey)
+    }
+
+    static func markHealthy() {
+        UserDefaults.standard.removeObject(forKey: verifyKey)
+        try? FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+        try? Data().write(to: healthyMarker)
+    }
+
+    static func reportRestored() {
+        guard FileManager.default.fileExists(atPath: restoredMarker.path) else { return }
+        try? FileManager.default.removeItem(at: restoredMarker)
+        Toasts.notice("新しい版が起動できなかったため、前の版に戻しました", message: "アップデートに失敗した可能性があります。しばらくしてからもう一度お試しください")
+    }
+
+    static let verifyScript = """
+    APP="$1"; BACKUP="$2"; MARK="$3"; PID="$4"; RESTORED="$5"
+    OPEN="${FLARESTACK_OPEN:-open}"; WAIT="${FLARESTACK_VERIFY_SECONDS:-90}"
+    while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+    rm -f "$MARK"
+    "$OPEN" "$APP"
+    i=0
+    while [ "$i" -lt "$WAIT" ]; do
+      sleep 1; i=$((i + 1))
+      [ -f "$MARK" ] && exit 0
+    done
+    if ! pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1 && [ -d "$BACKUP" ]; then
+      rm -rf "$APP.restoring"
+      if ditto "$BACKUP" "$APP.restoring"; then
+        rm -rf "$APP" && mv "$APP.restoring" "$APP"
+        xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+        : > "$RESTORED"
+        "$OPEN" "$APP"
+      fi
+    fi
+    """
 
     static func relaunch() {
         RelaunchSession.save()
         let path = Bundle.main.bundlePath
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; open \"$0\"", path]
+        if UserDefaults.standard.bool(forKey: verifyKey), FileManager.default.fileExists(atPath: backupApp.path) {
+            p.arguments = ["-c", verifyScript, "verify", path, backupApp.path, healthyMarker.path, String(getpid()), restoredMarker.path]
+        } else {
+            p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; open \"$0\"", path]
+        }
         try? p.run()
         NSApp.terminate(nil)
     }

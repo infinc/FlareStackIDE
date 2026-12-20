@@ -1,7 +1,7 @@
 import AppKit
 
 enum HostAPI {
-    static let version: Int32 = 3
+    static let version: Int32 = 4
     typealias Callback = @convention(c) (UnsafeMutableRawPointer?) -> Void
     typealias WorkerReply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Load = @convention(c) (Int32) -> Int32
@@ -49,7 +49,7 @@ enum HostAPI {
 
     static var paletteCommands: [PaletteCommand] {
         commands.map { command in
-            PaletteCommand(id: "capi.\(command.plugin).\(command.id)", title: command.title) { command.callback(command.context) }
+            PaletteCommand(id: "capi.\(command.plugin).\(command.id)", title: command.title) { CAPIWatchdog.run(command.plugin) { command.callback(command.context) } }
         }
     }
 

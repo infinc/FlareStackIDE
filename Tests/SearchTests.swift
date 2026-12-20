@@ -27,6 +27,19 @@ func searchTests() {
         check(ProjectSearch.preview("abc", query: "z", replacement: "y", options: regex), nil, "変わらなければ出さない")
         check(ProjectSearch.preview("Foo foo", query: "foo", replacement: "x", options: ProjectSearch.Options()), "x x", "大文字小文字を区別しない")
     }
+    suite("検索の件数の上限") {
+        let base = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        for i in 0..<5 {
+            try String(repeating: "needle\n", count: 300).write(to: base.appendingPathComponent("f\(i).txt"), atomically: true, encoding: .utf8)
+        }
+        var batches: [Int] = []
+        let all = ProjectSearch.run("needle", in: base, batch: { batches.append($0.count) }, cancelled: { false })
+        check(all.count, 1500, "400件を超えても全て返す")
+        check(batches.reduce(0, +), 1500, "段階に分けた件数の合計が合う")
+        check(batches.count > 1, "複数の段階で届く")
+        check(ProjectSearch.run("needle", in: base, limit: 10, cancelled: { false }).count, 10, "limit で打ち切れる")
+    }
     suite("ProjectSearch") {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }

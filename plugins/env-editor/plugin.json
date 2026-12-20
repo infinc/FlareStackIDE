@@ -12,7 +12,7 @@
   "settings": [
     { "key": "maskByDefault", "title": "開いたときに値を伏せ字にする", "type": "bool", "default": "true" }
   ],
-  "apiVersion": 6,
+  "apiVersion": 7,
   "hashes": {
     "README.md": "02814f9e3f1dc5bfc3f7ee39c2d4a172dc96e6333e536b8869bf953d08ba9a30",
     "plugin.dylib": "fa97d160ffd027c511a4b55bdffa0b0829a9b5fb848421c12488138aea6a8dff"

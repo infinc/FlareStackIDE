@@ -1,12 +1,14 @@
 {
   "id": "word-highlight",
   "name": "Word Highlight",
-  "version": "1.7",
+  "version": "1.8",
   "author": "FlareStackIDE",
   "symbol": "highlighter",
   "summary": "クリックした語と同じ語の背景をファイル内で強調",
   "fileExtensions": [],
   "category": "表示",
+  "abi": "c",
+  "hostAPI": 4,
   "files": ["plugin.dylib", "README.md"],
   "settings": [
     {
@@ -16,9 +18,8 @@
       "default": "#6E9EFF"
     }
   ],
-  "apiVersion": 6,
   "hashes": {
-    "README.md": "4e5c0cc30b0a974cbbb430156eb77215dc8c20dc0e8a506fd6ba5988e1663f29",
-    "plugin.dylib": "dfd907ffa80c4cb391d58f92643e2b6d25415317849718f694334d6b78e74cdd"
+    "README.md": "279fe32d0d41a1c33c580057688f8a76a3fec27588dc644e1a8784efe96686b3",
+    "plugin.dylib": "c4cc3e49e94fc0289a1a234baa9ea97a366b3f19830cbde352f88ba5259bbcc4"
   }
 }

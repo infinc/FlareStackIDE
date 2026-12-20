@@ -16,6 +16,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var textView: NSTextView { editorScroll.documentView as! NSTextView }
     let fileLabel = NSTextField(labelWithString: "")
     let formatButton = NSButton()
+    let saveLabel = NSTextField(labelWithString: "")
+    var wasDirty = false
+    var saveFlash: DispatchWorkItem?
     private let placeholder = NSTextField(labelWithString: "左のディレクトリからファイルを選択してください")
     var folderButton: ToolStripButton!
     var pluginButton: ToolStripButton!
@@ -79,13 +82,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     lazy var windowAddons = WindowAddons(editor: self)
     var resizingFullScreen = false
     static let tabbingIdentifier = "FlareStackIDE.Editor"
+    static let trafficLightInset: CGFloat = 78
+    static let backLeadingID = "backLeading"
 
     init(project: Project) {
         self.project = project
         root = FileNode(url: project.url)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.title = "\(project.name) — \(appName)"
         window.tab.title = project.name
         window.tabbingIdentifier = Self.tabbingIdentifier
@@ -96,7 +103,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         build()
         restoreFrame()
         NotificationCenter.default.addObserver(self, selector: #selector(applySettings), name: .settingsChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(pluginsChanged), name: .pluginsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(pluginsChanged(_:)), name: .pluginsChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(largeFileAllowed), name: .largeFileAllowed, object: nil)
         applyPlugins()
         if !root.isDirectory { open(root.url) }
@@ -167,13 +174,18 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         branchView.addArrangedSubview(branchIcon)
         branchView.addArrangedSubview(branchLabel)
         branchView.isHidden = true
+        branchView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(branchClicked)))
+        branchView.toolTip = "ブランチの切り替え・Stash"
         formatButton.isBordered = false
         formatButton.toolTip = "文字コードと改行コード"
         formatButton.target = self
         formatButton.action = #selector(formatClicked)
         formatButton.isHidden = true
         formatButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let titleStack = NSStackView(views: [name, branchView, fileLabel, formatButton])
+        saveLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        saveLabel.isHidden = true
+        saveLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let titleStack = NSStackView(views: [name, branchView, fileLabel, formatButton, saveLabel])
         titleStack.orientation = .horizontal
         titleStack.spacing = 14
         titleStack.translatesAutoresizingMaskIntoConstraints = false
@@ -236,6 +248,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.rowSizeStyle = .small
+        outline.allowsMultipleSelection = true
         outline.style = .sourceList
         outline.target = self
         outline.action = #selector(treeClicked)
@@ -329,6 +342,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
         [topBar, topLine, strip, stripLine, mainSplit].forEach(content.addSubview)
         topHeight = topBar.heightAnchor.constraint(equalToConstant: Settings.bigTabHeight)
+        let backLeading = back.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Self.trafficLightInset)
+        backLeading.identifier = Self.backLeadingID
         stripWidth = strip.widthAnchor.constraint(equalToConstant: Settings.bigTabWidth)
         NSLayoutConstraint.activate([
             topHeight,
@@ -336,7 +351,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             topBar.topAnchor.constraint(equalTo: content.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            back.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 10),
+            backLeading,
             back.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             titleStack.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
             titleStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
@@ -388,13 +403,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         window.close()
     }
 
+    private static var treeNameWidths: [String: CGFloat] = [:]
+
     @objc func fitTreeColumn() {
         guard let column = outline.tableColumns.first else { return }
-        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)]
+        if Self.treeNameWidths.count > 20_000 { Self.treeNameWidths = [:] }
         var width: CGFloat = 0
         for row in 0..<outline.numberOfRows {
             guard let node = outline.item(atRow: row) as? FileNode else { continue }
-            let text = (node.url.lastPathComponent as NSString).size(withAttributes: [.font: font]).width
+            let name = node.url.lastPathComponent
+            let text = Self.treeNameWidths[name] ?? {
+                let measured = (name as NSString).size(withAttributes: attributes).width
+                Self.treeNameWidths[name] = measured
+                return measured
+            }()
             width = max(width, outline.indentationPerLevel * CGFloat(outline.level(forRow: row) + 1) + 16 + 5 + text + 24)
         }
         column.width = max(width, treeScroll.contentView.bounds.width - outline.intercellSpacing.width)
@@ -606,7 +629,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     @objc private func treeClicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? FileNode, !node.isDirectory else { return }
+        guard outline.selectedRowIndexes.count <= 1,
+              NSApp.currentEvent?.modifierFlags.intersection([.command, .shift]).isEmpty ?? true,
+              let node = outline.item(atRow: outline.clickedRow) as? FileNode, !node.isDirectory else { return }
         open(node.url)
     }
 
@@ -775,9 +800,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         updateCloud()
     }
 
-    @objc private func pluginsChanged() {
+    @objc private func pluginsChanged(_ note: Notification) {
         (pluginFeed?.content as? PluginList)?.reload()
         pluginPage.refresh()
+        guard note.userInfo?[PluginStore.catalogOnlyKey] == nil else { return }
         applyPlugins()
         if let current {
             storeCurrent()
@@ -883,7 +909,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     func textDidChange(_ notification: Notification) {
         textAddons.each { $0.textChanged() }
         windowAddons.each { $0.textChanged() }
-        ext?.update(text: textView.string)
+        if let ext, (ext as? ScriptExtension)?.needsText != false { ext.update(text: textView.string) }
         scheduleRecolor()
         guard let current else { return }
         if Settings.autosaveImmediate, current.editable {
@@ -938,7 +964,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        reloadTree()
+        if watcher == nil { reloadTree() }
         refreshGit()
     }
 

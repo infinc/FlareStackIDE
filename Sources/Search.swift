@@ -11,7 +11,8 @@ struct SearchHit {
 enum ProjectSearch {
     static let skipped: Set<String> = [".git", "node_modules", ".build", "build", "DerivedData", ".venv", "venv", "__pycache__", ".DS_Store", ".idea"]
     static let maxFileSize = 1_000_000
-    static let maxHits = 400
+    static let maxHits = 20_000
+    static let batchSize = 200
 
     static func files(in base: URL) -> [URL] {
         guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey]) else { return [] }
@@ -47,8 +48,22 @@ enum ProjectSearch {
                                         options: options.caseSensitive ? [] : [.caseInsensitive])
     }
 
+    static let binaryExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "ico", "icns", "heic", "webp", "tiff", "psd", "pdf", "zip", "gz", "tgz", "bz2", "xz", "7z", "tar", "dmg", "pkg",
+        "dylib", "so", "a", "o", "class", "jar", "exe", "bin", "mp3", "mp4", "mov", "wav", "m4a", "avi", "mkv", "woff", "woff2", "ttf", "otf",
+        "sqlite", "sqlite3", "db", "swiftmodule", "car", "nib"
+    ]
+
+    static func looksBinary(_ url: URL) -> Bool {
+        if binaryExtensions.contains(url.pathExtension.lowercased()) { return true }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return true }
+        defer { try? handle.close() }
+        return ((try? handle.read(upToCount: 4096)) ?? Data()).contains(0)
+    }
+
     static func read(_ url: URL) -> (data: Data, text: String, format: TextFormat)? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maxFileSize,
+              !looksBinary(url),
               let data = try? Data(contentsOf: url), !data.prefix(4096).contains(0),
               let file = TextFile.read(data) else { return nil }
         return (data, file.text, file.format)
@@ -63,7 +78,8 @@ enum ProjectSearch {
         return result == line ? nil : result
     }
 
-    static func run(_ query: String, in base: URL, options: Options = Options(), cancelled: () -> Bool) -> [SearchHit] {
+    static func run(_ query: String, in base: URL, options: Options = Options(), limit: Int = maxHits,
+                    batch: (([SearchHit]) -> Void)? = nil, cancelled: () -> Bool) -> [SearchHit] {
         guard let regex = matcher(query, options) else { return [] }
         let all = files(in: base)
         let prefix = base.standardizedFileURL.path + "/"
@@ -79,22 +95,32 @@ enum ProjectSearch {
             }
         }
         names.sort { $0.text.count < $1.text.count }
+        if names.count > limit { names.removeLast(names.count - limit) }
+        if !names.isEmpty { batch?(names) }
         var lines: [SearchHit] = []
+        var delivered = 0
         for url in all {
-            if cancelled() || names.count + lines.count >= maxHits { break }
-            guard let file = read(url), regex.firstMatch(in: file.text, range: whole(file.text)) != nil else { continue }
-            var number = 0
-            file.text.enumerateLines { line, stop in
-                number += 1
-                guard let found = regex.firstMatch(in: line, range: whole(line)), found.range.length > 0 else { return }
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                let shift = (line as NSString).range(of: trimmed).location
-                var match = found.range
-                match.location -= shift == NSNotFound ? 0 : shift
-                lines.append(SearchHit(url: url, relative: relative(url), line: number, text: trimmed, match: match))
-                if names.count + lines.count >= maxHits { stop = true }
+            if cancelled() || names.count + lines.count >= limit { break }
+            autoreleasepool {
+                guard let file = read(url), regex.firstMatch(in: file.text, range: whole(file.text)) != nil else { return }
+                var number = 0
+                file.text.enumerateLines { line, stop in
+                    number += 1
+                    guard let found = regex.firstMatch(in: line, range: whole(line)), found.range.length > 0 else { return }
+                    let trimmed = line.trimmingCharacters(in: .whitespaces)
+                    let shift = (line as NSString).range(of: trimmed).location
+                    var match = found.range
+                    match.location -= shift == NSNotFound ? 0 : shift
+                    lines.append(SearchHit(url: url, relative: relative(url), line: number, text: trimmed, match: match))
+                    if names.count + lines.count >= limit { stop = true }
+                }
+            }
+            if let batch, lines.count - delivered >= batchSize {
+                batch(Array(lines[delivered...]))
+                delivered = lines.count
             }
         }
+        if let batch, lines.count > delivered { batch(Array(lines[delivered...])) }
         return names + lines
     }
 
@@ -102,12 +128,48 @@ enum ProjectSearch {
         guard let regex = matcher(query, options) else { return [] }
         let template = options.regex ? replacement : NSRegularExpression.escapedTemplate(for: replacement)
         return files(in: base).compactMap { url in
-            guard let file = read(url) else { return nil }
-            let count = regex.numberOfMatches(in: file.text, range: whole(file.text))
-            guard count > 0 else { return nil }
-            let text = regex.stringByReplacingMatches(in: file.text, range: whole(file.text), withTemplate: template)
-            return text == file.text ? nil : Replacement(url: url, original: file.data, text: text, format: file.format, count: count)
+            autoreleasepool {
+                guard let file = read(url) else { return nil }
+                let count = regex.numberOfMatches(in: file.text, range: whole(file.text))
+                guard count > 0 else { return nil }
+                let text = regex.stringByReplacingMatches(in: file.text, range: whole(file.text), withTemplate: template)
+                return text == file.text ? nil : Replacement(url: url, original: file.data, text: text, format: file.format, count: count)
+            }
         }
+    }
+
+    struct DiffLine {
+        enum Kind { case file, removed, added }
+        let kind: Kind
+        let text: String
+    }
+
+    static func diffPreview(_ plan: [Replacement], name: (URL) -> String, limit: Int = 300) -> [DiffLine] {
+        var out: [DiffLine] = []
+        for item in plan {
+            guard let before = TextFile.read(item.original)?.text else { continue }
+            out.append(DiffLine(kind: .file, text: "\(name(item.url))（\(item.count) 件）"))
+            let old = before.components(separatedBy: "\n")
+            let new = item.text.components(separatedBy: "\n")
+            let diff = new.difference(from: old)
+            var removed: [(Int, String)] = []
+            var added: [(Int, String)] = []
+            for change in diff {
+                switch change {
+                case let .remove(offset, element, _): removed.append((offset, element))
+                case let .insert(offset, element, _): added.append((offset, element))
+                }
+            }
+            removed.sort { $0.0 < $1.0 }
+            added.sort { $0.0 < $1.0 }
+            out += removed.map { DiffLine(kind: .removed, text: "- \($0.0 + 1): \($0.1.trimmingCharacters(in: .whitespaces))") }
+            out += added.map { DiffLine(kind: .added, text: "+ \($0.0 + 1): \($0.1.trimmingCharacters(in: .whitespaces))") }
+            if out.count >= limit {
+                out.append(DiffLine(kind: .file, text: "…"))
+                break
+            }
+        }
+        return out
     }
 
     struct Applied {
@@ -330,18 +392,29 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
             updateHeight()
             return
         }
+        hits = []
+        rowHeights = []
+        status.stringValue = "検索中…"
+        table.reloadData()
+        updateHeight()
         let work = DispatchWorkItem { [weak self] in
             DispatchQueue.global(qos: .userInitiated).async {
-                let found = ProjectSearch.run(query, in: base, options: options) { [weak self] in self?.generation != current }
+                let found = ProjectSearch.run(query, in: base, options: options, batch: { part in
+                    DispatchQueue.main.async {
+                        guard let self, self.generation == current else { return }
+                        let first = self.hits.isEmpty
+                        self.hits += part
+                        self.rowHeights += part.map(self.height)
+                        self.table.reloadData()
+                        if first { self.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+                        self.updateHeight()
+                    }
+                }) { [weak self] in self?.generation != current }
                 DispatchQueue.main.async {
                     guard let self, self.generation == current else { return }
-                    self.hits = found
-                    self.rowHeights = found.map(self.height)
                     let files = found.filter { $0.line == nil }.count
                     self.status.stringValue = found.isEmpty ? "一致するものはありません"
                         : "ファイル名 \(files) 件・コード \(found.count - files) 件" + (found.count >= ProjectSearch.maxHits ? "　·　さらに結果があります（上限 \(ProjectSearch.maxHits) 件）" : "")
-                    self.table.reloadData()
-                    if !found.isEmpty { self.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
                     self.updateHeight()
                 }
             }
