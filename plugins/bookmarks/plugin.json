@@ -9,7 +9,7 @@
   "category": "編集",
   "requires": ["lines"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 9,
+  "apiVersion": 10,
   "hashes": {
     "README.md": "336efb2526cbb390399168aa3dbec316a5c490972ed2d626b1575ab590ea18b7",
     "plugin.dylib": "869e89520d186de552e6891a7ba2c5fa7c28ec8352041916602308a8bb0b479f"

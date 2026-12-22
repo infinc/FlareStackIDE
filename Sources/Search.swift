@@ -200,7 +200,7 @@ enum ProjectSearch {
                 skipped.append(url)
                 continue
             }
-            try data.write(to: url, options: .atomic)
+            try data.write(to: url.resolvingSymlinksInPath(), options: .atomic)
             LocalHistory.record(url, data: data, merge: false)
         }
         return skipped

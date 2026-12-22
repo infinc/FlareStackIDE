@@ -7,10 +7,12 @@ plugins/debugger/LaunchOptions.swift
 plugins/git-blame/BlameCore.swift
 plugins/lsp-client/LSPProjectConfig.swift
 plugins/snippets/SnippetModel.swift
+plugins/env-editor/EnvDocument.swift
 plugins/ai-agent/AgentProvider.swift
 plugins/ai-agent/AgentClient.swift
 plugins/ai-agent/AgentSecrets.swift
 plugins/ai-agent/AgentTools.swift
+plugins/ai-agent/AgentContext.swift
 plugins/ai-agent/AgentEdits.swift
 plugins/ai-agent/AgentFiles.swift
 plugins/ai-agent/AgentCommand.swift

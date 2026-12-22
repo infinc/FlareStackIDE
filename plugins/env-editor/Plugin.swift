@@ -11,8 +11,8 @@ final class EnvEditorPlugin: NativePlugin, FileViewing {
     }
 
     func viewer(for url: URL) -> EditorExtension? {
-        guard Self.handles(url), let text = CodeView.diskText(url) else { return nil }
-        return EnvEditor(file: url, text: text)
+        guard Self.handles(url), let read = TextFile.read(url) else { return nil }
+        return EnvEditor(file: url, text: read.text, format: read.format)
     }
 }
 
@@ -34,6 +34,7 @@ final class EnvEditor: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     private let file: URL
     private var document: EnvDocument
     private var written: String
+    private var format: TextFormat
     private var rows: [Int] = []
     private var revealed = Set<Int>()
     private var revealAll = false
@@ -43,10 +44,11 @@ final class EnvEditor: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     private let revealButton = NSButton(title: "全て表示", target: nil, action: nil)
     var body: NSView { scroll }
 
-    init(file: URL, text: String) {
+    init(file: URL, text: String, format: TextFormat) {
         self.file = file
         document = EnvDocument(text: text)
         written = text
+        self.format = format
         super.init()
         revealAll = PluginStore.setting(EnvEditorPlugin.pluginID, "maskByDefault") == "false"
         for (id, title, width) in [("key", "キー", 200.0), ("value", "値", 320.0), ("eye", "", 28.0), ("comment", "コメント", 220.0)] {
@@ -224,7 +226,7 @@ final class EnvEditor: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     private func save() {
         let text = document.text
         do {
-            try text.write(to: file, atomically: true, encoding: .utf8)
+            try TextFile.write(text, to: file, format: format, atomically: true)
             written = text
         } catch {
             Toasts.post("保存できませんでした", message: error.localizedDescription)
@@ -234,6 +236,7 @@ final class EnvEditor: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     func update(text: String) {
         guard text != written else { return }
         written = text
+        if let read = TextFile.read(file) { format = read.format }
         document = EnvDocument(text: text)
         revealed = []
         reload()

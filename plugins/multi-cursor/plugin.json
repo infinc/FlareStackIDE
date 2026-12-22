@@ -17,7 +17,7 @@
       "default": "#FFD60A"
     }
   ],
-  "apiVersion": 9,
+  "apiVersion": 10,
   "hashes": {
     "README.md": "8818308e3a9d0e9a2cc501ea635ef8f0c86c7d77b0b8ce45ccc1780207cd299f",
     "plugin.dylib": "c859eca4dbe8ff808ea3311843243664c949684ad6d4594ffc32cfc9b665414b"

@@ -179,7 +179,12 @@ enum AgentDiscovery {
         case .claude:
             return claude(try await object(probe, "v1/models/\(model)", key: key, session: session), model: model)
         case .ollama:
-            return ollama(try await object(probe, "api/show", key: nil, session: session, body: ["model": model]))
+            let shown = try await object(probe, "api/show", key: nil, session: session, body: ["model": model])
+            let details = ollama(shown)
+            guard !details.capabilities.toolUse else { return details }
+            _ = try? await object(probe, "api/generate", key: nil, session: session, body: ["model": model], timeout: 180)
+            try Task.checkCancellation()
+            return ollama(shown, loaded: loadedContext(try? await object(probe, "api/ps", key: nil, session: session), model: model))
         case .lmstudio:
             return lmstudio(try await object(probe, "api/v1/models", key: key, session: session), model: model)
         }
@@ -198,7 +203,13 @@ enum AgentDiscovery {
         return AgentModelDetails(capabilities: capabilities, limits: limits, modelMaximum: limits.contextWindow)
     }
 
-    static func ollama(_ json: [String: Any]) -> AgentModelDetails {
+    static func loadedContext(_ json: [String: Any]?, model: String) -> Int? {
+        let models = json?["models"] as? [[String: Any]] ?? []
+        let names = [model, model + ":latest"]
+        return models.first { names.contains($0["name"] as? String ?? "") || names.contains($0["model"] as? String ?? "") }?["context_length"] as? Int
+    }
+
+    static func ollama(_ json: [String: Any], loaded: Int? = nil) -> AgentModelDetails {
         let listed = Set(json["capabilities"] as? [String] ?? [])
         var capabilities = AgentCapabilities()
         capabilities.toolUse = listed.contains("tools")
@@ -208,7 +219,8 @@ enum AgentDiscovery {
             let parts = line.split(whereSeparator: \.isWhitespace)
             if parts.count == 2, parts[0] == "num_ctx", let value = Int(parts[1]), value > 0 { limits.contextWindow = value }
         }
-        limits.maxOutput = min(limits.maxOutput, max(256, limits.contextWindow / 2))
+        if let loaded, loaded > 0 { limits.contextWindow = loaded }
+        limits.maxOutput = min(limits.maxOutput, max(256, limits.contextWindow / (capabilities.toolUse ? 2 : 4)))
         let maximum = (json["model_info"] as? [String: Any])?.first { $0.key.hasSuffix(".context_length") }?.value as? Int
         return AgentModelDetails(capabilities: capabilities, limits: limits, modelMaximum: maximum)
     }
@@ -227,13 +239,13 @@ enum AgentDiscovery {
         capabilities.toolUse = (entry?["capabilities"] as? [String: Any])?["trained_for_tool_use"] as? Bool ?? false
         var limits = AgentProviderKind.lmstudio.defaultLimits
         if let loaded, loaded > 0 { limits.contextWindow = loaded }
-        limits.maxOutput = min(limits.maxOutput, max(256, limits.contextWindow / 2))
+        limits.maxOutput = min(limits.maxOutput, max(256, limits.contextWindow / (capabilities.toolUse ? 2 : 4)))
         return AgentModelDetails(capabilities: capabilities, limits: limits, modelMaximum: entry?["max_context_length"] as? Int)
     }
 
     private static func object(_ connection: AgentConnection, _ path: String, key: String?, session: URLSession,
-                               body: [String: Any]? = nil) async throws -> [String: Any] {
-        var request = URLRequest(url: connection.endpoint(path), timeoutInterval: 20)
+                               body: [String: Any]? = nil, timeout: Double = 20) async throws -> [String: Any] {
+        var request = URLRequest(url: connection.endpoint(path), timeoutInterval: timeout)
         connection.headers(key: key).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         if let body {
             request.httpMethod = "POST"

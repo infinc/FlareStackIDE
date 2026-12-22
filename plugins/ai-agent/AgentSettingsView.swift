@@ -248,7 +248,7 @@ final class AgentSettingsView: NSView, NSTextFieldDelegate, NSTextViewDelegate {
         request { kind, base, key in
             let details = try await AgentDiscovery.details(kind: kind, baseURL: base, model: name, key: key, session: AgentClient.defaultSession)
             let used = AgentSettings.apply(details, kind: kind)
-            var lines = ["接続できました。", details.capabilities.toolUse ? "ツールに対応しています。" : "ツールに対応していないため、会話だけができます。",
+            var lines = ["接続できました。", details.capabilities.toolUse ? "ツールに対応しています。" : "ツールに対応していないため、ファイルの読み取りだけができます。",
                          "文脈の上限 \(used.limits.contextWindow) · 出力の上限 \(used.limits.maxOutput)"]
             if let maximum = details.modelMaximum, kind.isLocal { lines.append("モデルの最大長 \(maximum)（参考）") }
             return lines.joined(separator: "\n")

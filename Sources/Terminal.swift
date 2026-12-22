@@ -5,6 +5,8 @@ final class PTY {
     private var fd: Int32 = -1
     private var source: DispatchSourceRead?
     private var pending = Data()
+    private var outgoing = Data()
+    private var writer: DispatchSourceWrite?
     var onOutput: ((String) -> Void)?
     var onExit: (() -> Void)?
 
@@ -45,6 +47,7 @@ final class PTY {
 
         pid = child
         fd = master
+        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         let source = DispatchSource.makeReadSource(fileDescriptor: master, queue: .main)
         source.setEventHandler { [weak self] in self?.readAvailable() }
         source.resume()
@@ -55,6 +58,7 @@ final class PTY {
     private func readAvailable() {
         var buffer = [UInt8](repeating: 0, count: 65536)
         let n = read(fd, &buffer, buffer.count)
+        if n < 0, errno == EAGAIN || errno == EINTR { return }
         if n <= 0 {
             finish()
             onExit?()
@@ -80,15 +84,35 @@ final class PTY {
 
     func write(_ text: String) {
         guard fd >= 0 else { return }
-        let bytes = Array(text.utf8)
-        bytes.withUnsafeBufferPointer { p in
-            var offset = 0
-            while offset < p.count {
-                let n = Darwin.write(fd, p.baseAddress! + offset, p.count - offset)
-                if n <= 0 { break }
-                offset += n
+        outgoing.append(contentsOf: text.utf8)
+        if writer == nil { flush() }
+    }
+
+    private func flush() {
+        while !outgoing.isEmpty {
+            let n = outgoing.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if n > 0 {
+                outgoing = outgoing.dropFirst(n)
+            } else if n < 0, errno == EINTR {
+                continue
+            } else if n < 0, errno == EAGAIN {
+                waitToWrite()
+                return
+            } else {
+                break
             }
         }
+        outgoing = Data()
+        writer?.cancel()
+        writer = nil
+    }
+
+    private func waitToWrite() {
+        guard writer == nil else { return }
+        let writer = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
+        writer.setEventHandler { [weak self] in self?.flush() }
+        writer.resume()
+        self.writer = writer
     }
 
     func resize(cols: Int, rows: Int) {
@@ -112,6 +136,9 @@ final class PTY {
     private func finish() {
         source?.cancel()
         source = nil
+        writer?.cancel()
+        writer = nil
+        outgoing = Data()
         if fd >= 0 { close(fd) }
         fd = -1
         let child = pid

@@ -1,7 +1,7 @@
 {
   "id": "csv-viewer",
   "name": "CSV Viewer",
-  "version": "1.9",
+  "version": "1.10",
   "author": "FlareStackIDE",
   "symbol": "tablecells",
   "summary": "CSV と TSV を表で表示して編集",
@@ -13,9 +13,9 @@
   "permissions": ["files"],
   "loadOnOpen": true,
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 9,
+  "apiVersion": 10,
   "hashes": {
-    "README.md": "e5d1d271d6a67201493c3533bbadb113366c623c0cfc810834ad5306502fcb33",
-    "plugin.dylib": "e105c10853b8d4908c51a3851f0f35bf9ced199860538cafd70cfad4fe76c4b8"
+    "README.md": "7ac70389a3171a488d33453ebcc2d8a77cb4cff6fa3e7880c06acd012dc5df33",
+    "plugin.dylib": "55846155c1ff48091fa6e3d18b606f7806f29d849e35befa33fa13b099e5f7fa"
   }
 }

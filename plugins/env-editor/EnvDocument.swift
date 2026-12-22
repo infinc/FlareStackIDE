@@ -8,6 +8,7 @@ struct EnvEntry: Equatable {
     var quote: Character?
     var isComment = false
     var source: String?
+    var raw: String?
 
     var isVariable: Bool { !isComment }
 
@@ -40,12 +41,13 @@ struct EnvDocument {
         let rest = ns.substring(with: match.range(at: 3))
         if let first = rest.first, first == "\"" || first == "'" || first == "`" {
             var value = ""
+            var raw = ""
             var escaped = false
             var index = rest.index(after: rest.startIndex)
             while index < rest.endIndex {
                 let c = rest[index]
                 if escaped {
-                    value.append(first == "\"" && c == "n" ? "\n" : c)
+                    value += decoded(c)
                     escaped = false
                 } else if c == "\\" && first == "\"" {
                     escaped = true
@@ -53,10 +55,11 @@ struct EnvDocument {
                     let after = rest[rest.index(after: index)...].trimmingCharacters(in: .whitespaces)
                     let comment = after.hasPrefix("#") ? String(after.dropFirst()).trimmingCharacters(in: .whitespaces) : ""
                     guard after.isEmpty || after.hasPrefix("#") else { return .comment(line) }
-                    return EnvEntry(key: key, value: value, comment: comment, exported: exported, quote: first)
+                    return EnvEntry(key: key, value: value, comment: comment, exported: exported, quote: first, raw: raw)
                 } else {
                     value.append(c)
                 }
+                raw.append(c)
                 index = rest.index(after: index)
             }
             return .comment(line)
@@ -73,6 +76,44 @@ struct EnvDocument {
         return EnvEntry(key: key, value: value.trimmingCharacters(in: .whitespaces), comment: comment, exported: exported)
     }
 
+    private static func decoded(_ escaped: Character) -> String {
+        switch escaped {
+        case "n": return "\n"
+        case "\"", "\\": return String(escaped)
+        default: return "\\" + String(escaped)
+        }
+    }
+
+    private static func escape(_ value: String, original: String) -> String {
+        var pieces: [(raw: String, value: String)] = []
+        var escaped = false
+        for c in original {
+            if escaped {
+                pieces.append(("\\" + String(c), decoded(c)))
+                escaped = false
+            } else if c == "\\" {
+                escaped = true
+            } else {
+                pieces.append((String(c), String(c)))
+            }
+        }
+        var rest = Substring(value), head = "", tail = ""
+        var kept = pieces[...]
+        while let piece = kept.first, rest.hasPrefix(piece.value) {
+            head += piece.raw
+            rest = rest.dropFirst(piece.value.count)
+            kept.removeFirst()
+        }
+        while let piece = kept.last, rest.hasSuffix(piece.value) {
+            tail = piece.raw + tail
+            rest = rest.dropLast(piece.value.count)
+            kept.removeLast()
+        }
+        let middle = rest.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return head + middle + tail
+    }
+
     static func line(_ entry: EnvEntry) -> String {
         if let source = entry.source { return source }
         var value = entry.value
@@ -81,11 +122,11 @@ struct EnvDocument {
             quote = "\""
         }
         if quote == "\"" {
-            value = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-                .replacingOccurrences(of: "\n", with: "\\n")
+            value = escape(value, original: entry.quote == "\"" ? entry.raw ?? "" : "")
         } else if let quote, value.contains(quote) {
             var requoted = entry
             requoted.quote = "\""
+            requoted.raw = nil
             return line(requoted)
         }
         let body = quote.map { "\($0)\(value)\($0)" } ?? value

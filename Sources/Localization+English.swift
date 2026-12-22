@@ -1382,7 +1382,7 @@ old_string が見つかりません。read_file で今の内容を確かめて�
 このプロジェクトの会話をすべて削除… => Delete All Conversations in This Project…
 このプロジェクトの会話をすべて削除しますか？ => Delete all conversations in this project?
 このプロジェクトの依頼と、確認したファイルの内容を Anthropic に送ります。利用料金は API キーの所有者にかかります。 => Your requests and the contents of the files you confirm in this project are sent to Anthropic. Usage is billed to the owner of the API key.
-このモデルはツールに対応していないため、会話だけができます。ファイルは読めません。 => This model does not support tools, so it can only chat. It cannot read files.
+このモデルはツールに対応していないため、関係するファイルを {} が選んで読ませます。編集とコマンドは使えません。 => This model does not support tools, so {} picks related files for it to read. Edits and commands are not available.
 この会話では以後許可 => Allow in This Conversation
 この会話は壊れているか、新しい版で作られたため開けません。 => This conversation is damaged or was made by a newer version, so it cannot be opened.
 この会話を削除しますか？ => Delete this conversation?
@@ -1404,10 +1404,12 @@ old_string が見つかりません。read_file で今の内容を確かめて�
 コマンドの実行中に変わったファイルです。差分の承認は通っていません。 => These files changed while the command ran. They did not go through diff approval.
 コマンドの承認待ち => Waiting for command approval
 コマンドの起動 => Starting the command
+Git の除外対象のファイルです。 => This file is ignored by Git.
 コマンドを中止 => Cancel Command
 コマンドを実行中 => Running the command
 コマンド実行 => Commands
-ツールに対応していないため、会話だけができます。 => Tools are not supported, so it can only chat.
+ツールに対応していないため、ファイルの読み取りだけができます。 => Tools are not supported, so it can only read files.
+文脈の空きが少ないため、ファイルを付けずに送ります。新しい会話を始めると、また読めます。 => Sent without files because little context is left. Start a new conversation to read files again.
 ツールに対応しています。 => Tools are supported.
 テキストとして開けません。 => Cannot be opened as text.
 データの保持: Claude Opus 5.6 は、送った内容の30日間の保持が必要なモデルです。データを保持しない契約の組織は、使えるか確認してください。 => Data retention: Claude Opus 5.6 requires what you send to be retained for 30 days. Organizations with a zero data retention agreement should check whether they can use it.

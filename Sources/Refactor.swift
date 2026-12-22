@@ -6,6 +6,9 @@ enum Refactor {
     private static let importLine = try! NSRegularExpression(
         pattern: #"^\s*(import|from|#include|#import|@import|require|use|using|include)\b.*$|^.*\b(require|import)\s*\(.*$"#,
         options: [.anchorsMatchLines])
+    private static let scriptExtensions: Set<String> = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte"]
+    private static let bareImportExtensions: Set<String> = ["css", "scss", "sass", "less", "styl", "rb", "lua"]
+    private static let importOpening = try! NSRegularExpression(pattern: #"\b(from|import|require|require\.resolve)\s*\(?\s*["'`]$"#)
 
     static func apply(in base: URL, from old: URL, to new: URL, isDirectory: Bool) -> Int {
         var changed = relocated(in: base, from: old, to: new, isDirectory: isDirectory)
@@ -17,23 +20,24 @@ enum Refactor {
         let root = canonical(base), oldDir = (canonical(old) as NSString).deletingLastPathComponent
         let python = old.pathExtension == "py" && new.pathExtension == "py" && oldStem != newStem
 
-        var rules: [(NSRegularExpression, String)] = []
+        var rules: [(NSRegularExpression, String)] = [], stemRules: [(NSRegularExpression, String)] = []
         if let regex = try? NSRegularExpression(pattern: #"(?<![\w.\-/])"# + e(oldName) + #"(?![\w\-])"#) {
             rules.append((regex, newName))
         }
         if oldStem != newStem, !oldStem.isEmpty,
-           let regex = try? NSRegularExpression(pattern: #"(?<![\w.\-/])"# + e(oldStem) + #"(?![\w\-/])"#) {
-            rules.append((regex, newStem))
+           let regex = try? NSRegularExpression(pattern: #"(?<=["'])"# + e(oldStem) + #"(?=["'])"#) {
+            stemRules.append((regex, newStem))
         }
 
         for file in textFiles(in: base) {
             let dir = (canonical(file) as NSString).deletingLastPathComponent
-            let isPython = file.pathExtension == "py"
-            guard isPython ? python : dir == oldDir else { continue }
+            let own = file.pathExtension.lowercased()
+            let isPython = own == "py"
+            guard isPython ? python : dir == oldDir && !scriptExtensions.contains(own) else { continue }
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             let result = isPython
                 ? rewritePython(text, from: oldStem, to: newStem, dir: dir, oldDir: oldDir, root: root)
-                : rewriteImports(text, rules)
+                : rewriteImports(text, rules + (bareImportExtensions.contains(own) ? stemRules : []))
             guard result != text, save(result, to: file, previous: text) else { continue }
             changed.insert(file.standardizedFileURL)
         }
@@ -89,8 +93,7 @@ enum Refactor {
 
     @discardableResult
     private static func save(_ text: String, to file: URL, previous: String) -> Bool {
-        let data = Data(text.utf8)
-        guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+        guard let data = try? TextFile.write(text, to: file, format: TextFormat(), atomically: true) else { return false }
         LocalHistory.record(file, data: data, merge: false, previous: Data(previous.utf8))
         return true
     }
@@ -117,6 +120,7 @@ enum Refactor {
             let oldDir = (back(here) as NSString).deletingLastPathComponent
             let selfMoved = back(here) != here
             let own = file.pathExtension
+            let isScript = scriptExtensions.contains(own.lowercased())
 
             func target(_ token: String, from folder: String) -> String? {
                 let path = normalize(folder + "/" + token)
@@ -131,7 +135,7 @@ enum Refactor {
                 guard !token.contains("://"), !token.hasPrefix("/"), !token.hasPrefix("#"), !token.hasPrefix("@") else { return nil }
                 let cut = token.firstIndex { $0 == "#" || $0 == "?" } ?? token.endIndex
                 let path = String(token[..<cut]), rest = token[cut...]
-                guard !path.isEmpty else { return nil }
+                guard path.contains("/") || path.contains(".") else { return nil }
                 if let found = target(path, from: oldDir) {
                     var result = relative(found, from: dir)
                     if path.hasPrefix("."), !result.hasPrefix(".") { result = "./" + result }
@@ -147,7 +151,14 @@ enum Refactor {
             let ns = text as NSString
             var result = text
             for match in pathToken.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
-                guard let range = Range(match.range, in: text), let value = rewritten(String(text[range])),
+                guard let range = Range(match.range, in: text) else { continue }
+                let token = String(text[range])
+                if isScript, !token.hasPrefix("."), !token.contains("/") {
+                    let from = max(0, match.range.location - 40)
+                    let before = NSRange(location: from, length: match.range.location - from)
+                    if importOpening.firstMatch(in: text, range: before) != nil { continue }
+                }
+                guard let value = rewritten(token),
                       let current = Range(match.range, in: result) else { continue }
                 result.replaceSubrange(current, with: value)
             }

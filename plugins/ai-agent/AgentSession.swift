@@ -45,6 +45,7 @@ protocol AgentInterface: AnyObject {
 @MainActor
 protocol AgentHost: AnyObject {
     var agentProject: URL { get }
+    var agentOpenFile: URL? { get }
     func agentSaveAll() -> String?
     func agentReload(_ paths: [URL])
 }
@@ -64,8 +65,9 @@ final class AgentSession {
     private let client: AgentClient
     private let edits: AgentEdits
     private let runner: AgentToolRunner
-    private let system: String
-    private let tools: [[String: Any]]
+    private var system: String
+    private var tools: [[String: Any]]
+    private var attaches: Bool
     private weak var interface: AgentInterface?
     private weak var host: AgentHost?
     private var notes: [String] = []
@@ -87,6 +89,7 @@ final class AgentSession {
         root = try AgentRoot(host.agentProject)
         system = AgentToolbox.system(tools: connection.capabilities.toolUse)
         tools = connection.capabilities.toolUse ? AgentToolbox.definitions : []
+        attaches = !connection.capabilities.toolUse
         edits = AgentEdits(root: root)
         runner = AgentToolRunner(root: root, edits: edits, patterns: patterns, contextWindow: connection.limits.contextWindow)
         client = makeClient?(connection, key) ?? AgentClient(connection: connection, key: key)
@@ -106,8 +109,9 @@ final class AgentSession {
         guard AgentConnection.validate(connection.baseURL.absoluteString, kind: connection.kind) != nil else {
             throw AgentError(kind: .storage, message: "会話の接続先が正しくありません。")
         }
-        system = saved.store.header.system
+        system = connection.capabilities.toolUse ? saved.store.header.system : AgentToolbox.system(tools: false)
         tools = (try JSONSerialization.jsonObject(with: Data(saved.store.header.tools.utf8))) as? [[String: Any]] ?? []
+        attaches = !connection.capabilities.toolUse
         edits = AgentEdits(root: root)
         runner = AgentToolRunner(root: root, edits: edits, patterns: patterns, contextWindow: connection.limits.contextWindow)
         client = makeClient?(connection, key) ?? AgentClient(connection: connection, key: key)
@@ -291,14 +295,69 @@ final class AgentSession {
         return failures
     }
 
-    private static func tokens(_ value: Any) -> Int {
+    nonisolated private static func tokens(_ value: Any) -> Int {
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { return 0 }
         var ascii = 0, wide = 0
         for scalar in String(decoding: data, as: UTF8.self).unicodeScalars { if scalar.isASCII { ascii += 1 } else { wide += 1 } }
         return ascii / 3 + wide * 3 / 2 + 1
     }
 
-    private func checkContext() throws {
+    private func attachProject() async throws -> [[String: Any]] {
+        guard attaches, let last = messages.last, last["role"] as? String == "user",
+              let content = last["content"] as? [[String: Any]], let prompt = content.last?["text"] as? String else { return messages }
+        let limit = connection.limits.contextWindow - connection.limits.maxOutput
+        let budget = limit - Self.tokens([system, tools, messages] as [Any]) - 200
+        guard budget >= 300 else {
+            interface?.agentShow(.info("文脈の空きが少ないため、ファイルを付けずに送ります。新しい会話を始めると、また読めます。"))
+            return messages
+        }
+        setStatus("ファイルを調べています")
+        let earlier = messages.dropLast().last { $0["role"] as? String == "user" }?["content"] as? [[String: Any]]
+        let previous = earlier?.last?["text"] as? String, open = openPath, runner = self.runner
+        var found = await Task.detached(priority: .userInitiated) {
+            runner.gather(prompt, previous: previous, open: open, budget: budget) { Self.tokens($0) }
+        }.value
+        try Task.checkCancellation()
+        try await review(&found)
+        try Task.checkCancellation()
+        func outgoing() -> [[String: Any]] {
+            var blocks: [[String: Any]] = found.map { source in
+                let title = source.call.name == "list_files" ? "Project files" : "File: \(source.call.input["path"] as? String ?? "")"
+                return ["type": "text", "text": "\(title)\n```\n\(source.output.chunks.map(\.text).joined(separator: "\n"))\n```"]
+            }
+            blocks += content.dropLast()
+            let japanese = prompt.range(of: "[\\p{Hiragana}\\p{Katakana}]", options: .regularExpression) != nil
+            blocks.append(["type": "text", "text": "Request:\n" + prompt + (japanese ? "\n\n" + #"必ず日本語だけで答えてください。(Answer only in Japanese.)"# : "")])
+            return messages.dropLast() + [["role": "user", "content": blocks]]
+        }
+        while !found.isEmpty, Self.tokens([system, tools, outgoing()] as [Any]) > limit { found.removeLast() }
+        guard !found.isEmpty else { return outgoing() }
+        for item in found.flatMap({ $0.output.chunks }).compactMap(\.item) { try log(item) }
+        let shown = found.map { (Self.describe($0.call), $0.output.isError || ($0.call.name == "read_file" && $0.output.chunks.allSatisfy { $0.item == nil })) }
+        try store.append("attached", ["items": shown.filter { !$0.1 }.map(\.0)])
+        for (text, failed) in shown { interface?.agentShow(.tool(text, failed: failed)) }
+        return outgoing()
+    }
+
+    private func switchToAttaching(after error: Error) -> Bool {
+        guard !attaches, connection.kind.isLocal, let error = error as? AgentError, case .http(let status) = error.kind, status == 400,
+              error.message.lowercased().contains("does not support tools"),
+              !messages.contains(where: { ($0["content"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "tool_use" } }) else { return false }
+        attaches = true
+        system = AgentToolbox.system(tools: false)
+        tools = []
+        lastUsage = nil
+        interface?.agentShow(.info(AgentToolbox.withoutTools))
+        return true
+    }
+
+    private var openPath: String? {
+        guard let host, let path = host.agentOpenFile?.standardizedFileURL.path else { return nil }
+        let base = host.agentProject.standardizedFileURL.path + "/"
+        return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : nil
+    }
+
+    private func checkContext(_ messages: [[String: Any]]) throws {
         let estimate: Int
         if let lastUsage, counted <= messages.count {
             estimate = lastUsage.context + Self.tokens(Array(messages[counted...]))
@@ -320,16 +379,18 @@ final class AgentSession {
             round += 1
             if let error = host?.agentSaveAll() { throw AgentError(kind: .setup, message: "開いているファイルを保存できません。\n\(error)") }
             try Task.checkCancellation()
-            try checkContext()
+            let outgoing = try await attachProject()
+            try checkContext(outgoing)
             setStatus("考え中")
             var partial = ""
             let reply: AgentReply
             do {
-                reply = try await client.send(system: system, tools: tools, messages: messages, onText: { [weak self] text in
+                reply = try await client.send(system: system, tools: tools, messages: outgoing, onText: { [weak self] text in
                     self?.received(text) { partial += $0 }
                 }, onRetry: { [weak self] attempt, reason in self?.retrying(attempt, reason) })
             } catch {
                 interface?.agentStream("")
+                if switchToAttaching(after: error) { continue }
                 if !partial.isEmpty { interface?.agentShow(.interrupted(partial)) }
                 throw error
             }
@@ -356,8 +417,10 @@ final class AgentSession {
             if known, calls.isEmpty, !reply.text.isEmpty {
                 interface?.agentShow(.assistant(reply.text))
                 try appendMessage("assistant", reply.replayable)
-                lastUsage = reply.usage
-                counted = messages.count
+                if !attaches {
+                    lastUsage = reply.usage
+                    counted = messages.count
+                }
                 if reply.stopReason == "max_tokens" { interface?.agentShow(.info("出力の上限に達したため、途中で終わっています。")) }
                 return
             }
@@ -427,11 +490,11 @@ final class AgentSession {
         var order: [String] = []
         for item in outputs.flatMap({ $0.output.chunks }).compactMap(\.item) where item.source == .file {
             let needs = (AgentSettings.confirmsSend(connection.kind) && !approvesAll && !approved.contains(item.name))
-                || (item.redactions > 0 && !approved.contains(item.name))
+                || ((item.redactions > 0 || item.ignored) && !approved.contains(item.name))
             guard needs else { continue }
             if let old = waiting[item.name] {
                 waiting[item.name] = AgentSendItem(source: .file, name: item.name, lines: old.lines + ", " + item.lines, bytes: old.bytes + item.bytes,
-                                                   redactions: old.redactions + item.redactions)
+                                                   redactions: old.redactions + item.redactions, ignored: old.ignored || item.ignored)
             } else {
                 waiting[item.name] = item
                 order.append(item.name)

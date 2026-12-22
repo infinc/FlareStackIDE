@@ -177,7 +177,7 @@ enum TextFile {
     @discardableResult
     static func write(_ text: String, to url: URL, format: TextFormat, atomically: Bool) throws -> Data {
         let data = try encode(text, format: format)
-        try data.write(to: url, options: atomically ? .atomic : [])
+        try data.write(to: url.resolvingSymlinksInPath(), options: atomically ? .atomic : [])
         return data
     }
 }

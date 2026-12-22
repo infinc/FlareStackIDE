@@ -9,7 +9,7 @@
   "category": "実行・ツール",
   "permissions": ["process"],
   "files": ["plugin.dylib", "README.md"],
-  "apiVersion": 9,
+  "apiVersion": 10,
   "hashes": {
     "README.md": "9163bb97aaedec01a190dfde13fc2c7024f604df072bba72f213d36abb57daba",
     "plugin.dylib": "c2b5c3435a69ef32ebda21136eca15cc126fc79a7f0c04b6ab5e84312808bc76"

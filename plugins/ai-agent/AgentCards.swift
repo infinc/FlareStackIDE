@@ -331,6 +331,7 @@ enum AgentCards {
             send.toolTip = item.name
             card.add(send)
             card.note("行 \(item.lines) · \(ByteCountFormatter.string(fromByteCount: Int64(item.bytes), countStyle: .file))")
+            if item.ignored { card.note("Git の除外対象のファイルです。", color: .systemOrange) }
             var raw: NSButton?
             if item.redactions > 0 {
                 card.note("秘密情報らしい値を \(item.redactions) か所伏せています。", color: .systemOrange)

@@ -31,12 +31,21 @@ func temporaryFolder() throws -> URL {
 
 let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
 
+if let model = ProcessInfo.processInfo.environment["AGENT_LIVE"] {
+    try agentLiveTest(model, root: root)
+    exit(0)
+}
+
 textEncodingTests()
 lineIndexTests()
 versionTests()
 updaterTests()
 pluginTrustTests(root: root)
 refactorTests()
+refactorSafetyTests()
+safeSaveTests()
+envDocumentTests()
+ptyTests()
 searchTests()
 crashReportTests()
 dapTests()

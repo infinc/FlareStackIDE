@@ -87,12 +87,12 @@ private final class FakeAPI: URLProtocol {
     static func call(_ id: String, _ name: String, _ input: [String: Any]) -> [String: Any] { ["type": "tool_use", "id": id, "name": name, "input": input] }
 }
 
-private func await_<T>(_ body: @escaping () async throws -> T) throws -> T {
+private func await_<T>(seconds: Double = 30, _ body: @escaping () async throws -> T) throws -> T {
     var result: Result<T, Error>?
     Task { @MainActor in
         do { result = .success(try await body()) } catch { result = .failure(error) }
     }
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(seconds)
     while result == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
     guard let result else { throw AgentError(kind: .interrupted, message: "テストが時間切れになりました") }
     return try result.get()
@@ -143,6 +143,7 @@ private final class Harness: AgentInterface, AgentHost {
     var saves = 0
     var reloaded: [URL] = []
     var saveError: String?
+    var agentOpenFile: URL?
     var onSend: ([AgentSendItem]) -> AgentSendDecision = { AgentSendDecision(allowed: Set($0.map(\.name))) }
     var onEdits: ([AgentEdit], String?) -> AgentEditDecision = { edits, _ in .finish(Set(edits.map(\.relative))) }
     var onCommand: (String) -> Bool = { _ in true }
@@ -167,9 +168,9 @@ private final class Harness: AgentInterface, AgentHost {
     var retryOffered: Bool { entries.contains { if case .error(_, true) = $0 { return true } else { return false } } }
 
     func session(_ kind: AgentProviderKind, _ responses: [FakeAPI.Response], saves: Bool = true, limits: AgentLimits? = nil,
-                 patterns: [String] = []) throws -> AgentSession {
+                 patterns: [String] = [], capabilities: AgentCapabilities? = nil) throws -> AgentSession {
         let urlSession = FakeAPI.session(responses)
-        return try AgentSession(host: self, interface: self, connection: connection(kind, limits: limits), key: "test-key", savesHistory: saves, patterns: { patterns }) {
+        return try AgentSession(host: self, interface: self, connection: connection(kind, capabilities, limits: limits), key: "test-key", savesHistory: saves, patterns: { patterns }) {
             AgentClient(connection: $0, key: $1, session: urlSession, sleep: { _ in }, random: { 0 })
         }
     }
@@ -198,6 +199,105 @@ private func requestText(_ request: Int) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
+private func agentContextTests() {
+    let limits = AgentLimits(contextWindow: 4096, maxOutput: 1024)
+    func project(_ body: @escaping @MainActor (Harness, URL) async throws -> Void) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try write("# Demo\n<img src=x>\nDemo は時計のアプリです。\n", folder.appendingPathComponent("README.md"))
+        try write((1...400).map { "let filler\($0) = \($0)" }.joined(separator: "\n") + "\nfunc startAlarm() { ring() }\n", folder.appendingPathComponent("src/Alarm.swift"))
+        try write("struct Other {}\n", folder.appendingPathComponent("src/Other.swift"))
+        try write("TOKEN=topsecretvalue\n", folder.appendingPathComponent(".env"))
+        try await_ { try await body(await Harness(folder), folder) }
+    }
+    suite("AI Agent: ツールのないモデル") {
+        check(AgentQuery.terms("startAlarm の自動保存はどこ？"), ["startalarm", "自動保存"])
+        check(AgentQuery.wantsOverview("このプロジェクトの概要を教えて") && !AgentQuery.wantsOverview("startAlarm の概要"))
+        check(AgentQuery.named("Other.swift を見て", in: ["a/Another.swift", "a/Other.swift", "MyOther.swift"]), ["a/Other.swift"])
+        try project { harness, folder in
+            let session = try harness.session(.ollama, [FakeAPI.say("一"), FakeAPI.say("二"), FakeAPI.say("三"), FakeAPI.say("四")], limits: limits, capabilities: AgentCapabilities())
+            await run(session, "このプロジェクトの概要を教えて")
+            check(harness.errors, [])
+            check(FakeAPI.requests[0].body["tools"] == nil)
+            check(requestText(0).contains("時計のアプリ") && requestText(0).contains("src/Alarm.swift"), "README と一覧を付ける")
+            check(!requestText(0).contains("<img") && !requestText(0).contains("topsecretvalue") && !requestText(0).contains(".env"))
+            await run(session, "startAlarm は何をする？")
+            check(requestText(1).contains("401\\tfunc startAlarm()"), "後ろの行でも該当箇所を付ける")
+            let stored = String(decoding: try JSONSerialization.data(withJSONObject: await session.messages), as: UTF8.self)
+            check(!stored.contains("時計のアプリ"), "添付は履歴に残さない")
+            await run(session, "Other.swift を見て")
+            check(requestText(2).contains("struct Other"))
+            harness.agentOpenFile = folder.appendingPathComponent("src/Other.swift")
+            await run(session, "このファイルを説明して")
+            check(requestText(3).contains("struct Other"), "開いているファイル")
+            check(harness.errors, [], "続けても文脈があふれない")
+            let read = harness.entries.compactMap { if case .tool(let text, false) = $0 { return text } else { return nil } }
+            check(read.contains("読み取り: README.md") && read.contains("読み取り: src/Alarm.swift"), "読んだファイルを出す")
+            check(await session.sendLog.contains { $0.name == "README.md" }, "送信内容に残す")
+        }
+        try project { harness, folder in
+            shell("git init -q", folder)
+            try write("ARCHITECTURE.md\nprivate/\n", folder.appendingPathComponent(".gitignore"))
+            try write("設計のメモ\n", folder.appendingPathComponent("ARCHITECTURE.md"))
+            let session = try harness.session(.ollama, (0..<5).map { _ in FakeAPI.say("答") }, limits: AgentLimits(contextWindow: 8192, maxOutput: 1024), capabilities: AgentCapabilities())
+            await run(session, "hi")
+            check(!requestText(0).contains("README.md"), "挨拶には何も付けない")
+            await run(session, "ARCHTECTURE.md はなんのファイルか、日本語で教えて")
+            check(requestText(1).contains("設計のメモ") && requestText(1).contains("closest one is ARCHITECTURE.md"), "綴りの違いを補う")
+            check(!requestText(1).contains("時計のアプリ"), "README で代用しない")
+            check(harness.sends.map { $0.map(\.name) }, [["ARCHITECTURE.md"]], "Git の除外対象は確認してから読む")
+            await run(session, "もっと詳しく")
+            check(requestText(2).contains("設計のメモ"), "続きの質問は前のファイルを使う")
+            check(harness.sends.count, 1, "許可したファイルは聞き直さない")
+            await run(session, "Missing.swift を見て")
+            check(requestText(3).contains("Missing.swift") && requestText(3).contains("was found in the project") && !requestText(3).contains("時計のアプリ"), "ないファイルはないと伝える")
+            await run(session, "architecture について")
+            check(requestText(4).contains("設計のメモ"), "拡張子なしの名前")
+        }
+        try project { harness, _ in
+            let refused = FakeAPI.Response(status: 400, chunks: [Data(#"{"error":{"message":"local does not support tools"}}"#.utf8)])
+            let session = try harness.session(.ollama, [refused, FakeAPI.say("一")], limits: AgentLimits(contextWindow: 8192, maxOutput: 1024))
+            await run(session, "このプロジェクトの概要を教えて")
+            check(FakeAPI.requests.count, 2)
+            check(FakeAPI.requests[0].body["tools"] != nil && !requestText(0).contains("時計のアプリ"), "最初は今までどおりツールを渡す")
+            check(FakeAPI.requests[1].body["tools"] == nil && requestText(1).contains("時計のアプリ"), "断られたら添付に切り替える")
+            check(harness.errors, [])
+        }
+        try project { harness, _ in
+            let session = try harness.session([FakeAPI.say("一")])
+            await run(session, "このプロジェクトの概要を教えて")
+            check(!requestText(0).contains("時計のアプリ"), "ツールが使えるモデルには添付しない")
+        }
+        try project { harness, folder in
+            let key = "sk-ant-api03-" + String(repeating: "a1B2", count: 12)
+            try write("let apiKey = \"\(key)\"\n", folder.appendingPathComponent("src/Key.swift"))
+            harness.onSend = { _ in AgentSendDecision(allowed: []) }
+            let session = try harness.session(.ollama, [FakeAPI.say("一")], limits: limits, capabilities: AgentCapabilities())
+            await run(session, "Key.swift を見て")
+            check(harness.sends.first?.map(\.name), ["src/Key.swift"], "伏せ字のあるファイルは確認する")
+            check(!requestText(0).contains(key) && !requestText(0).contains("apiKey"), "断ったファイルは送らない")
+        }
+    }
+}
+
+func agentLiveTest(_ model: String, root: URL) throws {
+    let requests = ProcessInfo.processInfo.environment["AGENT_PROMPTS"]?.components(separatedBy: "|") ?? ["このプロジェクトの概要を教えて"]
+    let base = URL(string: AgentProviderKind.ollama.defaultURL)!
+    try await_(seconds: 900) {
+        let details = try await AgentDiscovery.details(kind: .ollama, baseURL: base, model: model, key: nil, session: AgentClient.defaultSession)
+        print("上限: \(details.limits) ツール: \(details.capabilities.toolUse)")
+        let harness = await Harness(root)
+        let connection = AgentConnection(kind: .ollama, baseURL: base, model: model, capabilities: details.capabilities, limits: details.limits)
+        let session = try await AgentSession(host: harness, interface: harness, connection: connection, key: nil, savesHistory: false, patterns: { [] })
+        for text in requests {
+            let start = Date(), before = await harness.entries.count
+            await run(session, text)
+            print("\n=== \(text)（\(Int(Date().timeIntervalSince(start))) 秒、入力 \(await session.usage.input)）")
+            for entry in await harness.entries.dropFirst(before) { print(entry) }
+        }
+    }
+}
+
 func agentTests() {
     let defaults = UserDefaults(suiteName: "fs-agent-tests-\(UUID().uuidString)")!
     AgentSettings.defaults = defaults
@@ -211,6 +311,7 @@ func agentTests() {
     agentFileTests()
     agentCommandTests()
     agentSessionTests()
+    agentContextTests()
     agentPanelTests()
 }
 
@@ -252,11 +353,15 @@ private func agentProviderTests() {
         let plain = AgentDiscovery.ollama(["model_info": ["llama.context_length": 131_072]])
         check(plain.limits.contextWindow, 8192, "モデルの最大長は使わない")
         check(!plain.capabilities.toolUse, "不明なら非対応")
+        let ps: [String: Any] = ["models": [["name": "other:latest", "context_length": 1], ["name": "llama3:latest", "context_length": 4096]]]
+        check(AgentDiscovery.loadedContext(ps, model: "llama3"), 4096, "読み込み中の長さ")
+        check(AgentDiscovery.loadedContext(ps, model: "missing"), nil)
+        check(AgentDiscovery.ollama([:], loaded: 4096).limits, AgentLimits(contextWindow: 4096, maxOutput: 1024), "ツールなしは入力を広く取る")
         let studio = AgentDiscovery.lmstudio(["models": [["key": "m", "max_context_length": 100_000, "capabilities": ["trained_for_tool_use": true],
                                                           "loaded_instances": [["id": "m", "config": ["context_length": 6000]]]] as [String: Any]]], model: "m")
         check(studio.limits, AgentLimits(contextWindow: 6000, maxOutput: 3000))
         check(studio.capabilities.toolUse)
-        check(AgentDiscovery.lmstudio([:], model: "m").limits, AgentLimits(contextWindow: 8192, maxOutput: 4096))
+        check(AgentDiscovery.lmstudio([:], model: "m").limits, AgentLimits(contextWindow: 8192, maxOutput: 2048))
         AgentSettings.set("20000", "context.ollama")
         AgentSettings.set("1000", "output.ollama")
         check(AgentSettings.apply(ollama, kind: .ollama).limits, AgentLimits(contextWindow: 20000, maxOutput: 1000), "手動の上限")

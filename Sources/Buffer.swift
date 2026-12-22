@@ -118,7 +118,7 @@ final class Buffer {
     }
 
     private static func stamp(_ url: URL) -> (size: Int, date: Date)? {
-        var url = url
+        var url = url.resolvingSymlinksInPath()
         url.removeAllCachedResourceValues()
         guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
               let size = values.fileSize, let date = values.contentModificationDate else { return nil }

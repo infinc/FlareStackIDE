@@ -317,7 +317,7 @@ final class AgentPanel: NSView, NSTextViewDelegate, AgentInterface, AgentHost {
                                     patterns: { AgentSettings.excluded }, makeClient: Self.makeClient)
         if session == nil || changed { clearTranscript() }
         if changed { agentShow(.info("接続先の設定が変わったため、新しい会話を始めました。")) }
-        if !details.capabilities.toolUse { agentShow(.info("このモデルはツールに対応していないため、会話だけができます。ファイルは読めません。")) }
+        if !details.capabilities.toolUse { agentShow(.info(AgentToolbox.withoutTools)) }
         made.setPermission(permission)
         session = made
         signature = signed
@@ -368,6 +368,7 @@ final class AgentPanel: NSView, NSTextViewDelegate, AgentInterface, AgentHost {
                     guard block["type"] as? String == "tool_use", let id = block["id"] as? String, let name = block["name"] as? String else { continue }
                     agentShow(.tool(AgentSession.describe(AgentToolCall(id: id, name: name, input: block["input"] as? [String: Any] ?? [:], invalid: nil)), failed: false))
                 }
+            case "attached": for item in event["items"] as? [String] ?? [] { agentShow(.tool(item, failed: false)) }
             case "stopped": agentShow(.info("停止しました。"))
             case "error": agentShow(.error(text, canRetry: false))
             case "edits":
@@ -639,6 +640,8 @@ final class AgentPanel: NSView, NSTextViewDelegate, AgentInterface, AgentHost {
     }
 
     var agentProject: URL { editor?.projectDirectory ?? editor?.baseDirectory ?? URL(fileURLWithPath: NSTemporaryDirectory()) }
+
+    var agentOpenFile: URL? { editor?.fileURL }
 
     func agentSaveAll() -> String? {
         guard let editor else { return "ウインドウが閉じられています。" }

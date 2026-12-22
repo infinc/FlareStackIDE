@@ -1,7 +1,7 @@
 {
   "id": "env-editor",
   "name": "Env Editor",
-  "version": "1.3",
+  "version": "1.4",
   "author": "FlareStackIDE",
   "symbol": "key.horizontal",
   "summary": ".env ファイルを表で表示して編集。値は伏せ字で表示",
@@ -12,9 +12,9 @@
   "settings": [
     { "key": "maskByDefault", "title": "開いたときに値を伏せ字にする", "type": "bool", "default": "true" }
   ],
-  "apiVersion": 9,
+  "apiVersion": 10,
   "hashes": {
-    "README.md": "02814f9e3f1dc5bfc3f7ee39c2d4a172dc96e6333e536b8869bf953d08ba9a30",
-    "plugin.dylib": "fa97d160ffd027c511a4b55bdffa0b0829a9b5fb848421c12488138aea6a8dff"
+    "README.md": "7e86b01a60f7379090388d98b029d8cb775abb1c9ee4ce9669d86088643c7cb1",
+    "plugin.dylib": "e4c6ada345865c0f2f8f8bd1d2768cc3dcf115ea60a33a7eef94288e01f8494a"
   }
 }

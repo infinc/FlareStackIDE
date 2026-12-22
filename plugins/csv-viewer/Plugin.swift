@@ -6,8 +6,8 @@ final class CSVViewerPlugin: NativePlugin, FileViewing {
 
     func viewer(for url: URL) -> EditorExtension? {
         let ext = url.pathExtension.lowercased()
-        guard PluginStore.installed(id)?.fileExtensions.contains(ext) == true, let text = CodeView.diskText(url) else { return nil }
-        return CSVViewer(file: url, text: text, delimiter: ext == "tsv" ? "\t" : ",")
+        guard PluginStore.installed(id)?.fileExtensions.contains(ext) == true, let read = TextFile.read(url) else { return nil }
+        return CSVViewer(file: url, text: read.text, format: read.format, delimiter: ext == "tsv" ? "\t" : ",")
     }
 }
 
@@ -19,17 +19,19 @@ final class CSVViewer: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     private let delimiter: Character
     private var document: CSVDocument
     private var written: String
+    private var format: TextFormat
     private let scroll = NSScrollView()
     private let table = NSTableView()
     private let info = NSTextField(labelWithString: "")
     private var activeColumn = -1
     var body: NSView { scroll }
 
-    init(file: URL, text: String, delimiter: Character) {
+    init(file: URL, text: String, format: TextFormat, delimiter: Character) {
         self.file = file
         self.delimiter = delimiter
         document = CSVDocument(text: text, delimiter: delimiter)
         written = text
+        self.format = format
         super.init()
         table.dataSource = self
         table.delegate = self
@@ -145,7 +147,7 @@ final class CSVViewer: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     private func save() {
         let text = document.text
         do {
-            try text.write(to: file, atomically: false, encoding: .utf8)
+            try TextFile.write(text, to: file, format: format, atomically: false)
             written = text
         } catch {
             Toasts.post("保存できませんでした", message: error.localizedDescription)
@@ -190,6 +192,7 @@ final class CSVViewer: NSObject, EditorExtension, NSTableViewDataSource, NSTable
     func update(text: String) {
         guard text != written else { return }
         written = text
+        if let read = TextFile.read(file) { format = read.format }
         document = CSVDocument(text: text, delimiter: delimiter)
         rebuildColumns()
     }
