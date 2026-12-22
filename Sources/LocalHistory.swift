@@ -354,15 +354,13 @@ final class ProjectSettingsView: NSView {
         return field
     }
 
-    private static func limitRow(_ title: String, _ field: NSTextField, _ unit: String) -> NSStackView {
+    private static func limitRow(_ title: String, _ field: NSTextField, _ unit: String) -> [NSView] {
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11)
         let suffix = NSTextField(labelWithString: unit)
         suffix.font = .systemFont(ofSize: 11)
         suffix.textColor = .secondaryLabelColor
-        let row = NSStackView(views: [label, field, suffix])
-        row.spacing = 6
-        return row
+        return [label, field, suffix]
     }
 
     init(project: Project) {
@@ -393,10 +391,14 @@ final class ProjectSettingsView: NSView {
             field.target = self
             field.action = #selector(limitsChanged)
         }
-        let limits = NSStackView(views: [Self.limitRow("1ファイルあたり", entries, "件まで"),
+        let limits = NSGridView(views: [Self.limitRow("1ファイルあたり", entries, "件まで"),
                                          Self.limitRow("まとめる間隔", merge, "秒"),
                                          Self.limitRow("対象のファイル", megabytes, "MB 以下")])
-        limits.spacing = 14
+        limits.rowSpacing = 6
+        limits.columnSpacing = 6
+        limits.rowAlignment = .firstBaseline
+        limits.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        limits.setContentHuggingPriority(.defaultHigh, for: .vertical)
         let pluginSection = NSTextField(labelWithString: "このプロジェクトで使うプラグイン")
         pluginSection.font = .systemFont(ofSize: 12, weight: .semibold)
         let pluginNote = NSTextField(wrappingLabelWithString: "外したプラグインは、このプロジェクトのウィンドウには付きません（ビューア・色付けは対象外）。")

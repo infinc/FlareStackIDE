@@ -1,9 +1,22 @@
 # Sources/ 以外でテストに含めるファイル（ルートからのパス）
 PluginKit/Shared/ContentLengthPipe.swift
 plugins/debugger/DAPSocket.swift
-plugins/diff-viewer/DiffModel.swift
+PluginKit/Shared/DiffModel.swift
 plugins/test-runner/TestModel.swift
 plugins/debugger/LaunchOptions.swift
 plugins/git-blame/BlameCore.swift
 plugins/lsp-client/LSPProjectConfig.swift
 plugins/snippets/SnippetModel.swift
+plugins/ai-agent/AgentProvider.swift
+plugins/ai-agent/AgentClient.swift
+plugins/ai-agent/AgentSecrets.swift
+plugins/ai-agent/AgentTools.swift
+plugins/ai-agent/AgentEdits.swift
+plugins/ai-agent/AgentFiles.swift
+plugins/ai-agent/AgentCommand.swift
+plugins/ai-agent/AgentStore.swift
+plugins/ai-agent/AgentSession.swift
+plugins/ai-agent/AgentCards.swift
+plugins/ai-agent/AgentPanel.swift
+plugins/ai-agent/AgentSettingsView.swift
+plugins/ai-agent/AgentAddon.swift

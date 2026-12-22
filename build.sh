@@ -198,6 +198,7 @@ cat > "$ROOT/build/Info.plist" <<PLIST
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
+        <key>NSAllowsLocalNetworking</key><true/>
     </dict>
     <key>CFBundleDocumentTypes</key>
     <array>

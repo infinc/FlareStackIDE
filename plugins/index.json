@@ -32,6 +32,18 @@
     "apiVersion": 9
   },
   {
+    "id": "ai-agent",
+    "name": "AI Agent",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "sparkles",
+    "summary": "AI がプロジェクトを調べて編集案を作り、差分の承認後に反映（Claude API・Ollama・LM Studio）",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["network", "files", "process"],
+    "apiVersion": 9
+  },
+  {
     "id": "test-runner",
     "name": "Test Runner",
     "version": "1.1",
@@ -381,7 +393,7 @@
   {
     "id": "diff-viewer",
     "name": "Diff Viewer",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "plus.forwardslash.minus",
     "summary": "今のファイルを HEAD・ステージ・過去のコミットと左右 / インラインで比較",

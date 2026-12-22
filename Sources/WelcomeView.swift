@@ -82,9 +82,7 @@ final class ProjectRow: HoverCard {
         let reveal = Self.button("folder", "Finderで表示", self, #selector(revealItem))
         let rename = Self.button("pencil", "名称変更", self, #selector(renameItem))
         reveal.isEnabled = !missing
-        let isPinned = ProjectStore.isPinned(project)
-        let pin = Self.button(isPinned ? "pin.fill" : "pin", isPinned ? "ピン留めを外す" : "ピン留め", self, #selector(togglePinItem))
-        buttons = [pin, reveal, rename, gear]
+        buttons = [reveal, rename, gear]
         let actions = NSStackView(views: buttons)
         actions.orientation = .horizontal
         actions.spacing = 4

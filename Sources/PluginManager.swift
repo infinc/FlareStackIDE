@@ -344,8 +344,19 @@ final class PluginPage: NSView {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        [header, line, scroll].forEach(addSubview)
+        let back = NSBox()
+        back.boxType = .custom
+        back.titlePosition = .noTitle
+        back.borderWidth = 0
+        back.cornerRadius = 0
+        back.translatesAutoresizingMaskIntoConstraints = false
+        [back, header, line, scroll].forEach(addSubview)
+        NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
         NSLayoutConstraint.activate([
+            back.topAnchor.constraint(equalTo: topAnchor),
+            back.leadingAnchor.constraint(equalTo: leadingAnchor),
+            back.trailingAnchor.constraint(equalTo: trailingAnchor),
+            back.bottomAnchor.constraint(equalTo: bottomAnchor),
             header.topAnchor.constraint(equalTo: topAnchor, constant: 24),
             header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
             header.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -28),
@@ -367,6 +378,8 @@ final class PluginPage: NSView {
     }
 
     func refresh() {
+        paintAppearance(.editor)
+        (subviews.first as? NSBox)?.fillColor = Settings.editorFill
         guard let id = pluginID, let info = PluginStore.info(id) else { return }
         let installed = PluginStore.isInstalled(id)
         let state = NativePlugins.needsRestart(id) ? "再起動後に反映" : PluginStore.hasUpdate(id) ? "更新あり" : installed ? "インストール済み" : "未インストール"
