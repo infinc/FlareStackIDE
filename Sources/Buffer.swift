@@ -152,39 +152,23 @@ final class ToolStripButton: NSButton {
     }
 
     func applySize() {
-        let side = max(Settings.bigTabWidth - 10, 22)
+        let side = placement.buttonSide
         width.constant = side
         height.constant = side
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: Settings.bigTabIconSize, weight: .regular))
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: placement.iconSize, weight: .regular))
     }
 
-    var onReorder: (() -> Void)?
-    var groups: () -> [NSStackView] = { [] }
-
-    override func mouseDown(with event: NSEvent) {
-        guard event.modifierFlags.contains(.command), let window,
-              let item = sequence(first: self as NSView, next: { $0.superview }).first(where: { $0.superview is NSStackView }) else {
-            return super.mouseDown(with: event)
-        }
-        var reorder: DragReorder?
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), next.type == .leftMouseDragged {
-            if reorder == nil {
-                guard hypot(next.locationInWindow.x - event.locationInWindow.x, next.locationInWindow.y - event.locationInWindow.y) > 3 else { continue }
-                reorder = DragReorder(view: item, event: event, peers: groups())
-            }
-            reorder?.drag(next)
-        }
-        reorder?.end()
-        if reorder != nil { onReorder?() }
-    }
+    var placement = BigTabPlacement.lower { didSet { applySize(); needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
         if active, let accent = Settings.accent {
             accent.withAlphaComponent(0.26).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
             accent.setFill()
-            NSBezierPath(roundedRect: NSRect(x: 0, y: bounds.height * 0.2, width: 2.5, height: bounds.height * 0.6), xRadius: 1.25, yRadius: 1.25).fill()
+            let bar = placement.isLeft ? NSRect(x: 0, y: bounds.height * 0.2, width: 2.5, height: bounds.height * 0.6)
+                : NSRect(x: bounds.width * 0.2, y: isFlipped ? bounds.height - 2.5 : 0, width: bounds.width * 0.6, height: 2.5)
+            NSBezierPath(roundedRect: bar, xRadius: 1.25, yRadius: 1.25).fill()
         } else if active {
             ButtonHover.activeFill(for: self).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()

@@ -41,6 +41,7 @@ enum SettingsIndex {
         Entry(title: "ターミナルのカーソルを点滅させる", tab: "ターミナル", anchor: "カーソルを点滅させる", keywords: "点滅 cursor blink terminal", key: "Terminal.CursorBlink"),
         Entry(title: "上のバーの太さ", tab: "大タブ", anchor: "上のバーの太さ", keywords: "大タブ 高さ ツールバー toolbar height", key: "BigTab.Height"),
         Entry(title: "左のアイコン列の幅", tab: "大タブ", anchor: "左のアイコン列の幅", keywords: "大タブ アイコン 幅 サイドバー sidebar width", key: "BigTab.Width"),
+        Entry(title: "ボタンの配置を元に戻す", tab: "大タブ", anchor: "ボタンの配置", keywords: "大タブ アイコン 並び 移動 リセット button layout reset"),
         Entry(title: "表示の言語", tab: "言語", anchor: "表示の言語", keywords: "English 英語 日本語 language"),
         Entry(title: "すべて初期値に戻す", tab: "", anchor: "すべて初期値に戻す", keywords: "リセット reset"),
     ]

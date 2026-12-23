@@ -15,7 +15,7 @@
     { "key": "matchColor", "title": "対応する括弧の背景色", "type": "color", "default": "#8E8E93" },
     { "key": "unmatched", "title": "対応のない括弧を赤くする", "type": "bool", "default": "true" }
   ],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "a9560367b95904380b87d482da03aeb12d31f7ca5f3ff4689b549f8edd70563b",
     "plugin.dylib": "2db46f46282e984786b859aef08e09a0d5fe629fd2d419910a93b4998cdd1215"

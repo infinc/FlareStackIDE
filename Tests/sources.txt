@@ -28,3 +28,7 @@ plugins/lsp-client/Toolchain/ToolchainDetector.swift
 plugins/lsp-client/Toolchain/ToolchainArchive.swift
 plugins/lsp-client/Toolchain/ToolchainInstaller.swift
 plugins/lsp-client/Toolchain/ToolchainManager.swift
+plugins/project-mapping/MapModel.swift
+plugins/project-mapping/MapLayout.swift
+plugins/project-mapping/MapView.swift
+plugins/project-mapping/Plugin.swift

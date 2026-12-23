@@ -29,6 +29,7 @@ func temporaryFolder() throws -> URL {
     return url
 }
 
+RefactorTransaction.directory = FileManager.default.temporaryDirectory.appendingPathComponent("fs-tests-refactoring-\(getpid())")
 let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
 
 if let model = ProcessInfo.processInfo.environment["AGENT_LIVE"] {
@@ -43,6 +44,10 @@ updaterTests()
 pluginTrustTests(root: root)
 refactorTests()
 refactorSafetyTests()
+dependencyTests()
+refactorPlanTests()
+refactorWindowTests()
+refactorTransactionTests()
 safeSaveTests()
 envDocumentTests()
 ptyTests()
@@ -65,6 +70,8 @@ themeGalleryTests()
 testRunnerTests()
 debuggerLaunchTests()
 uiTests()
+bigTabTests()
+mapTests()
 listUITests()
 hostAPIUITests()
 workerTests()

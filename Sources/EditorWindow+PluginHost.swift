@@ -52,62 +52,18 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
 
     func addTopButton(_ view: NSView) {
         guard view.superview == nil else { return }
-        if view.identifier == nil {
-            let name = L10n.original(view.toolTip) ?? String(describing: type(of: view))
-            view.identifier = NSUserInterfaceItemIdentifier(Self.topPrefix + "plugin." + name)
-        }
-        insertTopButton(view)
+        let name = L10n.original(view.toolTip) ?? String(describing: type(of: view))
+        placeBigTab(view, id: view.identifier?.rawValue ?? "top.plugin." + name, home: .top)
     }
 
-    private static let topKey = "BigTab.Order.Top"
-    static let topPrefix = "top."
-    private static let builtinTop: Set<String> = ["top.cloud", "top.search", "top.gear"]
-
-    func insertTopButton(_ view: NSView) {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.topKey) ?? []
-        let id = view.identifier?.rawValue ?? ""
-        let views = topButtons.arrangedSubviews
-        let index: Int
-        if let mine = saved.firstIndex(of: id) {
-            index = views.firstIndex { saved.firstIndex(of: $0.identifier?.rawValue ?? "").map { $0 > mine } ?? false } ?? views.count
-        } else if Self.builtinTop.contains(id) {
-            index = views.count
-        } else {
-            index = views.firstIndex { Self.builtinTop.contains($0.identifier?.rawValue ?? "") } ?? views.count
-        }
-        if let tip = view.toolTip { view.setAccessibilityLabel(tip) }
-        topButtons.insertArrangedSubview(view, at: index)
-        AccentTint.apply(to: view, previous: nil)
-    }
-
-    func dragTopButton(_ event: NSEvent) -> Bool {
-        guard event.window === window, event.modifierFlags.contains(.command), let window,
-              let frame = window.contentView?.superview,
-              let hit = window.contentView?.hitTest(frame.convert(event.locationInWindow, from: nil)),
-              let item = sequence(first: hit, next: { $0.superview }).first(where: { $0.superview === topButtons }) else { return false }
-        var reorder: DragReorder?
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), next.type == .leftMouseDragged {
-            if reorder == nil {
-                guard hypot(next.locationInWindow.x - event.locationInWindow.x, next.locationInWindow.y - event.locationInWindow.y) > 3 else { continue }
-                reorder = DragReorder(view: item, event: event)
-            }
-            reorder?.drag(next)
-        }
-        reorder?.end()
-        if reorder != nil {
-            var order = UserDefaults.standard.stringArray(forKey: Self.topKey) ?? []
-            let current = topButtons.arrangedSubviews.compactMap { $0.identifier?.rawValue }
-            order.removeAll { current.contains($0) }
-            UserDefaults.standard.set(current + order, forKey: Self.topKey)
-        }
-        return true
+    func addStripButton(_ view: NSView, id: String, home: BigTabPlacement = .lower) {
+        guard view.superview == nil else { return }
+        placeBigTab(view, id: id, home: home)
     }
 
     func pressStripButton(_ id: String) -> Bool {
-        func find(_ view: NSView) -> ToolStripButton? { (view as? ToolStripButton) ?? view.subviews.lazy.compactMap(find).first }
-        guard let view = [upperColumn, lowerColumn].compactMap({ $0 }).flatMap(\.arrangedSubviews)
-            .first(where: { $0.identifier?.rawValue == id }), let button = find(view) else { return false }
-        button.performClick(nil)
+        guard let button = stripButtons.first(where: { $0.identifier?.rawValue == id }) else { return false }
+        Self.press(button)
         return true
     }
 
@@ -139,46 +95,5 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
 
     func toggleBottom(_ feed: NSView) {
         if feed.isHidden { showBottom(feed) } else { hideBottom(feed) }
-    }
-
-    static let upperKey = "BigTab.Order.Upper"
-    static let lowerKey = "BigTab.Order.Lower"
-
-    var stripButtons: [ToolStripButton] {
-        func find(_ view: NSView) -> [ToolStripButton] { (view as? ToolStripButton).map { [$0] } ?? view.subviews.flatMap(find) }
-        return [upperColumn, lowerColumn].compactMap { $0 }.flatMap(find)
-    }
-
-    func prepareStripButtons() {
-        stripButtons.forEach {
-            $0.onReorder = { [weak self] in self?.stripReordered() }
-            $0.groups = { [weak self] in [self?.upperColumn, self?.lowerColumn].compactMap { $0 } }
-        }
-    }
-
-    private func stripReordered() {
-        saveStripOrder()
-        settleFeeds()
-    }
-
-    private func saveStripOrder() {
-        for (stack, key) in [(upperColumn, Self.upperKey), (lowerColumn, Self.lowerKey)] {
-            UserDefaults.standard.set(stack?.arrangedSubviews.compactMap { $0.identifier?.rawValue }, forKey: key)
-        }
-    }
-
-    func addStripButton(_ view: NSView, id: String) {
-        guard view.superview == nil else { return }
-        view.identifier = NSUserInterfaceItemIdentifier(id)
-        let top = UserDefaults.standard.stringArray(forKey: Self.upperKey) ?? []
-        let column: NSStackView = top.contains(id) ? upperColumn : lowerColumn
-        let saved = top.contains(id) ? top : UserDefaults.standard.stringArray(forKey: Self.lowerKey) ?? []
-        let rank = { (key: String?) in key.flatMap { saved.firstIndex(of: $0) } ?? Int.max }
-        let mine = rank(id)
-        let index = column.arrangedSubviews.firstIndex { rank($0.identifier?.rawValue) > mine } ?? column.arrangedSubviews.count
-        column.insertArrangedSubview(view, at: mine == Int.max ? 0 : index)
-        stripButtons.forEach { $0.applySize() }
-        prepareStripButtons()
-        AccentTint.refresh(view)
     }
 }

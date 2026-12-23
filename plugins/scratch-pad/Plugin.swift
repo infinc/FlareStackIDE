@@ -18,9 +18,8 @@ final class ScratchPadAddon: NSObject, WindowAddon {
     init(editor: EditorWindowController) {
         self.editor = editor
         super.init()
-        Self.placeInUpperGroup()
         button = ToolStripButton(symbol: "note.text", tip: "メモ", target: self, action: #selector(toggle))
-        editor.addStripButton(button, id: Self.buttonID)
+        editor.addStripButton(button, id: Self.buttonID, home: .upper)
         textView.isRichText = false
         textView.allowsUndo = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
@@ -33,15 +32,6 @@ final class ScratchPadAddon: NSObject, WindowAddon {
         scroll.autohidesScrollers = true
         NotificationCenter.default.addObserver(self, selector: #selector(applySettings), name: .settingsChanged, object: nil)
         applySettings()
-    }
-
-    private static func placeInUpperGroup() {
-        let defaults = UserDefaults.standard
-        let upperKey = "BigTab.Order.Upper", lowerKey = "BigTab.Order.Lower"
-        let upper = defaults.stringArray(forKey: upperKey) ?? ["folder", "plugin"]
-        let lower = defaults.stringArray(forKey: lowerKey) ?? []
-        guard !upper.contains(buttonID), !lower.contains(buttonID) else { return }
-        defaults.set(upper + [buttonID], forKey: upperKey)
     }
 
     @objc private func applySettings() {

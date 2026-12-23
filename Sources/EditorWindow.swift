@@ -66,6 +66,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var current: Buffer?
     let cloudButton = NSButton()
     let topButtons = NSStackView()
+    let topMoreButton = NSButton()
+    let leftMoreButton = NSButton()
+    var bigTabItems: [BigTabItem] = []
+    var bigTabHidden: [NSView] = []
+    var bigTabDrag: BigTabDrag?
     private var shiftMonitor: Any?
     private var topDragMonitor: Any?
     private var lastShift: TimeInterval?
@@ -76,8 +81,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var stripWidth: NSLayoutConstraint!
     private var watcher: FileWatcher?
     private var gitWork: DispatchWorkItem?
-    var upperColumn: NSStackView!
-    var lowerColumn: NSStackView!
+    let upperColumn = NSStackView()
+    let lowerColumn = NSStackView()
     var pluginFeeds: [(feed: NSView, button: ToolStripButton?)] = []
     lazy var textAddons = TextAddons(code: self)
     lazy var windowAddons = WindowAddons(editor: self)
@@ -114,7 +119,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             return event
         }
         topDragMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self, self.dragTopButton(event) else { return event }
+            guard let self, self.dragBigTab(event) else { return event }
             return nil
         }
         watcher = FileWatcher(path: baseDirectory.path) { [weak self] changes in
@@ -196,30 +201,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         cloudButton.target = self
         cloudButton.action = #selector(cloudClicked)
         cloudButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(cloudButton)
         searchButton.image = Self.cloudImage("magnifyingglass")
         searchButton.isBordered = false
         searchButton.toolTip = "プロジェクト内を検索"
         searchButton.target = self
         searchButton.action = #selector(searchClicked)
         searchButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(searchButton)
         gearButton.image = Self.cloudImage("gearshape")
         gearButton.isBordered = false
         gearButton.toolTip = "エディタ設定"
         gearButton.target = self
         gearButton.action = #selector(gearClicked)
         gearButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(gearButton)
         topButtons.orientation = .horizontal
         topButtons.spacing = 8
         topButtons.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(topButtons)
-        for (button, id) in [(cloudButton, "cloud"), (searchButton, "search"), (gearButton, "gear")] {
-            button.removeFromSuperview()
-            button.identifier = NSUserInterfaceItemIdentifier(Self.topPrefix + id)
-            insertTopButton(button)
-        }
         let topLine = HairlineView()
 
         strip.translatesAutoresizingMaskIntoConstraints = false
@@ -228,14 +224,24 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         terminalButton = ToolStripButton(symbol: "terminal", tip: "ターミナル", target: self, action: #selector(toggleTerminal))
         gitButton = ToolStripButton(symbol: "arrow.triangle.branch", tip: "Git", target: self, action: #selector(toggleGit))
         folderButton.active = true
-        let groups = Self.ordered(upper: [("folder", folderButton), ("plugin", pluginButton)], lower: [("terminal", terminalButton), ("git", gitButton)])
-        let upper = Self.buttonColumn(groups.upper)
-        let lower = Self.buttonColumn(groups.lower)
-        upperColumn = upper
-        lowerColumn = lower
-        prepareStripButtons()
-        strip.addSubview(upper)
-        strip.addSubview(lower)
+        let upper = upperColumn, lower = lowerColumn
+        setUpBigTabs()
+        let leftTail = NSStackView(views: [leftMoreButton, lower]), topTail = NSStackView(views: [topMoreButton, topButtons])
+        for stack in [upper, lower, leftTail] {
+            stack.orientation = .vertical
+            stack.spacing = 4
+        }
+        topTail.spacing = 8
+        [upper, leftTail].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            strip.addSubview($0)
+        }
+        topTail.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(topTail)
+        for (button, id) in [(cloudButton, "cloud"), (searchButton, "search"), (gearButton, "gear")] { placeBigTab(button, id: "top." + id, home: .top) }
+        for (button, id, home) in [(folderButton, "folder", BigTabPlacement.upper), (pluginButton, "plugin", .upper), (terminalButton, "terminal", .lower), (gitButton, "git", .lower)] {
+            placeBigTab(button!, id: id, home: home)
+        }
         let stripLine = HairlineView(vertical: true)
 
         let column = NSTableColumn(identifier: .init("name"))
@@ -342,6 +348,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         let backLeading = back.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Self.trafficLightInset)
         backLeading.identifier = Self.backLeadingID
         stripWidth = strip.widthAnchor.constraint(equalToConstant: Settings.bigTabWidth)
+        let titleTrailing = titleStack.trailingAnchor.constraint(lessThanOrEqualTo: topTail.leadingAnchor, constant: -12)
+        let columnGap = leftTail.topAnchor.constraint(greaterThanOrEqualTo: upper.bottomAnchor, constant: 8)
+        [titleTrailing, columnGap].forEach { $0.priority = .init(499) }
         NSLayoutConstraint.activate([
             topHeight,
             stripWidth,
@@ -352,9 +361,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             back.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             titleStack.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
             titleStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            titleStack.trailingAnchor.constraint(lessThanOrEqualTo: topButtons.leadingAnchor, constant: -12),
-            topButtons.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            topButtons.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            titleTrailing,
+            topTail.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            topTail.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             topLine.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             topLine.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             topLine.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -364,9 +373,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             strip.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             upper.topAnchor.constraint(equalTo: strip.topAnchor, constant: 8),
             upper.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
-            lower.bottomAnchor.constraint(equalTo: strip.bottomAnchor, constant: -8),
-            lower.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
-            lower.topAnchor.constraint(greaterThanOrEqualTo: upper.bottomAnchor, constant: 8),
+            leftTail.bottomAnchor.constraint(equalTo: strip.bottomAnchor, constant: -8),
+            leftTail.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
+            columnGap,
             stripLine.topAnchor.constraint(equalTo: topLine.bottomAnchor),
             stripLine.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             stripLine.leadingAnchor.constraint(equalTo: strip.trailingAnchor),
@@ -381,6 +390,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         ])
 
         window?.contentView = content
+        watchBigTabs(content)
         window?.setContentSize(NSSize(width: 1100, height: 720))
         outline.reloadData()
         outline.expandItem(root)
@@ -418,27 +428,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             width = max(width, outline.indentationPerLevel * CGFloat(outline.level(forRow: row) + 1) + 16 + 5 + text + 24)
         }
         column.width = max(width, treeScroll.contentView.bounds.width - outline.intercellSpacing.width)
-    }
-
-    private static func ordered(upper: [(String, NSView)], lower: [(String, NSView)]) -> (upper: [NSView], lower: [NSView]) {
-        (upper + lower).forEach { $0.1.identifier = NSUserInterfaceItemIdentifier($0.0) }
-        let top = UserDefaults.standard.stringArray(forKey: upperKey) ?? []
-        let bottom = UserDefaults.standard.stringArray(forKey: lowerKey) ?? []
-        let inUpper = upper.filter { !bottom.contains($0.0) } + lower.filter { top.contains($0.0) }
-        let inLower = lower.filter { !top.contains($0.0) } + upper.filter { bottom.contains($0.0) }
-        func sorted(_ items: [(String, NSView)], _ saved: [String]) -> [NSView] {
-            let rank = { (i: Int) in saved.firstIndex(of: items[i].0) ?? saved.count + i }
-            return items.indices.sorted { rank($0) < rank($1) }.map { items[$0].1 }
-        }
-        return (sorted(inUpper, top), sorted(inLower, bottom))
-    }
-
-    private static func buttonColumn(_ buttons: [NSView]) -> NSStackView {
-        let stack = NSStackView(views: buttons)
-        stack.orientation = .vertical
-        stack.spacing = 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
     }
 
     func show(_ view: NSView, in host: NSView) {
@@ -524,15 +513,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textAddons.each(collect)
         splitPanes.forEach { $0.addons.each(collect) }
         list += HostAPI.paletteCommands
-        for button in stripButtons {
-            guard let tip = button.toolTip, !tip.isEmpty else { continue }
-            list.append(PaletteCommand(id: "strip." + tip, title: tip, detail: "アイコン列") { [weak button] in button?.performClick(nil) })
-        }
-        for view in topButtons.arrangedSubviews {
-            func find(_ view: NSView) -> NSButton? { (view as? NSButton) ?? view.subviews.lazy.compactMap(find).first }
-            guard let button = find(view), let tip = button.toolTip ?? view.toolTip, !tip.isEmpty else { continue }
-            list.append(PaletteCommand(id: "top." + tip, title: tip, detail: "上のバー") { [weak button] in button?.performClick(nil) })
-        }
+        list += refactorCommands
+        list += bigTabCommands
         return list + CommandPalette.menuCommands()
     }
 
@@ -812,6 +794,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     private func applyPlugins() {
         syncAddons()
+        layoutBigTabs()
         splitPanes.forEach { $0.applyPlugins() }
     }
 
@@ -879,7 +862,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         applyAccent()
         topHeight.constant = Settings.bigTabHeight
         stripWidth.constant = focusMode ? 0 : Settings.bigTabWidth
-        stripButtons.forEach { $0.applySize() }
+        resizeBigTabs()
         CodeView.applySettings(textView, scroll: editorScroll)
         recolor()
         splitPanes.forEach { $0.applySettings() }
@@ -896,7 +879,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             : nil
         updateCloud()
 
+        bigTabHidden.removeAll { $0 === gitButton }
         gitButton.isHidden = !Settings.gitEnabled
+        layoutBigTabs()
         if !Settings.gitEnabled, let feed = gitFeed, !feed.isHidden {
             hideBottom(feed)
             gitButton.active = false

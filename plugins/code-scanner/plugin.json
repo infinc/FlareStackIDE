@@ -9,7 +9,7 @@
   "category": "言語・補完",
   "permissions": ["process", "files"],
   "files": ["plugin.dylib", "worker.dylib", "main.js", "README.md"],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "aec7ea7cf0ee8a1da31cce51b935d357efffbc2a1142d56a9d17ce0f320a10e7",
     "main.js": "04a09ed61e1c7113380615fb44fd3b665b6e93521c973b078c59586edd37a21e",

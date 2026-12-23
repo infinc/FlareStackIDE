@@ -12,7 +12,7 @@
   "settings": [
     { "key": "textColor", "title": "文字色", "type": "color" }
   ],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "e9559a1400d554d3e29b00f6bf04a44d956132c73bf4835a64ef4e9db5249a49",
     "plugin.dylib": "85f4b5eef764d8df266937f1d9dd7fa66fb35c98d92f8cd8cf664337dbc3ec59",

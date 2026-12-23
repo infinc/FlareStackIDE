@@ -120,7 +120,7 @@ extension EditorWindowController {
         if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
     }
 
-    private func askName(title: String, initial: String, button: String, refactor: Bool = false) -> (name: String, refactor: Bool)? {
+    func askName(title: String, initial: String, button: String, refactor: Bool = false) -> (name: String, refactor: Bool)? {
         let alert = NSAlert()
         alert.messageText = title
         alert.addButton(withTitle: button)
@@ -148,7 +148,7 @@ extension EditorWindowController {
         return (name, refactor && check.state == .on)
     }
 
-    private func destination(_ name: String, in directory: URL) -> URL? {
+    func destination(_ name: String, in directory: URL) -> URL? {
         let url = directory.appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: url.path) else {
             showMessage("「\(name)」は既に存在します。")
@@ -185,7 +185,7 @@ extension EditorWindowController {
         fitTreeColumn()
     }
 
-    private func reopenTabs(_ map: (URL) -> URL?) {
+    func reopenTabs(_ map: (URL) -> URL?) {
         let order = fileTabs.stack.arrangedSubviews.compactMap { view in tabs.first { $0.value === view }?.key }
         let selected = selectedURL
         order.forEach { tabs[$0]?.removeFromSuperview() }
@@ -207,7 +207,7 @@ extension EditorWindowController {
         openRight(node.url)
     }
 
-    private static func moved(_ url: URL, from old: URL, to new: URL) -> URL? {
+    static func moved(_ url: URL, from old: URL, to new: URL) -> URL? {
         let path = url.standardizedFileURL.path, oldPath = old.standardizedFileURL.path
         if path == oldPath { return new }
         guard path.hasPrefix(oldPath + "/") else { return url }
@@ -216,23 +216,7 @@ extension EditorWindowController {
 
     @objc private func renameItem(_ sender: Any?) {
         guard let node = node(of: sender) else { return }
-        let old = node.url
-        let kind = node.isDirectory ? "フォルダ" : "ファイル"
-        guard let answer = askName(title: "\(kind)名を変更", initial: old.lastPathComponent, button: "変更", refactor: true),
-              answer.name != old.lastPathComponent,
-              let new = destination(answer.name, in: old.deletingLastPathComponent()) else { return }
-        if let error = saveAll() { showError(error); return }
-        do {
-            try FileManager.default.moveItem(at: old, to: new)
-        } catch {
-            showError(error)
-            return
-        }
-        let changed = answer.refactor ? Refactor.apply(in: baseDirectory, from: old, to: new, isDirectory: node.isDirectory) : 0
-        reopenTabs { Self.moved($0, from: old, to: new) }
-        reloadTree()
-        refreshGit()
-        if changed > 0 { showMessage("\(changed) 件のファイルで参照を更新しました。") }
+        renameFile(node.url)
     }
 
     @objc private func newFileItem(_ sender: Any?) {
@@ -264,33 +248,7 @@ extension EditorWindowController {
         refreshGit()
     }
 
-    func moveNode(_ node: FileNode, into folder: FileNode) {
-        let old = node.url
-        let name = old.lastPathComponent
-        guard let new = destination(name, in: folder.url) else { return }
-        let alert = NSAlert()
-        alert.messageText = "「\(name)」を「\(folder.url.lastPathComponent)」へ移動します"
-        alert.informativeText = "参照している import やパスも新しい場所に合わせて更新（リファクタリング）しますか？"
-        alert.addButton(withTitle: "リファクタリングして移動")
-        alert.addButton(withTitle: "移動のみ")
-        alert.addButton(withTitle: "キャンセル")
-        let response = alert.runModal()
-        guard response != .alertThirdButtonReturn else { return }
-        if let error = saveAll() { showError(error); return }
-        do {
-            try FileManager.default.moveItem(at: old, to: new)
-        } catch {
-            showError(error)
-            return
-        }
-        let changed = response == .alertFirstButtonReturn
-            ? Refactor.move(in: baseDirectory, from: old, to: new, isDirectory: node.isDirectory) : 0
-        reopenTabs { Self.moved($0, from: old, to: new) }
-        reloadTree()
-        outline.expandItem(folder)
-        refreshGit()
-        if changed > 0 { showMessage("\(changed) 件のファイルで参照を更新しました。") }
-    }
+    func moveNode(_ node: FileNode, into folder: FileNode) { moveFiles([node.url], into: folder.url) }
 
     @objc private func copyFileItem(_ sender: Any?) {
         guard let node = node(of: sender), !node.isDirectory else { return }
@@ -319,14 +277,18 @@ extension EditorWindowController {
 
     @objc private func deleteItem(_ sender: Any?) {
         guard let node = node(of: sender), node !== root else { return }
+        trashFile(node.url)
+    }
+
+    func trashFile(_ url: URL, note: String? = nil) {
         let alert = NSAlert()
-        alert.messageText = "「\(node.url.lastPathComponent)」を削除しますか？"
-        alert.informativeText = "ゴミ箱に移動します。"
+        alert.messageText = "「\(url.lastPathComponent)」を削除しますか？"
+        alert.informativeText = (note.map { $0 + "\n" } ?? "") + "ゴミ箱に移動します。"
         alert.addButton(withTitle: "削除")
         alert.addButton(withTitle: "キャンセル")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         if let error = saveAll() { showError(error); return }
-        let original = node.url
+        let original = url
         var trashed: NSURL?
         do {
             try FileManager.default.trashItem(at: original, resultingItemURL: &trashed)

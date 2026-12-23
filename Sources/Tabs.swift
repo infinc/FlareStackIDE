@@ -72,6 +72,8 @@ final class DragLift {
         CATransaction.commit()
     }
 
+    func cancel() { overlay.removeFromSuperview() }
+
     func land(on view: NSView, rect: NSRect? = nil, absorb: Bool = false, done: @escaping () -> Void) {
         let frame = view.convert(rect ?? view.bounds, to: overlay)
         let target = CGPoint(x: frame.midX, y: frame.midY)
@@ -101,25 +103,26 @@ final class DragReorder {
     private let view: NSView
     private var stack: NSStackView
     private let peers: [NSStackView]
+    private let zone: ((NSStackView) -> NSRect)?
     private let movable: (NSView) -> Bool
-    private let vertical: Bool
     private let lift: DragLift
+    var onTransfer: ((NSStackView) -> Void)?
     private(set) var moved = false
 
-    init?(view: NSView, event: NSEvent, peers: [NSStackView] = [], movable: @escaping (NSView) -> Bool = { _ in true }) {
+    init?(view: NSView, event: NSEvent, peers: [NSStackView] = [], zone: ((NSStackView) -> NSRect)? = nil, movable: @escaping (NSView) -> Bool = { _ in true }) {
         guard let stack = view.superview as? NSStackView else { return nil }
-        vertical = stack.orientation == .vertical
-        guard let lift = DragLift(view: view, event: event, axis: vertical ? .vertical : .horizontal) else { return nil }
+        guard let lift = DragLift(view: view, event: event, axis: zone != nil ? .free : stack.orientation == .vertical ? .vertical : .horizontal) else { return nil }
         self.view = view
         self.stack = stack
         self.peers = peers
+        self.zone = zone
         self.movable = movable
         self.lift = lift
         ([stack] + peers).forEach { $0.wantsLayer = true }
         view.alphaValue = 0
     }
 
-    private func axis(_ p: NSPoint) -> CGFloat { vertical ? p.y : p.x }
+    private func axis(_ p: NSPoint) -> CGFloat { stack.orientation == .vertical ? p.y : p.x }
 
     func drag(_ event: NSEvent) {
         moved = true
@@ -129,20 +132,31 @@ final class DragReorder {
     }
 
     private func distance(_ other: NSStackView, _ point: NSPoint) -> CGFloat {
-        let frame = other.convert(other.bounds, to: nil)
-        return max(frame.minY - point.y, point.y - frame.maxY, 0)
+        let frame = zone?(other) ?? other.convert(other.bounds, to: nil)
+        return hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
     }
 
     private func transfer(to point: NSPoint) {
         guard let target = peers.min(by: { distance($0, point) < distance($1, point) }), target !== stack,
               distance(target, point) < distance(stack, point) else { return }
-        let above = target.convert(target.bounds, to: nil).midY > stack.convert(stack.bounds, to: nil).midY
         stack.removeArrangedSubview(view)
         view.removeFromSuperview()
-        target.insertArrangedSubview(view, at: above ? target.arrangedSubviews.count : 0)
+        let vertical = target.orientation == .vertical
+        let index = target.arrangedSubviews.firstIndex { other in
+            guard !other.isHidden else { return false }
+            let frame = other.convert(other.bounds, to: nil)
+            return vertical ? frame.midY < point.y : frame.midX > point.x
+        } ?? target.arrangedSubviews.count
+        target.insertArrangedSubview(view, at: index)
+        onTransfer?(target)
         stack.layoutSubtreeIfNeeded()
         stack = target
-        target.layoutSubtreeIfNeeded()
+        view.window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func cancel() {
+        lift.cancel()
+        view.alphaValue = 1
     }
 
     private func reorder(at point: NSPoint) {
@@ -313,7 +327,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         if reorder == nil {
             guard abs(event.locationInWindow.x - start.locationInWindow.x) > 4 else { return }
             pressTimer?.invalidate()
-            reorder = DragReorder(view: self, event: start) { $0 is TabItemView }
+            reorder = DragReorder(view: self, event: start, movable: { $0 is TabItemView })
         }
         reorder?.drag(event)
         updateCue(event)

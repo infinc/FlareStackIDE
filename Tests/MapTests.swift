@@ -1,0 +1,130 @@
+import AppKit
+
+private func edge(_ from: String, _ to: String, _ kind: DependencyKind = .module, _ confidence: ResolutionConfidence = .exact) -> DependencyEdge {
+    DependencyEdge(from: from, to: to, kind: kind, confidence: confidence)
+}
+
+private func overlaps(_ rects: [CGRect]) -> Bool {
+    let sorted = rects.sorted { $0.minX < $1.minX }
+    for (k, a) in sorted.enumerated() {
+        for b in sorted[(k + 1)...] {
+            if b.minX >= a.maxX { break }
+            if a.insetBy(dx: 0.5, dy: 0.5).intersects(b.insetBy(dx: 0.5, dy: 0.5)) { return true }
+        }
+    }
+    return false
+}
+
+func mapTests() {
+    suite("依存関係の図: 判定") {
+        var graph = DependencyGraph()
+        graph.edges = [edge("main.js", "a.js"), edge("a.js", "b.js"), edge("b.js", "c.js"), edge("c.js", "a.js"), edge("d.md", "e.md", .link), edge("e.md", "d.md", .link), edge("x.swift", "y.swift", .symbol, .probable)]
+        graph.analyzed = ["main.js", "a.js", "b.js", "c.js", "d.md", "e.md", "lonely.js", "plugins/maybe.js", "a.test.js", "x.swift", "y.swift", "vite.config.ts", "free.py"]
+        graph.issues = ["a.js": [DependencyIssue(text: "./plugins/${name}", reason: "動的", location: 0)]]
+        let facts = MapFacts(graph)
+        check(facts.cycles, [["a.js", "b.js", "c.js"]], "import の循環だけ")
+        check(facts.unused, ["lonely.js", "free.py"], "動的に使われうるファイルと入口は候補にしない")
+        graph.externals = ["react": ["a.js", "main.js"]]
+        var query = MapQuery()
+        check(MapScene(graph, facts, query).nodes.contains { $0.kind == .external }, false, "外部ライブラリは最初は出さない")
+        query.filter.externals = true
+        let scene = MapScene(graph, facts, query)
+        check(scene.nodes.filter { $0.kind == .external }.map(\.title), ["react"])
+        check(scene.links.filter { scene.nodes[$0.to].kind == .external }.count, 2)
+        query.filter.probable = false
+        query.filter.kinds = [.module, .symbol]
+        check(MapScene(graph, facts, query).links.filter { $0.kind != .module }.count, 0, "絞り込み")
+        check(MapScene.near("b.js", graph.edges, depth: 1), ["b.js": 0, "c.js": 1, "a.js": -1], "前後の段階")
+        check(MapPane.matches("react", scene, graph), ["a.js", "main.js", "external:react"], "依存先で検索")
+        check(MapPane.dependents("a.js", graph), ["c.js", "main.js"], "使っているファイル")
+        check(MapView.accepts("lib", ["a.js"]) && !MapView.accepts("", ["a.js"]) && !MapView.accepts("lib/x", ["lib"]), "置ける場所")
+    }
+    suite("依存関係の図: マウスとキーの操作") {
+        _ = NSApplication.shared
+        var graph = DependencyGraph()
+        graph.edges = [edge("main.js", "lib/a.js"), edge("lib/a.js", "ui/b.js")]
+        graph.analyzed = ["main.js", "lib/a.js", "ui/b.js"]
+        let facts = MapFacts(graph), scene = MapScene(graph, facts, MapQuery()), layout = MapLayout(scene)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = MapView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        window.contentView = view
+        view.show(scene, layout, facts: facts, issues: [:], refit: true)
+        func place(_ point: CGPoint) -> NSPoint { view.convert(NSPoint(x: point.x * view.scale + view.offset.x, y: point.y * view.scale + view.offset.y), to: nil) }
+        func center(_ id: String) -> NSPoint {
+            let rect = layout.rects[scene.nodes.firstIndex { $0.id == id }!]
+            return place(CGPoint(x: rect.midX, y: rect.midY))
+        }
+        func event(_ type: NSEvent.EventType, _ point: NSPoint, clicks: Int = 1) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+        }
+        func drag(_ from: NSPoint, _ to: NSPoint) {
+            window.postEvent(event(.leftMouseDragged, NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)), atStart: false)
+            window.postEvent(event(.leftMouseDragged, to), atStart: false)
+            window.postEvent(event(.leftMouseUp, to), atStart: false)
+            view.mouseDown(with: event(.leftMouseDown, from))
+        }
+        var moved: [[String]] = [], renamed: [String] = [], opened: [String] = []
+        view.onMove = { moved.append($0 + [$1]) }
+        view.onRename = { renamed.append($0) }
+        view.onOpen = { opened.append($0.id) }
+        drag(center("lib/a.js"), center("ui/b.js"))
+        check(moved, [["lib/a.js", "ui"]], "フォルダの枠へドラッグで移動")
+        drag(center("lib/a.js"), center("lib/a.js"))
+        check(moved.count, 1, "同じフォルダに落としても動かさない")
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 120)!)
+        check(renamed, ["lib/a.js"], "F2 で名前の変更")
+        view.mouseDown(with: event(.leftMouseDown, center("main.js"), clicks: 2))
+        check(opened, ["main.js"], "ダブルクリックで開く")
+        window.close()
+    }
+    suite("依存関係の図: 配置と描画の速さ") {
+        var graph = DependencyGraph(), seed: UInt64 = 7
+        func random(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        let files = (0..<1000).map { "src/m\($0 / 100)/p\($0 / 10 % 10)/file\($0).ts" }
+        graph.analyzed = Set(files)
+        var pairs = Set<[Int]>()
+        while pairs.count < 5000 { let a = random(1000), b = random(1000); if a != b { pairs.insert([a, b]) } }
+        graph.edges = pairs.sorted { $0.lexicographicallyPrecedes($1) }.map { edge(files[$0[0]], files[$0[1]], DependencyKind.allCases[$0[0] % 5], $0[1] % 4 == 0 ? .probable : .exact) }
+        let facts = MapFacts(graph)
+        var query = MapQuery()
+        let closed = MapScene(graph, facts, query)
+        check(closed.nodes.count <= 130 && closed.nodes.contains { $0.kind == .folder }, "多いときはフォルダを閉じて始める \(closed.nodes.count)")
+        check(closed.nodes.reduce(0) { $0 + $1.files }, 1000)
+        let folders = Set(files.flatMap { ProjectPath.ancestors(ProjectPath.parent($0)) })
+        query.toggled = folders.symmetricDifference(MapScene.openFolders(Set(files)))
+        let started = Date()
+        let scene = MapScene(graph, facts, query), layout = MapLayout(scene)
+        print("  図の配置: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        check(scene.nodes.count, 1000)
+        check(scene.links.count, 5000)
+        check(!overlaps(layout.rects), "四角が重ならない")
+        for (k, rect) in layout.rects.enumerated() where layout.folder(at: CGPoint(x: rect.midX, y: rect.midY)) != scene.nodes[k].group { check(false, "\(scene.nodes[k].id) が自分のフォルダの中にある"); break }
+        let near = MapScene(graph, facts, MapQuery(focus: files[0])), layered = MapLayout(near)
+        check(!overlaps(layered.rects) && !overlaps(layered.frames.map(\.rect)), "周辺の図も重ならない")
+
+        let view = MapView(frame: NSRect(x: 0, y: 0, width: 1400, height: 900))
+        view.show(scene, layout, facts: facts, issues: [:], refit: true)
+        func time(_ label: String) {
+            _ = view.render()
+            let times = (0..<5).map { _ in
+                let start = Date()
+                _ = view.render()
+                return Date().timeIntervalSince(start) * 1000
+            }.sorted()
+            var start = Date()
+            for _ in 0..<100 { view.place() }
+            let place = Date().timeIntervalSince(start) * 10
+            start = Date()
+            view.invalidate()
+            let request = Date().timeIntervalSince(start) * 1000
+            print("  図（\(label)、倍率 \(String(format: "%.2f", view.scale))）: 移動 \(String(format: "%.2f", place + request)) ms、裏の描き直し \(Int(times[2])) ms")
+            check(place + request < 16, "1回の移動が 16 ms 以内 \(place + request)")
+        }
+        time("全体")
+        for scale in [0.2, 0.4, 0.7, 1.0] {
+            view.zoom(scale / view.scale)
+            time("拡大")
+        }
+    }
+}

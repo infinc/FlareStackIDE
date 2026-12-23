@@ -14,7 +14,7 @@
     { "key": "limit", "title": "表示する行数の上限", "type": "number", "min": 100, "max": 10000, "default": "1000" },
     { "key": "allowWrite", "title": "書き込みを許可（INSERT・UPDATE・DELETE など）", "type": "bool", "default": "false" }
   ],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "fd939eb75fb2ca16a23403899fb1faff6a42d45f873867d67dbfe147b38b5e30",
     "plugin.dylib": "c1d46d3e2f91a1df8f38c247b61a9879ac55d4e8c22a2764a73b1fd4d2e24e96"

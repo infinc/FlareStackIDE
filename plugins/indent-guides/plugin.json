@@ -14,7 +14,7 @@
     { "key": "highlightActive", "title": "カーソルのあるブロックの線を強調", "type": "bool", "default": "true" },
     { "key": "activeColor", "title": "強調した線の色", "type": "color" }
   ],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "ba03c66e7c3269575c35a5f849107c12004fe7abfbcd5f632a5dce6d390d0536",
     "plugin.dylib": "4b1fd46e2e2edea2087ed7d4bc33413ef0313754745b02eadf2ef67846b17b9a"

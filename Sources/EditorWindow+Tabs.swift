@@ -78,6 +78,7 @@ extension EditorWindowController {
         cloudButton.image = Self.cloudImage(dirty ? "icloud.and.arrow.up" : "checkmark.icloud")
         cloudButton.toolTip = (!dirty ? (Settings.autosaveEnabled ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
         cloudButton.setAccessibilityLabel(cloudButton.toolTip)
+        if let place = bigTabPlacement(of: cloudButton) { fitBigTab(cloudButton, place) }
         window?.isDocumentEdited = dirty
         updateSaveLabel(dirty: dirty)
     }

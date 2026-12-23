@@ -14,9 +14,9 @@
     { "key": "timeout", "title": "タイムアウト（秒）", "type": "number", "min": 1, "max": 120, "default": "30" },
     { "key": "confirmInsecure", "title": "http（暗号化なし）で送る前に確認する", "type": "bool", "default": "true" }
   ],
-  "apiVersion": 10,
+  "apiVersion": 11,
   "hashes": {
     "README.md": "f1e4b467086f167e609b7292ffc7b40ef84ff86f5a126cdfde91812bde91b17b",
-    "plugin.dylib": "033902056eec0af8a159b15ae7f9ad480b77916adca8f2aecec1f2055a970fa9"
+    "plugin.dylib": "430c2c6c99349b112ec70c9f3fa452592fa41fb7bfe3565de252d827e534166f"
   }
 }

@@ -905,7 +905,7 @@ private func snapshot(_ editor: EditorWindowController, _ name: String) {
 private func agentPanelTests() {
     NativePlugins.enabled = false
     _ = NSApplication.shared
-    let saved = [EditorWindowController.upperKey, EditorWindowController.lowerKey].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+    let saved = BigTabPlacement.allCases.map(\.rawValue).map { ($0, UserDefaults.standard.object(forKey: $0)) }
     defer { saved.forEach { UserDefaults.standard.set($0.1, forKey: $0.0) } }
     suite("AI Agent: 画面") {
         let folder = try temporaryFolder()

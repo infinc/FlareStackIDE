@@ -417,13 +417,14 @@ final class PreferencesView: NSView {
             slider.widthAnchor.constraint(equalToConstant: 220).isActive = true
             label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         }
-        let note = NSTextField(wrappingLabelWithString: "大タブは一番上のバー（太さ）と一番左のアイコン列（幅）です。アイコンの大きさは幅に合わせて変わります。")
+        let note = NSTextField(wrappingLabelWithString: "大タブは一番上のバー（太さ）と一番左のアイコン列（幅）です。アイコンの大きさは幅に合わせて変わります。ボタンは ⌘ を押しながらドラッグすると、左と上のどちらにも移せます。")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.preferredMaxLayoutWidth = 360
         return Self.pane(Self.grid([
             [Self.label("上のバーの太さ"), NSStackView(views: [heightSlider, heightLabel])],
             [Self.label("左のアイコン列の幅"), NSStackView(views: [widthSlider, widthLabel])],
+            [Self.label("ボタンの配置"), NSButton(title: "ボタンの配置を元に戻す", target: self, action: #selector(resetBigTabs))],
             [NSGridCell.emptyContentView, note],
         ]))
     }
@@ -574,6 +575,8 @@ final class PreferencesView: NSView {
         guard !loading else { return }
         Settings.bigTabHeight = CGFloat(heightSlider.doubleValue.rounded())
     }
+
+    @objc private func resetBigTabs() { BigTabLayout.reset() }
 
     @objc private func bigTabWidthChanged() {
         guard !loading else { return }

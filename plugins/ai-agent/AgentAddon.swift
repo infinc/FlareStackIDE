@@ -13,17 +13,8 @@ final class AgentAddon: NSObject, WindowAddon, CommandProviding {
     init(editor: EditorWindowController) {
         self.editor = editor
         super.init()
-        Self.placeInUpperGroup()
         button = ToolStripButton(symbol: "sparkles", tip: "AI Agent", target: self, action: #selector(toggle))
-        editor.addStripButton(button, id: Self.pluginID)
-    }
-
-    private static func placeInUpperGroup() {
-        let defaults = UserDefaults.standard
-        let upper = defaults.stringArray(forKey: EditorWindowController.upperKey) ?? ["folder", "plugin"]
-        let lower = defaults.stringArray(forKey: EditorWindowController.lowerKey) ?? []
-        guard !upper.contains(pluginID), !lower.contains(pluginID) else { return }
-        defaults.set(upper + [pluginID], forKey: EditorWindowController.upperKey)
+        editor.addStripButton(button, id: Self.pluginID, home: .upper)
     }
 
     var commands: [PaletteCommand] {

@@ -36,3 +36,4 @@ English 英語 日本語 language
 アクセント テーマ accent theme
 アクセント 強調 色 ボタン accent highlight color
 [伏せ字:
+大タブ アイコン 並び 移動 リセット button layout reset
