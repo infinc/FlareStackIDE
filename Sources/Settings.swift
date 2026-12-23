@@ -87,6 +87,16 @@ enum Settings {
         return candidates.filter { $0.1.isEmpty || NSFont(name: $0.1, size: 12) != nil }
     }
 
+    static var installedFontNames: [(name: String, postScript: String)] {
+        let listed = Set(fontNames.compactMap { NSFont(name: $0.postScript, size: 12)?.familyName } + ["SF Mono"])
+        return NSFontManager.shared.availableFontFamilies.compactMap { family in
+            guard !family.hasPrefix("."), !listed.contains(family),
+                  let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family]), size: 12),
+                  font.isFixedPitch || font.fontDescriptor.symbolicTraits.contains(.monoSpace) else { return nil }
+            return (NSFontManager.shared.localizedName(forFamily: family, face: nil), font.fontName)
+        }
+    }
+
     private static func changed() {
         NotificationCenter.default.post(name: .settingsChanged, object: nil)
     }

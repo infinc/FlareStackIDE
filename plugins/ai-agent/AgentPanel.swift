@@ -16,6 +16,12 @@ final class AgentInput: NSTextView {
         return true
     }
 
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard modifiers == .shift, [36, 76].contains(event.keyCode), !hasMarkedText() else { return super.keyDown(with: event) }
+        onSend()
+    }
+
     override func draw(_ rect: NSRect) {
         super.draw(rect)
         guard string.isEmpty, !hasMarkedText() else { return }
@@ -104,7 +110,7 @@ final class AgentPanel: NSView, NSTextViewDelegate, AgentInterface, AgentHost {
         input.textContainer?.widthTracksTextView = true
         input.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         input.textContainerInset = NSSize(width: 4, height: 7)
-        input.placeholder = L("依頼を入力（⌘Return で送信）")
+        input.placeholder = L("依頼を入力（⇧Return で送信）")
         input.setAccessibilityLabel(L("メッセージ"))
         input.delegate = self
         input.onSend = { [weak self] in self?.submit() }
@@ -241,7 +247,7 @@ final class AgentPanel: NSView, NSTextViewDelegate, AgentInterface, AgentHost {
         sendButton.image = NSImage(systemSymbolName: running ? "stop.circle.fill" : "arrow.up.circle.fill", accessibilityDescription: L(running ? "停止" : "送信"))?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 20, weight: .medium))
         sendButton.contentTintColor = running ? .systemRed : sendButton.isEnabled ? .controlAccentColor : .tertiaryLabelColor
-        sendButton.toolTip = running ? "停止" : configured ? "送信（⌘Return）" : "先に接続先を設定してください"
+        sendButton.toolTip = running ? "停止" : configured ? "送信（⇧Return）" : "先に接続先を設定してください"
         let kind = session?.connection.kind ?? AgentSettings.kind, model = session?.connection.model ?? AgentSettings.model(AgentSettings.kind)
         let usage = session?.usage ?? AgentUsage()
         let total = usage.context

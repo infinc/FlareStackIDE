@@ -1,0 +1,209 @@
+{
+  "tools": [
+    {
+      "id": "node",
+      "name": "Node.js",
+      "kind": "runtime",
+      "version": "24.24.0",
+      "source": "nodejs.org",
+      "format": "tar.gz",
+      "strip": 1,
+      "bin": {
+        "node": "bin/node",
+        "npm": "bin/npm",
+        "npx": "bin/npx"
+      },
+      "arch": {
+        "arm64": {
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz",
+          "size": 53188409,
+          "sha256": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
+        },
+        "x86_64": {
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.gz",
+          "size": 54598457,
+          "sha256": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"
+        }
+      }
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "kind": "runtime",
+      "version": "3.13.18",
+      "source": "github.com/astral-sh/python-build-standalone",
+      "format": "tar.gz",
+      "strip": 1,
+      "bin": {
+        "python3": "bin/python3",
+        "pip3": "bin/pip3"
+      },
+      "arch": {
+        "arm64": {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+          "size": 22986874,
+          "sha256": "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
+        },
+        "x86_64": {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+          "size": 22515558,
+          "sha256": "f42a1c210e73a27dcbecb5bafc0ef6733b5d9f2606c73fc714ecef3e3428cfc0"
+        }
+      }
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "kind": "runtime",
+      "version": "1.27.5",
+      "source": "go.dev",
+      "format": "tar.gz",
+      "strip": 1,
+      "bin": {
+        "go": "bin/go",
+        "gofmt": "bin/gofmt"
+      },
+      "arch": {
+        "arm64": {
+          "url": "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz",
+          "size": 68324942,
+          "sha256": "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"
+        },
+        "x86_64": {
+          "url": "https://go.dev/dl/go1.27.5.darwin-amd64.tar.gz",
+          "size": 71849432,
+          "sha256": "830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597"
+        }
+      }
+    },
+    {
+      "id": "pyright",
+      "name": "Pyright",
+      "kind": "server",
+      "server": "python",
+      "version": "1.1.414",
+      "source": "registry.npmjs.org",
+      "format": "npm",
+      "npm": "pyright",
+      "requires": [
+        "node"
+      ],
+      "bin": {
+        "pyright": "node_modules/pyright/index.js",
+        "pyright-langserver": "node_modules/pyright/langserver.index.js"
+      },
+      "launch": {
+        "bin": "pyright-langserver",
+        "args": [
+          "--stdio"
+        ],
+        "runner": "node"
+      }
+    },
+    {
+      "id": "typescript-language-server",
+      "name": "typescript-language-server",
+      "kind": "server",
+      "server": "typescript",
+      "version": "6.1.0",
+      "source": "registry.npmjs.org",
+      "format": "npm",
+      "npm": "typescript",
+      "requires": [
+        "node"
+      ],
+      "minimum": {
+        "node": "22.22.2"
+      },
+      "bin": {
+        "typescript-language-server": "node_modules/typescript-language-server/lib/cli.mjs",
+        "tsserver": "node_modules/typescript/bin/tsserver",
+        "tsc": "node_modules/typescript/bin/tsc"
+      },
+      "launch": {
+        "bin": "typescript-language-server",
+        "args": [
+          "--stdio"
+        ],
+        "runner": "node"
+      }
+    },
+    {
+      "id": "rust-analyzer",
+      "name": "rust-analyzer",
+      "kind": "server",
+      "server": "rust",
+      "version": "2026-12-21",
+      "source": "github.com/rust-lang/rust-analyzer",
+      "format": "gz",
+      "bin": {
+        "rust-analyzer": "rust-analyzer"
+      },
+      "launch": {
+        "bin": "rust-analyzer",
+        "args": []
+      },
+      "arch": {
+        "arm64": {
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-aarch64-apple-darwin.gz",
+          "size": 14555362,
+          "sha256": "eb71f5344cb3ab3c91ebd392390388d829c82fe2629a421871cc7247534aad7d"
+        },
+        "x86_64": {
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-x86_64-apple-darwin.gz",
+          "size": 15263093,
+          "sha256": "fab6a5fbfcfd6acfd5367de920f25b2cc48a2be6fb20eb3e6a15afdd1db04bd1"
+        }
+      }
+    },
+    {
+      "id": "clangd",
+      "name": "clangd",
+      "kind": "server",
+      "server": "clang",
+      "version": "23.1.0",
+      "source": "github.com/clangd/clangd",
+      "format": "zip",
+      "strip": 1,
+      "bin": {
+        "clangd": "bin/clangd"
+      },
+      "launch": {
+        "bin": "clangd",
+        "args": []
+      },
+      "arch": {
+        "arm64": {
+          "url": "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-mac-23.1.0.zip",
+          "size": 100060151,
+          "sha256": "1082e6638223b785ca2daf0939f13afcd0bb95c84ee9a4bbaff4745365159253"
+        },
+        "x86_64": {
+          "url": "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-mac-23.1.0.zip",
+          "size": 100060151,
+          "sha256": "1082e6638223b785ca2daf0939f13afcd0bb95c84ee9a4bbaff4745365159253"
+        }
+      }
+    },
+    {
+      "id": "gopls",
+      "name": "gopls",
+      "kind": "server",
+      "server": "go",
+      "version": "0.25.0",
+      "source": "proxy.golang.org",
+      "format": "go",
+      "module": "golang.org/x/tools/gopls@v0.25.0",
+      "requires": [
+        "go"
+      ],
+      "bin": {
+        "gopls": "bin/gopls"
+      },
+      "launch": {
+        "bin": "gopls",
+        "args": []
+      }
+    }
+  ]
+}

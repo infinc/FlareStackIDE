@@ -21,6 +21,22 @@ Language Server Protocol（LSP）の言語サーバーとつないで、コー�
 
 ログインシェル（zsh）の `PATH` から探すので、ターミナルで使えるコマンドならそのまま動きます。見つからないときは、言語ごとに一度だけ通知します。別のコマンドを使うときは、設定の「（言語）のコマンド」に書いてください（例: `/opt/homebrew/bin/pyright-langserver --stdio`）。
 
+## 言語サーバーと実行環境の管理
+
+右上の脳のボタン（またはコマンドパレットの「LSP: 言語サーバーを管理」）で、下に一覧を開きます。
+
+| 種類 | このプラグインから入れられるもの | 取得元 |
+|---|---|---|
+| 言語サーバー | Pyright / typescript-language-server（TypeScript 同梱）/ rust-analyzer / clangd / gopls | npm registry、GitHub Releases、Go モジュール |
+| 実行環境 | Node.js / Python / Go | nodejs.org、python-build-standalone、go.dev |
+
+- 版は固定で、ダウンロードしたファイルは大きさと SHA-256 を確かめます（npm は lockfile の `integrity`、gopls は Go の sumdb）。
+- `~/Library/Application Support/FlareStackIDE/Tools/` に入ります。自分で入れたものは変更も削除もしません。
+- このIDEで入れた言語サーバーは、自分で入れたものより先に使います（プロジェクトの設定と「（言語）のコマンド」はさらに優先します）。
+- ターミナルや Runner では自分で入れたコマンドが先で、ないときだけ `Tools/bin/` のものを使います。
+- 一緒に必要なもの（Pyright と typescript-language-server は Node.js、gopls は Go）も入れます。使われている間は削除できません。
+- Swift・Ruby・PHP・シェルスクリプト・Lua は、これまでどおりインストールのコマンドを実行します。
+
 ## できること
 
 | 機能 | 操作 |
@@ -69,6 +85,10 @@ sourcekit-lsp はビルドの設定がないと1ファイルだけで解析す�
 - どちらかを外すと、残った方だけで元どおりに動きます
 
 ## 更新履歴
+
+### v1.12
+
+- 右上の脳のボタンから、言語サーバーと Node.js / Python / Go をインストール・更新・アンインストールできるように（`network` の権限を追加）
 
 ### v1.11
 

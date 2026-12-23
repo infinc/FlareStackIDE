@@ -1,14 +1,14 @@
 {
   "id": "lsp-client",
   "name": "LSP Client",
-  "version": "1.11",
+  "version": "1.12",
   "author": "FlareStackIDE",
   "symbol": "brain",
   "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
   "fileExtensions": [],
   "category": "言語・補完",
-  "permissions": ["process", "files"],
-  "files": ["plugin.dylib", "README.md"],
+  "permissions": ["process", "files", "network"],
+  "files": ["plugin.dylib", "README.md", "toolchains.json", "npm/pyright/package.json", "npm/pyright/package-lock.json", "npm/typescript/package.json", "npm/typescript/package-lock.json"],
   "settings": [
     { "key": "command", "title": "Python のコマンド（空なら自動）", "type": "string" },
     { "key": "commandTypeScript", "title": "TypeScript / JavaScript のコマンド（空なら自動）", "type": "string" },
@@ -24,7 +24,12 @@
   ],
   "apiVersion": 10,
   "hashes": {
-    "README.md": "71a8509354fbf63fa4bd4e63528541097a58bb2457805ec7d1ed33fc39bd8599",
-    "plugin.dylib": "4b340e27b1c7734f58e7a868ecdc47be6d260a5a4c121f30037938da1e81eac5"
+    "README.md": "48ac4d918af184571e84341400f5496a1a3da01daa68dd86a8a40bfb509e0fe8",
+    "npm/pyright/package-lock.json": "c439d533a517a333341d440e2d25a562607dd3df71017e43faf51ac31bea9764",
+    "npm/pyright/package.json": "97e51b996589c46bb05bdde82a4f9a3a8a15f512f8feb476ee38f834c609e57d",
+    "npm/typescript/package-lock.json": "f20fc6e64a799bbbf4fd4de0e862a052ae857473fa399196216dd23f31cfb9be",
+    "npm/typescript/package.json": "a6959cbef66c11fb5dc5388826a7dee6c43e7c926cb211784473333f7477feb0",
+    "plugin.dylib": "e9b16b6d0ba6b480a63e11cb4d2fbe8bfb18771661b84e69b09479343aaa0306",
+    "toolchains.json": "1657aa4711a61f39c03c427d00fc9ce27e63c3a5410580f1aae2f7b993f8da4b"
   }
 }

@@ -22,3 +22,9 @@ plugins/ai-agent/AgentCards.swift
 plugins/ai-agent/AgentPanel.swift
 plugins/ai-agent/AgentSettingsView.swift
 plugins/ai-agent/AgentAddon.swift
+plugins/lsp-client/Toolchain/ToolchainRegistry.swift
+plugins/lsp-client/Toolchain/ToolchainDependency.swift
+plugins/lsp-client/Toolchain/ToolchainDetector.swift
+plugins/lsp-client/Toolchain/ToolchainArchive.swift
+plugins/lsp-client/Toolchain/ToolchainInstaller.swift
+plugins/lsp-client/Toolchain/ToolchainManager.swift

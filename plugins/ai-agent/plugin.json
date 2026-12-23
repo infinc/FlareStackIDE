@@ -1,7 +1,7 @@
 {
   "id": "ai-agent",
   "name": "AI Agent",
-  "version": "1.0",
+  "version": "1.1",
   "author": "FlareStackIDE",
   "symbol": "sparkles",
   "summary": "AI がプロジェクトを調べて編集案を作り、差分の承認後に反映（Claude API・Ollama・LM Studio）",
@@ -11,7 +11,7 @@
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 10,
   "hashes": {
-    "README.md": "33ca7e33290f947698c68b505c6baa2db9c65681912e50e5965674a57e37ff4d",
-    "plugin.dylib": "f397d5ba0c882902418f2ff902cb847c84914cd2806df9dbcea7630073a75aac"
+    "README.md": "2b9ef3b80c136dbd8597e6938a05536c99310af0d3ad5be405ea8dd20c2c424b",
+    "plugin.dylib": "7154515261f9d7e1799e7aaa70ea828ef022e82adbabbd087e34b65415a2ff4c"
   }
 }

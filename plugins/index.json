@@ -34,7 +34,7 @@
   {
     "id": "ai-agent",
     "name": "AI Agent",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "sparkles",
     "summary": "AI がプロジェクトを調べて編集案を作り、差分の承認後に反映（Claude API・Ollama・LM Studio）",
@@ -58,7 +58,7 @@
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.16",
+    "version": "1.17",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
@@ -417,13 +417,13 @@
   {
     "id": "lsp-client",
     "name": "LSP Client",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "brain",
     "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
     "fileExtensions": [],
     "category": "言語・補完",
-    "permissions": ["process", "files"],
+    "permissions": ["process", "files", "network"],
     "apiVersion": 10
   },
   {

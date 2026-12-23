@@ -958,6 +958,18 @@ private func agentPanelTests() {
             panel.apply(.command)
             check(panel.permissionButton.title, "権限: コマンド実行")
 
+            let keyInput = AgentInput(frame: NSRect(x: 0, y: 0, width: 200, height: 60))
+            var sent = 0
+            keyInput.onSend = { sent += 1 }
+            func press(_ flags: NSEvent.ModifierFlags) {
+                keyInput.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                                        context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!)
+            }
+            press(.shift)
+            check(sent, 1, "⇧Return で送る")
+            press([])
+            check(sent, 1, "Return は改行")
+
             panel.input.string = ""
             panel.input.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: 0, length: 0))
             panel.submit()

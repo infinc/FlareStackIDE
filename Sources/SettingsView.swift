@@ -320,11 +320,15 @@ final class PreferencesView: NSView {
     private func fontPane() -> NSView {
         fontPopup.target = self
         fontPopup.action = #selector(fontChanged)
-        for entry in Settings.fontNames {
-            fontPopup.addItem(withTitle: entry.name)
-            fontPopup.lastItem?.representedObject = entry.postScript
-            fontPopup.lastItem?.attributedTitle = NSAttributedString(string: entry.name, attributes: [
-                .font: NSFont(name: entry.postScript, size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)])
+        for (index, group) in [Settings.fontNames, Settings.installedFontNames].enumerated() where !group.isEmpty {
+            if index > 0 { fontPopup.menu?.addItem(.separator()) }
+            for entry in group {
+                let item = NSMenuItem(title: entry.name, action: nil, keyEquivalent: "")
+                item.representedObject = entry.postScript
+                item.attributedTitle = NSAttributedString(string: entry.name, attributes: [
+                    .font: NSFont(name: entry.postScript, size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)])
+                fontPopup.menu?.addItem(item)
+            }
         }
         sizeField.formatter = {
             let f = NumberFormatter()
@@ -447,8 +451,7 @@ final class PreferencesView: NSView {
         defer { loading = false }
         preview.needsDisplay = true
         loadColor()
-        let fonts = Settings.fontNames
-        fontPopup.selectItem(at: fonts.firstIndex { $0.postScript == Settings.fontName } ?? 0)
+        fontPopup.selectItem(at: max(fontPopup.indexOfItem(withRepresentedObject: Settings.fontName), 0))
         sizeField.integerValue = Int(Settings.fontSize)
         sizeStepper.integerValue = Int(Settings.fontSize)
         foregroundPopup.selectItem(at: Settings.foregrounds.firstIndex { $0.hex == Settings.foregroundHex } ?? 0)

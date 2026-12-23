@@ -1,0 +1,9 @@
+{
+  "name": "flarestack-typescript",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "typescript": "6.0.3",
+    "typescript-language-server": "6.1.0"
+  }
+}

@@ -92,6 +92,7 @@ without_compat_warning() {
 for dir in "$ROOT"/plugins/*/; do
     sources=("$dir"*.swift)
     [ -e "${sources[0]}" ] || continue
+    for extra in "$dir"Toolchain/*.swift "$dir"Views/*.swift; do [ -e "$extra" ] && sources+=("$extra"); done
     id="$(basename "$dir")"
     if grep -q '"abi": *"c"' "$dir/plugin.json" 2>/dev/null; then
         stamp="$( { printf '%s' "$ARCHS"; cat "${sources[@]}" "$ROOT"/PluginKit/CAPI/*.swift; } | shasum -a 256 | cut -d' ' -f1)"
@@ -159,6 +160,7 @@ emit() {
     for dir in "$ROOT"/plugins/*/; do
         sources=("$dir"*.swift)
         [ -e "${sources[0]}" ] || continue
+        for extra in "$dir"Toolchain/*.swift "$dir"Views/*.swift; do [ -e "$extra" ] && sources+=("$extra"); done
         id="$(basename "$dir")"
         emit "$(jsonlist swiftc -target "$ARCH-apple-macos13" -sdk "$SDK" -module-name "FSPlugin_${id//-/_}" -I "$MODULE" "${sources[@]}" "${kit[@]}")" \
             "${sources[@]}" ${pending[@]+"${pending[@]}"}
@@ -230,6 +232,7 @@ if [ -n "${BUNDLE_PLUGINS:-}" ]; then
         id="$(basename "$dir")"
         ditto "$dir" "$BUNDLED/$id"
         find "$BUNDLED/$id" -name '*.swift' -delete
+        find "$BUNDLED/$id" -type d -empty -delete
     done
     date +%s > "$BUNDLED/.build-stamp"
 fi

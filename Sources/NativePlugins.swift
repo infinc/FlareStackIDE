@@ -156,14 +156,14 @@ enum NativePlugins {
         return plugins
     }
 
-    static func prewarm() {
+    static func prewarm(then done: @escaping () -> Void) {
         let targets = loadOrder.compactMap { id -> (id: String, info: PluginInfo, folder: URL)? in
             guard loaded[id] == nil, let info = PluginStore.installed(id), info.loadOnOpen != true, !PluginGuard.isDisabled(id) else { return nil }
             let folder = PluginStore.folder(id)
             guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(binary).path) else { return nil }
             return (id, info, folder)
         }
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else { return done() }
         DispatchQueue.global(qos: .userInitiated).async {
             var reasons = [String?](repeating: nil, count: targets.count)
             reasons.withUnsafeMutableBufferPointer { buffer in
@@ -174,6 +174,7 @@ enum NativePlugins {
             DispatchQueue.main.async {
                 for (i, target) in targets.enumerated() { verified[target.id] = (target.info.version, reasons[i]) }
                 _ = active
+                done()
             }
         }
     }

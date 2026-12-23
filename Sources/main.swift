@@ -43,11 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         KeyBindings.install()
         splashStep("Installing bundled plugins")
         PluginStore.installBundled { [weak self] in
-            self?.splashStep("Refreshing plugin catalog")
             PluginStore.retireBuiltIn()
-            PluginStore.refreshCatalog()
-            self?.splashStep("Verifying plugins")
-            NativePlugins.prewarm()
+            var pending = ["Refreshing plugin catalog", "Verifying plugins"]
+            let finished: (String) -> Void = { step in
+                pending.removeAll { $0 == step }
+                self?.splashStep(pending.first ?? "Ready")
+            }
+            self?.splashStep(pending[0])
+            PluginStore.refreshCatalog { finished("Refreshing plugin catalog") }
+            NativePlugins.prewarm { finished("Verifying plugins") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.finishLaunch() }
     }
@@ -466,6 +470,8 @@ func buildMainMenu() -> NSMenu {
 if let index = CommandLine.arguments.firstIndex(of: "--self-test") {
     exit(SelfTest.run(Array(CommandLine.arguments[(index + 1)...])))
 }
+setenv("PATH", (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":"
+    + PluginStore.directory.deletingLastPathComponent().appendingPathComponent("Tools/bin").path, 1)
 L10n.install()
 let app = NSApplication.shared
 let delegate = AppDelegate()

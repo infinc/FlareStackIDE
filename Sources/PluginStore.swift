@@ -427,35 +427,39 @@ enum PluginStore {
 
     private static var refreshedAt: Date?
 
-    static func refreshCatalog(maxAge: TimeInterval = 0) {
-        guard !loading, NativePlugins.enabled else { return }
-        if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return }
+    static func refreshCatalog(maxAge: TimeInterval = 0, then done: @escaping () -> Void = {}) {
+        guard !loading, NativePlugins.enabled else { return done() }
+        if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return done() }
         loading = true
         changed(catalogOnly: true)
+        func finish() {
+            changed(catalogOnly: true)
+            done()
+        }
         fetchCatalog { result, etag in
             if case .success(nil) = result {
                 loading = false
                 catalogError = nil
                 refreshedAt = Date()
                 DispatchQueue.main.async(execute: notifyUpdates)
-                return changed(catalogOnly: true)
+                return finish()
             }
             guard case .success(let fetched) = result, let data = fetched else {
                 loading = false
                 if case .failure(let error) = result { catalogError = error }
-                return changed(catalogOnly: true)
+                return finish()
             }
             fetch("index.sig") { signature in
                 guard PluginTrust.isSigned(data, signature: try? signature.get()) || PluginTrust.allowUnsigned else {
                     loading = false
                     catalogError = failure("プラグイン一覧の署名を確認できませんでした")
-                    return changed(catalogOnly: true)
+                    return finish()
                 }
                 fetchFreshness(for: data) { freshnessError, sequence in
                 loading = false
                 if let freshnessError {
                     catalogError = failure(freshnessError)
-                    return changed(catalogOnly: true)
+                    return finish()
                 }
                 if let sequence { storeSequence(sequence) }
                 if let list = try? JSONDecoder().decode([PluginInfo].self, from: data) {
@@ -470,7 +474,7 @@ enum PluginStore {
                 } else {
                     catalogError = failure("プラグイン一覧の形式が正しくありません")
                 }
-                changed(catalogOnly: true)
+                finish()
                 }
             }
         }

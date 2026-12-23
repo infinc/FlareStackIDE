@@ -531,6 +531,7 @@ final class PluginManagerView: NSView {
         let stack = NSStackView(views: views)
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        stack.heightAnchor.constraint(equalToConstant: 52).isActive = true
         return stack
     }
 

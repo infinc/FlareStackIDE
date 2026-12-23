@@ -8,6 +8,52 @@ final class LSPClientPlugin: NativePlugin {
     func windowAddon(for editor: EditorWindowController) -> WindowAddon? { LSPWindowAddon(editor: editor) }
 }
 
+enum LSPTools {
+    static let manager: ToolManager = {
+        let resources = PluginStore.folder(LSPClientPlugin.pluginID)
+        let manager = ToolManager(root: PluginStore.directory.deletingLastPathComponent().appendingPathComponent("Tools"),
+                                  registry: ToolRegistry.load(resources.appendingPathComponent("toolchains.json")), resources: resources)
+        manager.stopUsers = { LSPHub.stopUsers($0, completion: $1) }
+        manager.repair()
+        return manager
+    }()
+
+    static func isBlocked(server: String) -> Bool {
+        guard let tool = manager.registry.tool(server: server) else { return false }
+        return ([tool.id] + (tool.requires ?? [])).contains(where: manager.isChanging)
+    }
+
+    static func install(_ id: String) {
+        guard let spec = manager.registry.tool(id) else { return }
+        let installed = manager.records()
+        let missing = (try? ToolDependency.order(id, registry: manager.registry))?.filter { $0.id != id && installed[$0.id] == nil } ?? []
+        if !missing.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "\(spec.name) には \(missing.map(\.name).joined(separator: ", ")) が必要です"
+            alert.informativeText = "一緒にインストールします"
+            alert.addButton(withTitle: "インストール")
+            alert.addButton(withTitle: "キャンセル")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        manager.install(id) { finished($0) }
+    }
+
+    static func uninstall(_ spec: ToolSpec) {
+        let alert = NSAlert()
+        alert.messageText = "\(spec.name) をアンインストールしますか？"
+        alert.informativeText = "このIDEが入れたファイルを削除します。自分で入れたものは変わりません。"
+        alert.addButton(withTitle: "アンインストール")
+        alert.addButton(withTitle: "キャンセル")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        manager.uninstall(spec.id) { finished($0) }
+    }
+
+    static func finished(_ error: Error?) {
+        if let error { Toasts.post("ツールチェーンの操作に失敗しました", message: error.localizedDescription) }
+        LSPHub.toolsChanged()
+    }
+}
+
 enum LSPText {
     static func lineStarts(_ text: NSString) -> [Int] { LineIndex.starts(text) }
 
@@ -113,19 +159,20 @@ enum LSPHub {
 
     private static func key(_ root: URL, _ language: String) -> String { language + ":" + root.standardizedFileURL.path }
 
-    private static func command(for spec: LSPServerSpec, custom: String?, project: LSPProjectEntry? = nil) -> [String]? {
+    private static func command(for spec: LSPServerSpec, custom: String?, project: LSPProjectEntry? = nil, managed: [String]?) -> [String]? {
         if let project = project?.command, let found = LoginShell.which(project[0]) { return [found] + project.dropFirst() }
         if let custom = custom?.trimmingCharacters(in: .whitespaces), !custom.isEmpty {
             let parts = custom.split(separator: " ").map(String.init)
             return LoginShell.which(parts[0]).map { [$0] + parts.dropFirst() }
         }
+        if let managed { return managed }
         for candidate in spec.candidates {
             if let path = LoginShell.which(candidate[0]) { return [path] + candidate.dropFirst() }
         }
         return nil
     }
 
-    private static func installServer(_ spec: LSPServerSpec, id: String) {
+    static func installServer(_ spec: LSPServerSpec, id: String) {
         let progress = Toasts.progress("\(spec.name) の言語サーバーをインストール中…")
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
@@ -164,7 +211,7 @@ enum LSPHub {
         guard let spec = LSPLanguage.server(for: url), let language = LSPLanguage.language(for: url) else { return nil }
         let id = key(root, spec.id)
         if let server = servers[id] { return server }
-        guard !missing.contains(id) else { return nil }
+        guard !missing.contains(id), !LSPTools.isBlocked(server: spec.id) else { return nil }
         let custom = PluginStore.setting(LSPClientPlugin.pluginID, spec.setting)
         let project = LSPProjectConfig.entry(root: root, server: spec.id)
         let server = LSPServer(root: root, language: language)
@@ -190,8 +237,11 @@ enum LSPHub {
             missing.insert(id)
             documents = documents.filter { $0.value.server !== server }
             postFiles()
+            let tool = LSPTools.manager.registry.tool(server: spec.id)
             Toasts.post("\(spec.name) の言語サーバーが見つかりません", message: spec.install, actions: [
-                ("インストールする", { installServer(spec, id: id) }),
+                ("インストールする", {
+                    if let tool { LSPTools.install(tool.id) } else { installServer(spec, id: id) }
+                }),
                 ("コマンドをコピー", {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(spec.install, forType: .string)
@@ -211,8 +261,10 @@ enum LSPHub {
         }
         servers[id] = server
         let swift = spec.id == "swift"
+        let managed = LSPTools.manager.command(server: spec.id)
+        server.nameHint = managed == nil ? nil : LSPTools.manager.registry.tool(server: spec.id)?.name
         server.start {
-            guard let command = command(for: spec, custom: custom, project: project) else { return nil }
+            guard let command = command(for: spec, custom: custom, project: project, managed: managed) else { return nil }
             return swift ? command + SwiftWorkspace.arguments(root: root) : command
         }
         return server
@@ -268,6 +320,30 @@ enum LSPHub {
         }
         missing = missing.filter { !$0.hasSuffix(":" + path) }
         postFiles()
+    }
+
+    static func stopUsers(_ folder: URL, completion: @escaping (Bool) -> Void) {
+        let prefix = folder.resolvingSymlinksInPath().path + "/"
+        let users = servers.filter { _, server in
+            server.command.isEmpty || server.command.contains { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path.hasPrefix(prefix) }
+        }
+        for (id, server) in users {
+            server.stop()
+            servers[id] = nil
+            documents = documents.filter { $0.value.server !== server }
+        }
+        postFiles()
+        func wait(_ remaining: Int) {
+            guard users.values.contains(where: \.isRunning) else { return completion(true) }
+            guard remaining > 0 else { return completion(false) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { wait(remaining - 1) }
+        }
+        wait(50)
+    }
+
+    static func toolsChanged() {
+        missing = []
+        NotificationCenter.default.post(name: reopen, object: nil)
     }
 
     static func restart(root: URL) {
@@ -1289,18 +1365,48 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
     }
 }
 
-final class LSPWindowAddon: NSObject, WindowAddon {
+final class LSPWindowAddon: NSObject, WindowAddon, CommandProviding {
     private static var windows: [String: Int] = [:]
     private let root: URL
+    private weak var editor: EditorWindowController?
+    private let button = NSButton()
+    private let view = ToolchainView()
+    private lazy var feed: FeedView = {
+        let made = FeedView(title: "ツールチェーン", content: view)
+        made.onRemove = { [weak self] in self?.toggle() }
+        editor?.addFeed(made, button: nil)
+        return made
+    }()
+    private var feedMade = false
+
+    var commands: [PaletteCommand] {
+        [PaletteCommand(id: "lsp.toolchain", title: "LSP: 言語サーバーを管理") { [weak self] in self?.toggle() }]
+    }
 
     init(editor: EditorWindowController) {
         root = editor.baseDirectory.standardizedFileURL
         super.init()
         LSPHub.install()
         Self.windows[root.path, default: 0] += 1
+        self.editor = editor
+        button.image = EditorWindowController.cloudImage("brain")
+        button.isBordered = false
+        button.toolTip = "言語サーバーを管理"
+        button.target = self
+        button.action = #selector(toggle)
+        editor.addTopButton(button)
+    }
+
+    @objc private func toggle() {
+        guard let editor else { return }
+        feedMade = true
+        editor.toggleBottom(feed)
+        if !feed.isHidden { view.refresh() }
     }
 
     func detach() {
+        if feedMade { editor?.removeFeed(feed) }
+        button.removeFromSuperview()
         Self.windows[root.path, default: 1] -= 1
         guard Self.windows[root.path] ?? 0 <= 0 else { return }
         Self.windows[root.path] = nil

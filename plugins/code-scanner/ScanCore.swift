@@ -45,6 +45,7 @@ final class ScanEngine {
 
     private static let searchPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
         + (ProcessInfo.processInfo.environment["PATH"] ?? "")
+        + ":" + NSHomeDirectory() + "/Library/Application Support/FlareStackIDE/Tools/bin"
 
     static func run(_ args: [String], text: String, url: URL) -> String? {
         let fm = FileManager.default

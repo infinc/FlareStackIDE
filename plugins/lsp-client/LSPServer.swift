@@ -136,6 +136,8 @@ final class LSPServer {
     let root: URL
     let language: String
     private(set) var command: [String] = []
+    var nameHint: String?
+    var isRunning: Bool { transport?.isRunning ?? false }
     var onNotification: ((String, [String: Any]) -> Void)?
     var onExit: (() -> Void)?
     var onFailure: (() -> Void)?
@@ -180,7 +182,7 @@ final class LSPServer {
     private func launch(_ command: [String]) -> Bool {
         guard let executable = command.first else { return false }
         self.command = command
-        displayName = (executable as NSString).lastPathComponent.replacingOccurrences(of: "-langserver", with: "").capitalized
+        displayName = nameHint ?? (executable as NSString).lastPathComponent.replacingOccurrences(of: "-langserver", with: "").capitalized
         guard connect(command) else { return false }
         sendInitialize()
         startWatchdog()
