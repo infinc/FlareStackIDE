@@ -26,6 +26,7 @@ enum SettingsIndex {
         Entry(title: "背景色の場所", tab: "背景色", anchor: "場所", keywords: "背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface"),
         Entry(title: "背景色", tab: "背景色", anchor: "色", keywords: "RGB 16進数 hex color background"),
         Entry(title: "背景色をシステム既定に戻す", tab: "背景色", anchor: "システム既定に戻す", keywords: "リセット reset default"),
+        Entry(title: "全画面のとき壁紙を背景に表示する", tab: "背景色", anchor: "全画面のとき壁紙を背景に表示する", keywords: "フルスクリーン 透明化 デスクトップ 背景 full screen wallpaper transparency", key: "Surface.FullScreenWallpaper"),
         Entry(title: "アクセント色を使う", tab: "背景色", anchor: "アクセント色を使う", keywords: "アクセント 強調 色 ボタン accent highlight color", key: "Accent.Enabled"),
         Entry(title: "アクセント色をテーマに合わせる", tab: "背景色", anchor: "テーマに合わせる", keywords: "アクセント テーマ accent theme"),
         Entry(title: "フォント", tab: "フォント", anchor: "フォント", keywords: "書体 等幅 font typeface", key: "Editor.Font"),

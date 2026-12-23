@@ -77,6 +77,8 @@ hostAPIUITests()
 workerTests()
 pluginCompatibilityTests()
 uiImprovementTests()
+wallpaperTests()
+indentGuidesTests()
 stabilityTests()
 agentTests()
 for (name, body) in extraSuites { suite(name, body) }

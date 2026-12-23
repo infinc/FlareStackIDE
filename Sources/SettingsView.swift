@@ -94,6 +94,7 @@ final class PreferencesView: NSView {
     private let sliderValues = (0..<3).map { _ in NSTextField(labelWithString: "0") }
     private let systemButton = NSButton(title: "システム既定に戻す", target: nil, action: nil)
     private let transparencyToggle = NSButton(checkboxWithTitle: "透明化を使う", target: nil, action: nil)
+    private let wallpaperToggle = NSButton(checkboxWithTitle: "全画面のとき壁紙を背景に表示する", target: nil, action: nil)
     private let transparencySlider = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     private let transparencyValue = NSTextField(labelWithString: "50%")
     private let accentToggle = NSButton(checkboxWithTitle: "アクセント色を使う", target: nil, action: nil)
@@ -267,6 +268,11 @@ final class PreferencesView: NSView {
         transparencyValue.widthAnchor.constraint(equalToConstant: 36).isActive = true
         rows.append([Self.label("透明化"), transparencyToggle])
         rows.append([Self.label("透明度"), NSStackView(views: [transparencySlider, transparencyValue])])
+        wallpaperToggle.identifier = SettingsIndex.identifier("全画面のとき壁紙を背景に表示する")
+        wallpaperToggle.toolTip = "全画面では後ろのデスクトップが映らないため、代わりに壁紙の画像を描きます。どこかの場所で透明化を使っているときに選べます。"
+        wallpaperToggle.target = self
+        wallpaperToggle.action = #selector(wallpaperToggled)
+        rows.append([Self.label("全画面"), wallpaperToggle])
         rows.append([NSGridCell.emptyContentView, systemButton])
         let grid = Self.grid(rows)
         let hint = NSTextField(wrappingLabelWithString: "プレビューの場所をクリックして選べます")
@@ -492,6 +498,8 @@ final class PreferencesView: NSView {
         transparencySlider.integerValue = Settings.transparency(surface)
         transparencySlider.isEnabled = Settings.transparencyOn(surface)
         transparencyValue.stringValue = "\(Settings.transparency(surface))%"
+        wallpaperToggle.state = Settings.fullScreenWallpaper ? .on : .off
+        wallpaperToggle.isEnabled = Settings.anyTranslucent
         let accent = NSColor(hex: Settings.accentHex)
         accentToggle.state = Settings.accentEnabled ? .on : .off
         accentWell.color = accent ?? Settings.themeAccent
@@ -509,6 +517,11 @@ final class PreferencesView: NSView {
     @objc private func transparencyChanged() {
         guard !loading else { return }
         Settings.setTransparency(transparencySlider.integerValue, for: surface)
+    }
+
+    @objc private func wallpaperToggled() {
+        guard !loading else { return }
+        Settings.fullScreenWallpaper = wallpaperToggle.state == .on
     }
 
     @objc private func accentToggled() {

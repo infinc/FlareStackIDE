@@ -137,6 +137,13 @@ enum Settings {
 
     static var anyTranslucent: Bool { Surface.allCases.contains(where: isTranslucent) }
 
+    static var fullScreenWallpaper: Bool {
+        get { value(wallpaperKey, true) }
+        set { set(newValue, wallpaperKey) }
+    }
+
+    private static let wallpaperKey = "Surface.FullScreenWallpaper"
+
     static func surfaceFill(_ surface: Surface) -> NSColor? {
         let alpha = surfaceAlpha(surface)
         guard alpha < 1 else { return surfaceColor(surface) }
@@ -370,7 +377,7 @@ enum Settings {
 
     private static let editorKeys: [String] = ["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap",
                                                "Toast.Duration", "Toast.Size", "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height",
-                                               "BigTab.Width", "Accent.Enabled", "Accent.Color"] + Surface.selectable.map(\.key)
+                                               "BigTab.Width", "Accent.Enabled", "Accent.Color", wallpaperKey] + Surface.selectable.map(\.key)
         + Surface.selectable.flatMap { [$0.transparencyOnKey, $0.transparencyKey] }
 
     static func resetEditor() {

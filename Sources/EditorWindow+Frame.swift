@@ -29,16 +29,19 @@ extension EditorWindowController {
     func windowWillEnterFullScreen(_ notification: Notification) {
         resizingFullScreen = true
         setBackInset(10)
+        window?.updateWallpaper(fullScreen: true)
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
         resizingFullScreen = false
         UserDefaults.standard.set(true, forKey: Self.fullScreenKey)
+        window?.updateWallpaper()
     }
 
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         resizingFullScreen = false
         setBackInset(Self.trafficLightInset)
+        window.updateWallpaper(fullScreen: false)
     }
 
     func windowWillExitFullScreen(_ notification: Notification) {
@@ -54,6 +57,7 @@ extension EditorWindowController {
     func windowDidExitFullScreen(_ notification: Notification) {
         resizingFullScreen = false
         UserDefaults.standard.set(false, forKey: Self.fullScreenKey)
+        window?.updateWallpaper(fullScreen: false)
         saveFrame()
     }
 

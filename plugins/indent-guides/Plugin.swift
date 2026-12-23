@@ -6,32 +6,6 @@ final class IndentGuidesPlugin: NativePlugin {
     func textAddon(for code: CodeEditing) -> TextAddon? { IndentGuidesAddon(code: code) }
 }
 
-enum IndentMeasure {
-    static func unitSpaces(_ text: NSString, setting: String?) -> Int? {
-        if let setting, let value = Int(setting), value > 0 { return value }
-        var counts: [Int: Int] = [:]
-        var previous = 0
-        var index = 0
-        var lines = 0
-        let length = min(text.length, 200_000)
-        while index < length, lines < 2000 {
-            let range = text.lineRange(for: NSRange(location: index, length: 0))
-            var spaces = 0
-            var position = range.location
-            while position < NSMaxRange(range), text.character(at: position) == 0x20 { spaces += 1; position += 1 }
-            let blank = position >= NSMaxRange(range) || [0x0A, 0x0D].contains(text.character(at: position))
-            if !blank, position < NSMaxRange(range), text.character(at: position) != 0x09 {
-                let delta = abs(spaces - previous)
-                if delta > 0 { counts[delta, default: 0] += 1 }
-                previous = spaces
-            }
-            index = NSMaxRange(range)
-            lines += 1
-        }
-        return counts.filter { (2...8).contains($0.key) }.max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }?.key
-    }
-}
-
 private final class GuideView: NSView {
     weak var textView: NSTextView?
     var unit: CGFloat = 0
@@ -45,34 +19,26 @@ private final class GuideView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     private func indent(_ text: NSString, _ range: NSRange) -> (width: CGFloat, blank: Bool) {
-        var x: CGFloat = 0
-        var position = range.location
-        while position < NSMaxRange(range) {
-            let c = text.character(at: position)
-            if c == 0x20 { x += spaceWidth } else if c == 0x09 { x = (floor(x / tabWidth) + 1) * tabWidth } else { break }
-            position += 1
-        }
-        let blank = position >= NSMaxRange(range) || [0x0A, 0x0D].contains(text.character(at: position))
-        return (x, blank)
+        IndentMeasure.indent(text, range, spaceWidth: spaceWidth, tabWidth: tabWidth)
     }
 
     func levels(_ text: NSString, line range: NSRange) -> Int {
         guard unit > 0 else { return 0 }
         let own = indent(text, range)
-        if !own.blank { return Int((own.width + 0.5) / unit) }
+        if !own.blank { return IndentMeasure.level(width: own.width, unit: unit) }
         var before = 0, after = 0
         var cursor = range.location
         for _ in 0..<200 where cursor > 0 {
             let previous = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
             let value = indent(text, previous)
-            if !value.blank { before = Int((value.width + 0.5) / unit); break }
+            if !value.blank { before = IndentMeasure.level(width: value.width, unit: unit); break }
             cursor = previous.location
         }
         cursor = NSMaxRange(range)
         for _ in 0..<200 where cursor < text.length {
             let next = text.lineRange(for: NSRange(location: cursor, length: 0))
             let value = indent(text, next)
-            if !value.blank { after = Int((value.width + 0.5) / unit); break }
+            if !value.blank { after = IndentMeasure.level(width: value.width, unit: unit); break }
             cursor = NSMaxRange(next)
         }
         return min(before, after)
@@ -140,7 +106,7 @@ final class IndentGuidesAddon: NSObject, TextAddon {
         guides.color = base.withAlphaComponent(0.18)
         guides.activeColor = (PluginStore.color(Self.pluginID, "activeColor") ?? Settings.foreground).withAlphaComponent(0.45)
         guides.spaceWidth = (" " as NSString).size(withAttributes: [.font: Settings.font]).width
-        guides.tabWidth = (code?.textView.defaultParagraphStyle ?? .default).defaultTabInterval
+        guides.tabWidth = IndentMeasure.tabWidth(code?.textView.defaultParagraphStyle ?? .default)
         measure()
     }
 

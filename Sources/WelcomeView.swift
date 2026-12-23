@@ -322,7 +322,9 @@ final class WelcomeViewController: NSViewController {
         sidebar.addSubview(scroll)
 
         let separator = NSBox()
-        separator.boxType = .separator
+        separator.boxType = .custom
+        separator.borderWidth = 0
+        separator.fillColor = .separatorColor
         separator.translatesAutoresizingMaskIntoConstraints = false
 
         backdrop.translatesAutoresizingMaskIntoConstraints = false
@@ -391,6 +393,7 @@ final class WelcomeViewController: NSViewController {
             sidebarBack.topAnchor.constraint(equalTo: sidebar.topAnchor),
             sidebarBack.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
             separator.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            separator.widthAnchor.constraint(equalToConstant: 1),
             separator.topAnchor.constraint(equalTo: top),
             separator.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             header.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 20),
@@ -408,7 +411,7 @@ final class WelcomeViewController: NSViewController {
             list.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             list.topAnchor.constraint(equalTo: clip.topAnchor),
             list.bottomAnchor.constraint(equalTo: clip.bottomAnchor),
-            backdrop.leadingAnchor.constraint(equalTo: separator.trailingAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             backdrop.topAnchor.constraint(equalTo: top),
             backdrop.bottomAnchor.constraint(equalTo: root.bottomAnchor),

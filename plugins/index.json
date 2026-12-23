@@ -452,7 +452,7 @@
   {
     "id": "indent-guides",
     "name": "Indent Guides",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "text.alignleft",
     "summary": "インデントの深さごとに縦の線を引く",
@@ -498,13 +498,13 @@
   {
     "id": "project-mapping",
     "name": "Project Mapping",
-    "version": "1.0",
+    "version": "1.1",
     "author": "FlareStackIDE",
     "symbol": "point.3.connected.trianglepath.dotted",
-    "summary": "ファイルの依存関係を図で表示し、図の上で名前の変更・移動・削除をする",
+    "summary": "ファイルの依存関係を図で調べ、名前の変更・移動・削除と、画像・Mermaid・レポートの書き出しをする",
     "fileExtensions": [],
     "category": "表示",
-    "permissions": ["files"],
+    "permissions": ["files", "clipboard"],
     "apiVersion": 11
   },
   {

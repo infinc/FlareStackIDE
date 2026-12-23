@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 #if canImport(FlareStackIDE)
 @testable import FlareStackIDE
 #endif
@@ -12,7 +13,8 @@ final class MapStore {
     var onUpdate: (() -> Void)?
     private let project: DependencyProject
     private let queue = DispatchQueue(label: "\(appName).project-mapping", qos: .userInitiated)
-    private var running = false, again = false
+    private(set) var running = false
+    private var again = false
     private(set) var graph = DependencyGraph()
     private(set) var facts = MapFacts(DependencyGraph())
     private(set) var loaded = false
@@ -136,7 +138,16 @@ final class MapAddon: NSObject, WindowAddon, CommandProviding, NSWindowDelegate 
 
     var commands: [PaletteCommand] {
         [PaletteCommand(id: "project-mapping.open", title: "依存関係の図: 開く / 閉じる") { [weak self] in self?.toggle() },
-         PaletteCommand(id: "project-mapping.window", title: "依存関係の図: 別ウィンドウで開く") { [weak self] in self?.widen() }]
+         PaletteCommand(id: "project-mapping.window", title: "依存関係の図: 別ウィンドウで開く") { [weak self] in self?.widen() },
+         PaletteCommand(id: "project-mapping.copy-report", title: "依存関係の図: レポートをコピー") { [weak self] in self?.export { $0.copyReport() } },
+         PaletteCommand(id: "project-mapping.copy-mermaid", title: "依存関係の図: Mermaid をコピー") { [weak self] in self?.export { $0.copyMermaid() } }]
+    }
+
+    private func export(_ action: @escaping (MapPane) -> Void) {
+        let shown = feed.map { !$0.isHidden && $0.window != nil } ?? false
+        if let windowPane, window?.isKeyWindow == true || !shown { return windowPane.whenReady(action) }
+        if !shown { toggle() }
+        if editor?.projectDirectory != nil { pane?.whenReady(action) }
     }
 
     func detach() {
@@ -159,12 +170,15 @@ final class MapPane: NSView, NSSearchFieldDelegate {
     private let search = NSSearchField()
     private let filterButton = NSButton()
     private let notes = NSButton()
+    private let exportButton = NSButton()
     private var query = MapQuery()
     private var marksChanges = true
     private var pinned: String?
     private var shownKey: (Int, MapQuery)?
-    private var token = 0
+    private var token = 0, finished = 0
+    private var waiting: ((MapPane) -> Void)?
     private var last: (scene: MapScene, layout: MapLayout)?
+    static var pasteboard = NSPasteboard.general
     private static let queue = DispatchQueue(label: "\(appName).project-mapping.layout", qos: .userInitiated)
 
     init(store: MapStore, editor: EditorWindowController) {
@@ -191,12 +205,20 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         notes.action = #selector(notesClicked)
         notes.toolTip = "循環・未使用の候補・未解決の一覧"
         notes.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+        exportButton.title = "書き出し"
+        exportButton.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        exportButton.imagePosition = .imageLeading
+        exportButton.font = .systemFont(ofSize: 11)
+        exportButton.toolTip = "図を画像・Mermaid・レポートで書き出す"
+        exportButton.isBordered = false
+        exportButton.target = self
+        exportButton.action = #selector(exportClicked)
         let zoom = [("minus.magnifyingglass", "縮小", #selector(zoomOut)), ("plus.magnifyingglass", "拡大", #selector(zoomIn)), ("arrow.up.left.and.down.right.magnifyingglass", "全体を表示", #selector(fitClicked))]
             .map { FeedView.barButton(symbol: $0.0, tip: $0.1, target: self, action: $0.2) }
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let bar = NSStackView(views: [scope, search, filterButton, notes, spacer] + zoom)
+        let bar = NSStackView(views: [scope, search, filterButton, notes, spacer, exportButton] + zoom)
         bar.spacing = 8
         bar.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
         search.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
@@ -224,6 +246,7 @@ final class MapPane: NSView, NSSearchFieldDelegate {
             self?.query.toggled.formSymmetricDifference([folder])
             self?.update()
         }
+        map.onEmptyMenu = { [weak self] in self?.exportMenu() }
         map.onMenu = { [weak self] in self?.menu($0, $1) }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: .settingsChanged, object: nil)
     }
@@ -258,12 +281,17 @@ final class MapPane: NSView, NSSearchFieldDelegate {
                 map.show(MapScene(), MapLayout(), facts: store.facts, issues: [:], refit: true)
                 notes.title = "ファイルを開くと、その周辺を表示します"
                 shownKey = nil
+                ready()
                 return
             }
             query.focus = file
         }
         map.focus = query.focus ?? openFile
-        if let shownKey, shownKey.0 == store.generation, shownKey.1 == query { return map.needsDisplay = true }
+        if let shownKey, shownKey.0 == store.generation, shownKey.1 == query {
+            map.needsDisplay = true
+            if finished == token { ready() }
+            return
+        }
         let refit = shownKey?.1.focus != query.focus || shownKey == nil
         shownKey = (store.generation, query)
         token += 1
@@ -277,6 +305,8 @@ final class MapPane: NSView, NSSearchFieldDelegate {
                 self.map.show(scene, layout, facts: facts, issues: graph.issues, refit: refit)
                 self.describe(scene)
                 self.searched()
+                self.finished = current
+                self.ready()
             }
         }
     }
@@ -442,6 +472,104 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         let note = users.isEmpty ? "このファイルを使っているファイルは見つかりません。"
             : "\(users.count) 件のファイルが使っています\n" + users.prefix(8).map { "・" + $0 }.joined(separator: "\n") + (users.count > 8 ? "\nほか \(users.count - 8) 件" : "")
         editor?.trashFile(url(path), note: note)
+    }
+
+    func whenReady(_ action: @escaping (MapPane) -> Void) {
+        waiting = action
+        update()
+    }
+
+    private func ready() {
+        guard !store.running, let action = waiting else { return }
+        waiting = nil
+        guard !map.scene.nodes.isEmpty else {
+            Toasts.post("書き出す図がありません", message: "ファイルを開くか、「全体」に切り替えてください。", in: window)
+            return
+        }
+        action(self)
+    }
+
+    @objc private func exportClicked() {
+        exportMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: exportButton.bounds.height + 4), in: exportButton)
+    }
+
+    func exportMenu() -> NSMenu {
+        let menu = NSMenu(), enabled = store.loaded && finished == token && !map.scene.nodes.isEmpty
+        menu.autoenablesItems = false
+        func add(_ title: String, _ action: @escaping (MapPane) -> Void) {
+            let item = MapMenuItem(title) { [weak self] in self.map(action) }
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        menu.addItem(.sectionTitle("表示中の図"))
+        add("画像を保存…") { $0.saveImage() }
+        add("画像をコピー") { $0.copyImage() }
+        add("Mermaid をコピー") { $0.copyMermaid() }
+        menu.addItem(.separator())
+        menu.addItem(.sectionTitle("プロジェクトのレポート"))
+        add("レポートを保存…") { $0.saveReport() }
+        add("レポートをコピー") { $0.copyReport() }
+        return menu
+    }
+
+    func copyMermaid() {
+        let scene = map.scene, text = MapExport.mermaid(scene)
+        copy(text, "Mermaid をコピーしました", MapExport.fits(scene, text) ? nil : "図が大きいため、表示できないことがあります。「ファイルの周辺」か「絞り込み」で減らしてください。")
+    }
+
+    private func report() -> String { MapExport.report(projectRoot.lastPathComponent, store.graph, store.facts, map.scene) }
+
+    func copyReport() { copy(report(), "レポートをコピーしました") }
+
+    private func copy(_ text: String, _ title: String, _ message: String? = nil) {
+        Self.pasteboard.clearContents()
+        let done = Self.pasteboard.setString(text, forType: .string)
+        Toasts.post(done ? title : "コピーできませんでした", message: done ? message : nil, in: window)
+    }
+
+    private func copyImage() {
+        let make = map.exporter()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let data = make()?.representation(using: .png, properties: [:])
+            DispatchQueue.main.async {
+                var done = false
+                if let data {
+                    Self.pasteboard.clearContents()
+                    done = Self.pasteboard.setData(data, forType: .png)
+                }
+                Toasts.post(done ? "画像をコピーしました" : "画像を作れませんでした", in: self?.window)
+            }
+        }
+    }
+
+    private func saveImage() {
+        let make = map.exporter()
+        save("png", .png) { make()?.representation(using: .png, properties: [:]) }
+    }
+
+    private func saveReport() {
+        let text = report()
+        save("md", UTType(filenameExtension: "md") ?? .plainText) { Data(text.utf8) }
+    }
+
+    private func save(_ ext: String, _ type: UTType, _ make: @escaping () -> Data?) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = "\(projectRoot.lastPathComponent)-map.\(ext)"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                var problem: String?
+                do {
+                    if let data = make() { try data.write(to: url, options: .atomic) } else { problem = "画像を作れませんでした" }
+                } catch { problem = error.localizedDescription }
+                DispatchQueue.main.async {
+                    if let problem { Toasts.post("書き出せませんでした", message: problem, in: self?.window); return }
+                    Toasts.post("書き出しました", message: url.lastPathComponent, actions: [("Finder で表示", { NSWorkspace.shared.activateFileViewerSelecting([url]) })], in: self?.window)
+                }
+            }
+        }
     }
 
     @objc private func zoomIn() { map.zoom(1.3) }

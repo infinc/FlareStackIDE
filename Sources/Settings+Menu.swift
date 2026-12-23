@@ -154,6 +154,7 @@ extension NSWindow {
         backgroundColor = clear ? .clear : .windowBackgroundColor
         appearance = Settings.surfaceColor(.bigTab).map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
         invalidateShadow()
+        updateWallpaper()
     }
 
     func paint(_ surface: Surface) {

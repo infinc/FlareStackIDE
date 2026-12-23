@@ -39,6 +39,105 @@ func mapTests() {
         check(MapPane.dependents("a.js", graph), ["c.js", "main.js"], "使っているファイル")
         check(MapView.accepts("lib", ["a.js"]) && !MapView.accepts("", ["a.js"]) && !MapView.accepts("lib/x", ["lib"]), "置ける場所")
     }
+    suite("依存関係の図: 書き出し") {
+        var graph = DependencyGraph()
+        graph.edges = [edge("lib/a.js", "lib/b.js"), edge("lib/b.js", "lib/a.js"), edge("we\"ird#<1>.js", "lib/a.js", .module, .probable), edge("pkg/__init__.py", "lib/b.js")]
+        graph.analyzed = ["lib/a.js", "lib/b.js", "we\"ird#<1>.js", "pkg/__init__.py", "lib/lonely.js"]
+        graph.issues = ["lib/a.js": [DependencyIssue(text: "/Users/someone/x\n.js", reason: "", location: 0)]]
+        let facts = MapFacts(graph), scene = MapScene(graph, facts, MapQuery())
+        let text = MapExport.mermaid(scene), lines = text.components(separatedBy: "\n")
+        func id(_ path: String) -> String { "n\(scene.nodes.firstIndex { $0.id == path }!)" }
+        check(lines[0], "flowchart LR")
+        check(text.contains("subgraph g1[\"lib\"]") && lines.filter { $0 == "    end" }.count == 2, "フォルダは subgraph")
+        check(text.contains("\(id("lib/a.js")) --> \(id("lib/b.js"))"), "確実な依存は実線")
+        check(text.contains("\(id("we\"ird#<1>.js")) -.-> \(id("lib/a.js"))"), "確実でない依存は点線")
+        check(text.contains("[\"we#quot;ird#35;#lt;1#gt;.js\"]"), "記号のエスケープ")
+        check(text.contains("[\"#95;#95;init#95;#95;.py\"]"), "太字にしない")
+        check(text.contains("linkStyle " + scene.links.indices.filter { scene.links[$0].cyclic }.map(String.init).joined(separator: ",") + " stroke:"), "循環は赤")
+        check(MapExport.mermaid(MapScene()), "flowchart LR\n", "空の図")
+        let report = MapExport.report("demo", graph, facts, scene, home: "/Users/someone")
+        check(report.contains("`lib/a.js`: 2") && report.contains("`lib/a.js`, `lib/b.js`") && report.contains("- `lib/lonely.js`"), "上位・循環・未使用の候補")
+        check(report.contains("`~/x .js`") && !report.contains("/Users/"), "ホームの場所を書かない")
+        check(report.contains("```mermaid\nflowchart LR"), "図を含む")
+        check(MapExport.report("demo", graph, facts, MapScene()).contains("```mermaid"), false, "図がなければ省く")
+        graph.issues["lib/b.js"] = (0..<59).map { DependencyIssue(text: "x\($0)", reason: "", location: 0) }
+        let long = MapExport.report("demo", graph, facts, scene)
+        check(long.contains("`x48`") && !long.contains("`x49`"), "一覧は 50 件まで")
+        var big = scene
+        big.links = Array(repeating: scene.links[0], count: MapExport.edgeLimit + 1)
+        check(MapExport.report("demo", graph, facts, big).contains("```mermaid"), false, "大きすぎる図は省く")
+
+        _ = NSApplication.shared
+        let view = MapView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        check(view.exporter()() == nil, "空の図は画像にしない")
+        let layout = MapLayout(scene)
+        view.show(scene, layout, facts: facts, issues: [:], refit: true)
+        view.reveal("lib/a.js")
+        let image = view.exporter()()
+        check(image?.pixelsWide, Int(((layout.bounds.width + 48) * 2).rounded(.up)), "図の全体を2倍で描く")
+        check(image?.pixelsHigh, Int(((layout.bounds.height + 48) * 2).rounded(.up)))
+        check(image?.colorAt(x: 0, y: 0)?.alphaComponent, 1, "背景は透けない")
+        check(view.selection, ["lib/a.js"], "画面の選択は変えない")
+        if let folder = ProcessInfo.processInfo.environment["MAP_SNAPSHOTS"] {
+            for name in [NSAppearance.Name.aqua, .darkAqua] {
+                view.appearance = NSAppearance(named: name)
+                try? view.exporter()()?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("map-\(name == .aqua ? "light" : "dark").png"))
+            }
+            try? report.write(toFile: folder + "/report.md", atomically: true, encoding: .utf8)
+        }
+        var wide = DependencyGraph()
+        wide.analyzed = Set((0..<1000).map { "f\($0).js" })
+        let many = MapScene(wide, MapFacts(wide), MapQuery())
+        view.show(many, MapLayout(many), facts: MapFacts(wide), issues: [:], refit: true)
+        let large = view.exporter()()
+        check(large.map { max($0.pixelsWide, $0.pixelsHigh) <= 8192 }, true, "長辺は 8192 まで")
+    }
+    suite("依存関係の図: 書き出しの操作") {
+        let dir = try temporaryFolder(), board = NSPasteboard(name: .init("fs-tests-map-\(getpid())")), saved = MapPane.pasteboard
+        MapPane.pasteboard = board
+        defer {
+            MapPane.pasteboard = saved
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: dir)
+        }
+        try "import './b.js'\n".write(to: dir.appendingPathComponent("a.js"), atomically: true, encoding: .utf8)
+        try "export default 1\n".write(to: dir.appendingPathComponent("b.js"), atomically: true, encoding: .utf8)
+        let editor = EditorWindowController(project: Project(name: "t", path: dir.path))
+        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)
+        let addon = MapAddon(editor: editor)
+        func wait(_ done: () -> Bool) {
+            let end = Date().addingTimeInterval(5)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        func run(_ id: String) { addon.commands.first { $0.id == "project-mapping." + id }!.perform() }
+        func pane(_ view: NSView) -> MapPane? { view as? MapPane ?? view.subviews.lazy.compactMap(pane).first }
+        editor.open(dir.appendingPathComponent("a.js"))
+        run("copy-mermaid")
+        wait { board.string(forType: .string) != nil }
+        check(board.string(forType: .string)?.contains("n0 --> n1"), true, "閉じていても開いてからコピーする")
+        board.clearContents()
+        run("copy-report")
+        wait { board.string(forType: .string) != nil }
+        check(board.string(forType: .string)?.contains("- `b.js`: 1"), true, "レポートのコピー")
+        check(board.string(forType: .string)?.contains(dir.path), false, "絶対パスを書かない")
+        guard let shown = pane(editor.window!.contentView!) else { return check(false, "図が開いている") }
+        let items = shown.exportMenu().items.filter { $0.action != nil }
+        check(items.count, 5, "書き出しの項目")
+        check(items.allSatisfy(\.isEnabled), "図があるときは押せる")
+        board.clearContents()
+        items[1].target.map { _ = $0.perform(items[1].action, with: nil) }
+        wait { board.data(forType: .png) != nil }
+        check(board.data(forType: .png).flatMap(NSBitmapImageRep.init(data:)) != nil, "画像のコピー")
+        if let folder = ProcessInfo.processInfo.environment["MAP_SNAPSHOTS"], let content = editor.window?.contentView {
+            content.layoutSubtreeIfNeeded()
+            if let bitmap = shown.bitmapImageRepForCachingDisplay(in: shown.bounds) {
+                shown.cacheDisplay(in: shown.bounds, to: bitmap)
+                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("pane.png"))
+            }
+        }
+        addon.detach()
+        editor.window?.close()
+    }
     suite("依存関係の図: マウスとキーの操作") {
         _ = NSApplication.shared
         var graph = DependencyGraph()

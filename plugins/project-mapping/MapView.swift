@@ -41,9 +41,9 @@ struct MapRenderer {
     var dark: Bool
     var scale: CGFloat
     var world: CGRect
-    let labels: MapLabels
+    var labels: MapLabels
 
-    func image(_ backing: CGFloat) -> CGImage? {
+    func image(_ backing: CGFloat, opaque: Bool = false) -> CGImage? {
         let width = Int((world.width * scale * backing).rounded(.up)), height = Int((world.height * scale * backing).rounded(.up))
         guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
@@ -54,6 +54,12 @@ struct MapRenderer {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            if opaque {
+                for color in [NSColor.windowBackgroundColor, base] {
+                    context.setFillColor(color.cgColor)
+                    context.fill(world)
+                }
+            }
             let active = activeNodes()
             drawFrames(context, world)
             drawLinks(context, world, active)
@@ -229,6 +235,7 @@ final class MapView: NSView {
     var onRename: ((String) -> Void)?
     var onToggle: ((String) -> Void)?
     var onMenu: ((MapNode, [String]) -> NSMenu?)?
+    var onEmptyMenu: (() -> NSMenu?)?
     var onSelect: (() -> Void)?
 
     override var isFlipped: Bool { true }
@@ -317,6 +324,25 @@ final class MapView: NSView {
 
     func render(margin: CGFloat = 0.2) -> CGImage? {
         renderer(area(margin)).image(window?.backingScaleFactor ?? 2)
+    }
+
+    static let exportLimit: CGFloat = 8192
+
+    func exporter() -> () -> NSBitmapImageRep? {
+        let area = layout.bounds.insetBy(dx: -24, dy: -24)
+        var renderer = renderer(area)
+        renderer.scale = 1
+        renderer.selection = []
+        renderer.hovered = nil
+        renderer.matches = nil
+        renderer.labels = MapLabels()
+        let backing = min(2, (Self.exportLimit - 0.5) / max(area.width, area.height))
+        return { [renderer] in
+            guard !renderer.scene.nodes.isEmpty, let image = renderer.image(backing, opaque: true) else { return nil }
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            bitmap.size = area.size
+            return bitmap
+        }
     }
 
     private func area(_ margin: CGFloat) -> CGRect {
@@ -481,7 +507,7 @@ final class MapView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let hit = layout.node(at: world(convert(event.locationInWindow, from: nil))).map({ scene.nodes[$0] }) else { return nil }
+        guard let hit = layout.node(at: world(convert(event.locationInWindow, from: nil))).map({ scene.nodes[$0] }) else { return onEmptyMenu?() }
         if !selection.contains(hit.id) { selection = [hit.id] }
         needsDisplay = true
         return onMenu?(hit, movable())

@@ -1,17 +1,17 @@
 {
   "id": "project-mapping",
   "name": "Project Mapping",
-  "version": "1.0",
+  "version": "1.1",
   "author": "FlareStackIDE",
   "symbol": "point.3.connected.trianglepath.dotted",
-  "summary": "ファイルの依存関係を図で表示し、図の上で名前の変更・移動・削除をする",
+  "summary": "ファイルの依存関係を図で調べ、名前の変更・移動・削除と、画像・Mermaid・レポートの書き出しをする",
   "fileExtensions": [],
   "category": "表示",
-  "permissions": ["files"],
+  "permissions": ["files", "clipboard"],
   "files": ["plugin.dylib", "README.md"],
   "apiVersion": 11,
   "hashes": {
-    "README.md": "d1c800ef51d88509bad3a41c6384956fc3427801027c71b9f69e5cb235e3b3d9",
-    "plugin.dylib": "f13d1010bc961297c1ad87643b2e75de56689262c00d209e968aa278af063c0a"
+    "README.md": "d658412335b0b94f0d9f698cd8f84f78e2ed159e005b6e16aaaa80b443c30bae",
+    "plugin.dylib": "177f866feefb0efb90a0926b50870257af42adfe6e3db2ddbcc773758be80425"
   }
 }

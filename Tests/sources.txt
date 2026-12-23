@@ -5,6 +5,7 @@ PluginKit/Shared/DiffModel.swift
 plugins/test-runner/TestModel.swift
 plugins/debugger/LaunchOptions.swift
 plugins/git-blame/BlameCore.swift
+plugins/indent-guides/IndentMeasure.swift
 plugins/lsp-client/LSPProjectConfig.swift
 plugins/snippets/SnippetModel.swift
 plugins/env-editor/EnvDocument.swift
@@ -31,4 +32,5 @@ plugins/lsp-client/Toolchain/ToolchainManager.swift
 plugins/project-mapping/MapModel.swift
 plugins/project-mapping/MapLayout.swift
 plugins/project-mapping/MapView.swift
+plugins/project-mapping/MapExport.swift
 plugins/project-mapping/Plugin.swift
