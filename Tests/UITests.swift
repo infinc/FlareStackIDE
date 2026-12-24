@@ -123,7 +123,7 @@ func hostAPIUITests() {
     }
 
     suite("C の API v2 / v3 / v4 / v5") {
-        check(HostAPI.version, 5, "版")
+        check(HostAPI.version, 6, "版")
         HostAPI.loading = "demo"
         let click: HostAPI.Callback = { _ in capiClicks += 1 }
         let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }

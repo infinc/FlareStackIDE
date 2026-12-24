@@ -47,7 +47,7 @@ func flarestackHostSelectedLines() -> UnsafeMutablePointer<CChar>? {
 @_cdecl("flarestack_host_replace_range")
 func flarestackHostReplaceRange(_ location: Int32, _ length: Int32, _ text: UnsafePointer<CChar>?,
                                 _ selectionLocation: Int32, _ selectionLength: Int32, _ undoName: UnsafePointer<CChar>?) -> Int32 {
-    guard let text = HostAPI.text(text), let textView = HostAPI.focusedTextView else { return -1 }
+    guard !HostAPI.callerRetired, let text = HostAPI.text(text), let textView = HostAPI.focusedTextView else { return -1 }
     return HostAPI.replace(in: textView, range: NSRange(location: Int(location), length: Int(length)), with: text,
                            selection: NSRange(location: Int(selectionLocation), length: Int(selectionLength)), undoName: HostAPI.text(undoName))
 }

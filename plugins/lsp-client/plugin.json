@@ -29,7 +29,7 @@
     "npm/pyright/package.json": "97e51b996589c46bb05bdde82a4f9a3a8a15f512f8feb476ee38f834c609e57d",
     "npm/typescript/package-lock.json": "f20fc6e64a799bbbf4fd4de0e862a052ae857473fa399196216dd23f31cfb9be",
     "npm/typescript/package.json": "a6959cbef66c11fb5dc5388826a7dee6c43e7c926cb211784473333f7477feb0",
-    "plugin.dylib": "e9b16b6d0ba6b480a63e11cb4d2fbe8bfb18771661b84e69b09479343aaa0306",
+    "plugin.dylib": "7cb9e567a94fead8329a0caab6227216c990bfa26dca186bc5201b51336097c7",
     "toolchains.json": "1657aa4711a61f39c03c427d00fc9ce27e63c3a5410580f1aae2f7b993f8da4b"
   }
 }

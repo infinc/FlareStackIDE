@@ -486,6 +486,8 @@ final class PluginManagerView: NSView {
         name.font = .systemFont(ofSize: 13, weight: .semibold)
         var detail = "v\(info.version)　·　\(info.author)"
         if PluginStore.hasUpdate(info.id), let latest = PluginStore.latestVersion(info.id) { detail += "　·　v\(latest) があります" }
+        let development = PluginDev.isActive(info.id)
+        if development { detail += "　·　開発版" }
         let stopped = PluginGuard.isDisabled(info.id)
         if stopped { detail += PluginGuard.safeMode ? "　·　セーフモードで停止中" : "　·　続けて終了したため停止中" }
         let pending = NativePlugins.needsRestart(info.id)
@@ -522,7 +524,7 @@ final class PluginManagerView: NSView {
                 Popups.show("plugin-settings-\(info.id)", title: "\(info.name) の設定", over: self?.window) { PluginSettingsView(id: info.id) }
             })
         }
-        let remove = PluginActionButton(title: "削除") { [weak self] in
+        let remove = PluginActionButton(title: development ? "開発版を外す" : "削除") { [weak self] in
             guard PluginStore.confirmUninstall(info.id) else { return }
             do { try PluginStore.uninstall(info.id) } catch { if let window = self?.window { NSAlert(error: error).beginSheetModal(for: window) } }
         }

@@ -34,3 +34,8 @@ plugins/project-mapping/MapLayout.swift
 plugins/project-mapping/MapView.swift
 plugins/project-mapping/MapExport.swift
 plugins/project-mapping/Plugin.swift
+PluginKit/Shared/PluginLint.swift
+plugins/plugin-dev/DevTemplate.swift
+plugins/plugin-dev/DevBuilder.swift
+plugins/plugin-dev/DevSubmit.swift
+plugins/plugin-dev/DevPanel.swift

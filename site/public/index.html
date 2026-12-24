@@ -415,7 +415,7 @@ footer a:hover { color: var(--text); }
       <div class="plug-head reveal">
         <div>
           <div class="eyebrow">Plugin Catalog</div>
-          <h2><span id="plugin-count">49</span> のプラグインから、<br>選んで足す。</h2>
+          <h2><span id="plugin-count">50</span> のプラグインから、<br>選んで足す。</h2>
           <p class="sub">IDE の中のカタログから入れるだけ。プラグインは Cloudflare R2 から配布し、入れる前に署名を確認します。</p>
         </div>
       </div>
@@ -458,7 +458,7 @@ footer a:hover { color: var(--text); }
       <div class="reveal">
         <div class="eyebrow">Build from source</div>
         <h2>ソースから、<br>自分でビルド。</h2>
-        <p class="sub">Xcode のコマンドラインツールがあれば、<code style="font-family:var(--mono);font-size:13px;color:var(--text)">build.sh</code> ひとつで本体・全プラグイン・dmg まで作れます。Swift と JavaScript でプラグインを書くこともできます。</p>
+        <p class="sub">Xcode のコマンドラインツールがあれば、<code style="font-family:var(--mono);font-size:13px;color:var(--text)">build.sh</code> ひとつで本体・全プラグイン・dmg まで作れます。プラグインは、Plugin Dev を使って IDE の中で作り、GitHub で申請できます。</p>
       </div>
     </div>
   </section>
@@ -578,6 +578,7 @@ const PLUGINS = [
   ["実行・ツール", "Remote SSH", "リモートのフォルダを rsync で同期して編集"],
   ["実行・ツール", "HTTP Client", ".http / .rest のリクエストを送信"],
   ["実行・ツール", "Shortcut", "好きなキーに操作を割り当てる"],
+  ["実行・ツール", "Plugin Dev", "プラグインを作り、すぐ試して GitHub で申請"],
   ["実行・ツール", "Terminal Copy", "ドラッグで選択して離すだけでコピー"],
   ["実行・ツール", "Web Feed", "フィードで Web ページをタブで開く"],
   ["ビューア", "MD Viewer", "Markdown のリアルタイムプレビュー"],

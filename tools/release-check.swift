@@ -6,6 +6,7 @@ let remote = arguments.contains("--remote")
 let offline = arguments.contains("--offline")
 let noBinaries = arguments.contains("--no-binaries")
 let noDmg = arguments.contains("--no-dmg")
+let only = arguments.firstIndex(of: "--only").flatMap { arguments.index(after: $0) < arguments.endIndex ? arguments[arguments.index(after: $0)] : nil }
 let root = URL(fileURLWithPath: arguments.first { !$0.hasPrefix("--") } ?? ".").standardizedFileURL
 let plugins = root.appendingPathComponent("plugins")
 let source = ProcessInfo.processInfo.environment["PLUGINS_SOURCE"] ?? "https://flarestackide.infinc.workers.dev/plugins"
@@ -99,7 +100,7 @@ let remoteIndex: [String: [String: Any]]? = offline ? nil : fetch("index.json")
 if !offline, remoteIndex == nil { print("! 公開中のカタログを取れないため、版の確認を飛ばします（\(source)）") }
 
 let ids = ((try? FileManager.default.contentsOfDirectory(atPath: plugins.path)) ?? [])
-    .filter { FileManager.default.fileExists(atPath: plugins.appendingPathComponent($0).appendingPathComponent("plugin.json").path) }
+    .filter { FileManager.default.fileExists(atPath: plugins.appendingPathComponent($0).appendingPathComponent("plugin.json").path) && (only == nil || $0 == only) }
     .sorted()
 
 for id in ids {
@@ -234,7 +235,7 @@ do {
             issues.append("コードの変更（\(paths.count) 件）より ARCHITECTURE.md が古い")
         }
     }
-    row("ARCHITECTURE.md", "", issues)
+    if only == nil { row("ARCHITECTURE.md", "", issues) }
 }
 
 print(rows.joined(separator: "\n"))

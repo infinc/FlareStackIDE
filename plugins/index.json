@@ -589,5 +589,17 @@
     "category": "編集",
     "abi": "c",
     "hostAPI": 1
+  },
+  {
+    "id": "plugin-dev",
+    "name": "Plugin Dev",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "wrench.and.screwdriver",
+    "summary": "プラグインを作り、保存してすぐ試し、検証して GitHub で申請",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["files", "process", "network", "clipboard"],
+    "apiVersion": 11
   }
 ]

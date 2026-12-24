@@ -13,7 +13,7 @@
   "hashes": {
     "README.md": "aec7ea7cf0ee8a1da31cce51b935d357efffbc2a1142d56a9d17ce0f320a10e7",
     "main.js": "04a09ed61e1c7113380615fb44fd3b665b6e93521c973b078c59586edd37a21e",
-    "plugin.dylib": "5f709d91c3d02d1cdc06d2ad5c67c1cacf3ae3a19336811e0cc2f3f3a591307b",
+    "plugin.dylib": "9b7263670140d0f2d55a9d48a8cf2cad524d0d6b5565563df97e0dd906453db4",
     "worker.dylib": "9f567f2cb4a1751b1f31b70b96a7741667ae267d0ae4cf6ad91ecc72684d08e6"
   }
 }

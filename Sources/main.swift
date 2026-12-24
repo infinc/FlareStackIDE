@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         showSplash()
         splashStep("Checking previous session")
         PluginGuard.install()
+        PluginDev.cleanUp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Recovery.offer(); RefactorRecovery.offer(); Updater.reportRestored() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { LocalHistory.pruneAll() }
         ButtonHover.install()

@@ -89,13 +89,19 @@ without_compat_warning() {
     rm -f "$log"
     return "$status"
 }
+copy_kit() { cmp -s "$1" "$2" || cp "$1" "$2"; }
+copy_kit "$ROOT/PluginKit/CAPI/FlareStackHost.swift" "$ROOT/plugins/plugin-dev/FlareStackHost.swift.txt"
+copy_kit "$ROOT/PluginKit/CAPI6/FlareStackHost6.swift" "$ROOT/plugins/plugin-dev/FlareStackHost6.swift.txt"
 for dir in "$ROOT"/plugins/*/; do
     sources=("$dir"*.swift)
     [ -e "${sources[0]}" ] || continue
     for extra in "$dir"Toolchain/*.swift "$dir"Views/*.swift; do [ -e "$extra" ] && sources+=("$extra"); done
     id="$(basename "$dir")"
+    ckit=("$ROOT"/PluginKit/CAPI/*.swift)
+    host="$(grep -o '"hostAPI": *[0-9]*' "$dir/plugin.json" 2>/dev/null | grep -o '[0-9]*$' || true)"
+    [ "${host:-0}" -ge 6 ] && ckit+=("$ROOT"/PluginKit/CAPI6/*.swift)
     if grep -q '"abi": *"c"' "$dir/plugin.json" 2>/dev/null; then
-        stamp="$( { printf '%s' "$ARCHS"; cat "${sources[@]}" "$ROOT"/PluginKit/CAPI/*.swift; } | shasum -a 256 | cut -d' ' -f1)"
+        stamp="$( { printf '%s' "$ARCHS"; cat "${sources[@]}" "${ckit[@]}"; } | shasum -a 256 | cut -d' ' -f1)"
     else
         stamp="$( { printf '%s' "$ARCHS"; cat "${sources[@]}" "$ROOT"/PluginKit/*.swift "${MODULES[@]}"; } | shasum -a 256 | cut -d' ' -f1)"
     fi
@@ -106,7 +112,7 @@ for dir in "$ROOT"/plugins/*/; do
         mkdir -p "$OBJS/$arch"
         if grep -q '"abi": *"c"' "$dir/plugin.json" 2>/dev/null; then
             without_compat_warning swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" \
-                "${sources[@]}" "$ROOT"/PluginKit/CAPI/*.swift -o "$out"
+                "${sources[@]}" "${ckit[@]}" -o "$out"
         else
             without_compat_warning swiftc -target "$arch-apple-macos13" -O -wmo -emit-library -module-name "FSPlugin_${id//-/_}" -I "$ROOT/build/module/$arch" \
                 "${sources[@]}" "$ROOT"/PluginKit/*.swift -o "$out" -Xlinker -undefined -Xlinker dynamic_lookup

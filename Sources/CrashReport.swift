@@ -69,6 +69,7 @@ enum CrashReport {
 
     static func collect(_ ids: [String]) {
         let report = latestDiagnostic()
+        let ids = ids.filter { !PluginDev.isActive($0) }
         for id in ids {
             let info = PluginStore.info(id)
             let matched = report.flatMap { parse($0, id: id) }

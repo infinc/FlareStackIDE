@@ -7,24 +7,100 @@ source "$ROOT/tools/r2.sh"
 PLUGINS="$ROOT/plugins"
 [ -f "$PLUGINS/index.json" ] && [ -f "$PLUGINS/index.sig" ] || { echo "plugins/index.json か index.sig がありません（./build.sh を先に実行）" >&2; exit 1; }
 
-[ "${FLARESTACK_SKIP_PREFLIGHT:-}" = 1 ] || "$ROOT/tools/preflight.sh" || { echo "preflight が失敗したため公開を止めました（FLARESTACK_SKIP_PREFLIGHT=1 で飛ばせる）" >&2; exit 1; }
+ONLY=""
+case "${1:-}" in
+    "") ;;
+    --only) ONLY="${2:-}"; [[ "$ONLY" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "使い方: tools/publish-plugins.sh [--only <id>]" >&2; exit 1; } ;;
+    *) echo "使い方: tools/publish-plugins.sh [--only <id>]" >&2; exit 1 ;;
+esac
+
+[ -n "$ONLY" ] || [ "${FLARESTACK_SKIP_PREFLIGHT:-}" = 1 ] || "$ROOT/tools/preflight.sh" || { echo "preflight が失敗したため公開を止めました（FLARESTACK_SKIP_PREFLIGHT=1 で飛ばせる）" >&2; exit 1; }
+
+PUBLISHED_URL="${FLARESTACK_PUBLISHED_URL:-https://flarestackide.infinc.workers.dev/plugins}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+fetch_catalog() {
+    local name
+    rm -rf "$WORK/published"
+    mkdir -p "$WORK/published"
+    for name in index.json index.sig index.meta.json index.meta.sig; do
+        curl -fsS --max-time 20 -H 'Cache-Control: no-cache' "$PUBLISHED_URL/$name" -o "$WORK/published/$name" || { echo "公開中の $name を取得できません" >&2; return 1; }
+    done
+}
+
+number_in() { grep -o "$1 = [0-9]*" | grep -o '[0-9]*$' | head -1; }
+
+released_versions() {
+    local tag
+    tag="${FLARESTACK_RELEASE_TAG:-$(curl -fsS --max-time 15 "https://api.github.com/repos/infinc/FlareStackIDE/releases/latest" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)}" || tag=""
+    [ -n "$tag" ] || { echo "最新のリリースを取得できません" >&2; return 1; }
+    git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "タグ $tag が手元にありません（git fetch --tags を実行）" >&2; return 1; }
+    RELEASED_API="$(git -C "$ROOT" show "$tag:Sources/NativePlugins.swift" | number_in 'static let apiVersion')"
+    RELEASED_HOST="$(git -C "$ROOT" show "$tag:Sources/HostAPI.swift" | number_in 'static let version: Int32')"
+    RELEASED_TAG="$tag"
+    [ -n "$RELEASED_API" ] && [ -n "$RELEASED_HOST" ] || { echo "$tag の apiVersion と hostAPI を読めません" >&2; return 1; }
+}
+
+field() { plutil -extract "$2" raw -o - "$1" 2>/dev/null || true; }
 
 check_release_order() {
-    local local_api remote_api version tag
-    local_api="$(grep -o 'static let apiVersion = [0-9]*' "$ROOT/Sources/NativePlugins.swift" | grep -o '[0-9]*$')"
-    remote_api="$(curl -fsS --max-time 15 "https://flarestackide.infinc.workers.dev/plugins/index.json" | grep -o '"apiVersion": *[0-9]*' | grep -o '[0-9]*$' | sort -n | tail -1)" \
-        || { echo "公開中の index.json を取得できません（FLARESTACK_FORCE_PUBLISH=1 で確認を飛ばせる）" >&2; return 1; }
-    [ -z "$remote_api" ] || [ "$local_api" -le "$remote_api" ] && return 0
-    version="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-    tag="$(curl -fsS --max-time 15 "https://api.github.com/repos/infinc/FlareStackIDE/releases/latest" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)" || tag=""
-    case "$tag" in
-        *"_$version"|"$version") return 0 ;;
-    esac
-    echo "apiVersion が $remote_api → $local_api に上がっていますが、GitHub Releases の最新は ${tag:-（取得できない）} で $version ではありません。" >&2
-    echo "本体 $version をリリースしてから公開してください（今公開すると、今の本体の利用者の Swift プラグインが全て止まる）。" >&2
-    return 1
+    local manifest id abi api host bad=0
+    released_versions || return 1
+    for manifest in "$@"; do
+        id="$(basename "$(dirname "$manifest")")"
+        abi="$(field "$manifest" abi)"
+        api="$(field "$manifest" apiVersion)"
+        host="$(field "$manifest" hostAPI)"
+        if [ "$abi" = c ]; then
+            [ "${host:-1}" -le "$RELEASED_HOST" ] || { echo "$id は hostAPI $host が必要ですが、公開中の本体 $RELEASED_TAG は $RELEASED_HOST です" >&2; bad=1; }
+        elif [ -n "$api" ]; then
+            [ "$api" = "$RELEASED_API" ] || { echo "$id は apiVersion $api ですが、公開中の本体 $RELEASED_TAG は $RELEASED_API です" >&2; bad=1; }
+        fi
+    done
+    [ "$bad" = 0 ] || echo "本体を GitHub Releases に出してから公開してください" >&2
+    return "$bad"
 }
-[ "${FLARESTACK_FORCE_PUBLISH:-}" = 1 ] || check_release_order || exit 1
+
+put_plugin() {
+    local manifest="$1" dir id file asset
+    dir="$(dirname "$manifest")"
+    id="$(basename "$dir")"
+    [ -f "$dir/plugin.sig" ] || { echo "$id/plugin.sig がありません" >&2; exit 1; }
+    for file in $(plutil -extract files json -o - "$manifest" 2>/dev/null | tr -d '[]"\\' | tr ',' ' '); do
+        [ -f "$dir/$file" ] || { echo "$id/$file がありません" >&2; exit 1; }
+        r2_put "plugins/$id/$file" "$dir/$file"
+    done
+    if [ -d "$dir/assets" ]; then
+        for asset in "$dir"/assets/*; do [ -f "$asset" ] && r2_put "plugins/$id/assets/$(basename "$asset")" "$asset"; done
+    fi
+    r2_put "plugins/$id/plugin.json" "$manifest" no-cache
+    r2_put "plugins/$id/plugin.sig" "$dir/plugin.sig" no-cache
+}
+
+put_catalog() {
+    local name
+    for name in index.meta.json index.meta.sig index.json index.sig; do R2_FORCE=1 r2_put "plugins/$name" "$WORK/catalog/$name" no-cache; done
+}
+
+if [ -n "$ONLY" ]; then
+    manifest="$PLUGINS/$ONLY/plugin.json"
+    [ -f "$manifest" ] || { echo "plugins/$ONLY/plugin.json がありません" >&2; exit 1; }
+    if [ "$(field "$manifest" abi)" != c ] && grep -q '"plugin.dylib"' "$manifest"; then
+        echo "--only で公開できるのは JS と C API のプラグインだけです（$ONLY は本体の版に合わせて全体で公開します）" >&2
+        exit 1
+    fi
+    check_release_order "$manifest" || exit 1
+    fetch_catalog || exit 1
+    swift "$ROOT/tools/manifest.swift" --catalog "$ROOT" "$WORK/published" "$ONLY" "$WORK/catalog"
+    PLUGINS_SOURCE="$PUBLISHED_URL" swift "$ROOT/tools/release-check.swift" "$ROOT" --local --no-dmg --only "$ONLY" || { echo "配布チェックが失敗したため公開を止めました" >&2; exit 1; }
+    put_plugin "$manifest"
+    put_catalog
+    echo "$ONLY だけを公開しました（$R2_UPLOADED 個のファイル）"
+    exit 0
+fi
+
+[ "${FLARESTACK_FORCE_PUBLISH:-}" = 1 ] || check_release_order "$PLUGINS"/*/plugin.json || exit 1
 
 check_released_host() {
     local tag host worktree
@@ -56,24 +132,12 @@ check_current_abi() {
 }
 check_current_abi || { echo "./build.sh でプラグインを作り直してから公開してください" >&2; exit 1; }
 
+fetch_catalog || exit 1
+swift "$ROOT/tools/manifest.swift" --catalog "$ROOT" "$WORK/published" --all "$WORK/catalog"
 for manifest in "$PLUGINS"/*/plugin.json; do
-    dir="$(dirname "$manifest")"
-    id="$(basename "$dir")"
-    [ -f "$dir/plugin.sig" ] || { echo "$id/plugin.sig がありません" >&2; exit 1; }
-    for file in $(plutil -extract files json -o - "$manifest" 2>/dev/null | tr -d '[]"' | tr ',' ' '); do
-        [ -f "$dir/$file" ] || { echo "$id/$file がありません" >&2; exit 1; }
-        r2_put "plugins/$id/$file" "$dir/$file"
-    done
-    if [ -d "$dir/assets" ]; then
-        for asset in "$dir"/assets/*; do [ -f "$asset" ] && r2_put "plugins/$id/assets/$(basename "$asset")" "$asset"; done
-    fi
-    r2_put "plugins/$id/plugin.json" "$manifest" no-cache
-    r2_put "plugins/$id/plugin.sig" "$dir/plugin.sig" no-cache
+    if grep -q "\"id\": \"$(basename "$(dirname "$manifest")")\"" "$PLUGINS/index.json"; then put_plugin "$manifest"; fi
 done
-
-[ -f "$PLUGINS/index.meta.json" ] && r2_put "plugins/index.meta.json" "$PLUGINS/index.meta.json" no-cache
-[ -f "$PLUGINS/index.meta.sig" ] && r2_put "plugins/index.meta.sig" "$PLUGINS/index.meta.sig" no-cache
-r2_put "plugins/index.json" "$PLUGINS/index.json" no-cache
-r2_put "plugins/index.sig" "$PLUGINS/index.sig" no-cache
+[ -n "${R2_DRY_RUN:-}" ] || cp "$WORK"/catalog/index* "$PLUGINS/"
+put_catalog
 [ -f "$PLUGINS/themes.json" ] && r2_put "plugins/themes.json" "$PLUGINS/themes.json" no-cache
 echo "$R2_UPLOADED 個のファイルを $R2_BUCKET/plugins/ に上げました（変わっていない $R2_SKIPPED 個は飛ばした）"

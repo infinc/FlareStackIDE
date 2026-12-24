@@ -38,3 +38,9 @@ English 英語 日本語 language
 フルスクリーン 透明化 デスクトップ 背景 full screen wallpaper transparency
 [伏せ字:
 大タブ アイコン 並び 移動 リセット button layout reset
+"category": 
+"summary": 
+## 更新履歴
+===== {}
+行数: 今のファイルの行数を表示
+{} 行です

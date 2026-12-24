@@ -54,7 +54,7 @@ extension HostAPI {
 
     static func registerButton(_ id: String, _ symbol: String, _ tip: String, _ placement: Placement,
                                _ callback: Callback, _ context: UnsafeMutableRawPointer?) -> Int32 {
-        guard let plugin = loading, id.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
+        guard let plugin = loading, !callerRetired, id.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
               NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil else { return -1 }
         buttons.removeAll { $0.plugin == plugin && $0.id == id }
         buttons.append(Button(plugin: plugin, id: id, symbol: symbol, tip: tip, placement: placement, callback: callback, context: context))
@@ -62,7 +62,7 @@ extension HostAPI {
     }
 
     static func listen(_ event: String, _ callback: EventCallback, _ context: UnsafeMutableRawPointer?) -> Int32 {
-        guard let plugin = loading, events.contains(event) else { return -1 }
+        guard let plugin = loading, !callerRetired, events.contains(event) else { return -1 }
         listeners.append(Listener(plugin: plugin, event: event, callback: callback, context: context))
         if event == "terminal_selection" { TerminalView.onSelect = { terminalSelected($0) } }
         return 0
@@ -122,6 +122,7 @@ final class CAPIWindowAddon: NSObject, WindowAddon {
     let plugin: String
     private var views: [(id: String, view: NSButton)] = []
     private var feeds: [String: (feed: FeedView, text: NSTextView)] = [:]
+    private var lists: [String: (feed: FeedView, list: CAPIFeedList)] = [:]
 
     init(editor: EditorWindowController, plugin: String) {
         self.editor = editor
@@ -182,8 +183,24 @@ final class CAPIWindowAddon: NSObject, WindowAddon {
         if entry.feed.isHidden || entry.feed.superview == nil { editor.showBottom(entry.feed) }
     }
 
+    func show(list id: String, title: String, items: [CAPIFeedList.Item], pick: @escaping (CAPIFeedList.Item) -> Void) {
+        guard let editor else { return }
+        let entry = lists[id] ?? {
+            let list = CAPIFeedList()
+            let made = FeedView(title: title, content: list.scroll)
+            made.onRemove = { [weak self, weak made] in if let made { self?.editor?.hideBottom(made) } }
+            editor.addFeed(made, button: views.first { $0.view is ToolStripButton }?.view as? ToolStripButton)
+            lists[id] = (made, list)
+            return (made, list)
+        }()
+        entry.feed.title = title
+        entry.list.pick = pick
+        entry.list.items = items
+        if entry.feed.isHidden || entry.feed.superview == nil { editor.showBottom(entry.feed) }
+    }
+
     func hide(feed id: String) {
-        guard let feed = feeds[id]?.feed else { return }
+        guard let feed = feeds[id]?.feed ?? lists[id]?.feed else { return }
         editor?.hideBottom(feed)
     }
 
@@ -192,7 +209,9 @@ final class CAPIWindowAddon: NSObject, WindowAddon {
     func detach() {
         views.forEach { $0.view.removeFromSuperview() }
         feeds.values.forEach { editor?.removeFeed($0.feed) }
+        lists.values.forEach { editor?.removeFeed($0.feed) }
         feeds = [:]
+        lists = [:]
         Self.all.removeAll { $0 === self }
     }
 }
@@ -309,6 +328,6 @@ func flarestackHostSetRangeMarks(_ json: UnsafePointer<CChar>?, _ publishLines: 
 
 @_cdecl("flarestack_host_perform")
 func flarestackHostPerform(_ action: UnsafePointer<CChar>?) -> Int32 {
-    guard let action = HostAPI.text(action) else { return -1 }
+    guard let action = HostAPI.text(action), !HostAPI.callerRetired else { return -1 }
     return HostAPI.perform(action)
 }

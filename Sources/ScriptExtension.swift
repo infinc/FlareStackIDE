@@ -39,6 +39,7 @@ final class Highlighter {
         guard let script = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         self.name = name
         ScriptTimeLimit.apply(to: context)
+        PluginDev.prepare(context, folder: folder)
         context.evaluateScript(script, withSourceURL: file)
         guard context.exception == nil, let highlight = context.objectForKeyedSubscript("highlight"), highlight.isObject else {
             PluginFault.report(name, context.exception?.toString() ?? "highlight が見つかりません")
@@ -148,7 +149,13 @@ final class Highlighter {
 enum PluginFault {
     private static var shown: Set<String> = []
 
+    static func reset(_ name: String) {
+        shown.remove(name)
+        shown.remove(name + ".stopped")
+    }
+
     static func report(_ name: String, _ message: String, stopped: Bool = false) {
+        if let id = PluginDev.ids.first(where: { PluginStore.installed($0)?.name == name }) { PluginDevLog.add(id, message, error: true) }
         let key = name + (stopped ? ".stopped" : "")
         guard !shown.contains(key) else { return }
         shown.insert(key)
@@ -179,6 +186,10 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     private let renderer: JSValue
     private static var renderers: [String: (context: JSContext, render: JSValue)] = [:]
 
+    static func discardRenderers(_ id: String) {
+        renderers = renderers.filter { !($0.key.components(separatedBy: "\n").first ?? "").hasSuffix("/Plugins/\(id)") }
+    }
+
     private static func projectRoot(of directory: URL) -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
         var current = directory.standardizedFileURL
@@ -208,7 +219,9 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         } else {
             let context = JSContext()!
             ScriptTimeLimit.apply(to: context)
+            PluginDev.prepare(context, folder: folder)
             context.evaluateScript(script, withSourceURL: folder.appendingPathComponent("main.js"))
+            if let exception = context.exception, PluginDev.isDevelopment(folder) { PluginDevLog.add(info.id, exception.toString(), error: true) }
             guard context.exception == nil, let render = context.objectForKeyedSubscript("render"), render.isObject else { return nil }
             Self.renderers = Self.renderers.filter { !$0.key.hasPrefix(folder.path + "\n") }
             Self.renderers[key] = (context, render)

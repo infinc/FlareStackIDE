@@ -37,6 +37,13 @@ if let model = ProcessInfo.processInfo.environment["AGENT_LIVE"] {
     exit(0)
 }
 
+setvbuf(stdout, nil, _IOLBF, 0)
+if ProcessInfo.processInfo.environment["TEST_ONLY"] == "plugin-dev" {
+    pluginDevTests(root: root)
+    print(failures == 0 ? "✓ \(checks) 件すべて成功" : "✗ \(failures) 件失敗（\(checks) 件中）")
+    exit(failures == 0 ? 0 : 1)
+}
+
 textEncodingTests()
 lineIndexTests()
 versionTests()
@@ -76,6 +83,7 @@ listUITests()
 hostAPIUITests()
 workerTests()
 pluginCompatibilityTests()
+pluginDevTests(root: root)
 uiImprovementTests()
 wallpaperTests()
 indentGuidesTests()

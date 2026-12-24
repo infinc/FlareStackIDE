@@ -39,6 +39,51 @@ if args.first == "--sign" {
     exit(0)
 }
 
+func publicKey(_ root: URL) -> Curve25519.Signing.PublicKey? {
+    guard let source = try? String(contentsOf: root.appendingPathComponent("Sources/PluginTrust.swift"), encoding: .utf8),
+          let range = source.range(of: #"publicKey = "([^"]+)""#, options: .regularExpression) else { return nil }
+    return Data(base64Encoded: String(source[range].split(separator: "\"")[1])).flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
+}
+
+if args.first == "--catalog" {
+    let values = Array(args.dropFirst())
+    guard values.count == 4 else { fail("使い方: swift tools/manifest.swift --catalog <ルート> <公開中のフォルダ> <id | --all> <出力先>") }
+    let root = URL(fileURLWithPath: values[0]), published = URL(fileURLWithPath: values[1]), out = URL(fileURLWithPath: values[3])
+    guard let text = try? String(contentsOfFile: keyPath, encoding: .utf8),
+          let raw = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+          let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else { fail("署名鍵 \(keyPath) がありません") }
+    guard let trusted = publicKey(root), trusted.rawRepresentation == key.publicKey.rawRepresentation else { fail("署名鍵が本体の公開鍵と違います") }
+    func read(_ name: String, _ signature: String) -> Data {
+        guard let data = try? Data(contentsOf: published.appendingPathComponent(name)),
+              let sig = (try? String(contentsOf: published.appendingPathComponent(signature), encoding: .utf8))
+                .flatMap({ Data(base64Encoded: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
+              trusted.isValidSignature(sig, for: data) else { fail("公開中の \(name) の署名を確かめられません") }
+        return data
+    }
+    let remoteIndex = read("index.json", "index.sig"), remoteMeta = read("index.meta.json", "index.meta.sig")
+    let digest = { (data: Data) in SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    guard let meta = try? JSONSerialization.jsonObject(with: remoteMeta) as? [String: Any], let sequence = meta["sequence"] as? Int,
+          meta["indexSha256"] as? String == digest(remoteIndex) else { fail("公開中の index.meta.json が index.json と合いません") }
+    guard let localData = try? Data(contentsOf: root.appendingPathComponent("plugins/index.json")),
+          let local = try? JSONSerialization.jsonObject(with: localData) as? [[String: Any]],
+          var entries = try? JSONSerialization.jsonObject(with: remoteIndex) as? [[String: Any]] else { fail("index.json を読めません") }
+    var output = localData
+    if values[2] != "--all" {
+        guard let entry = local.first(where: { $0["id"] as? String == values[2] }), entry["version"] is String else { fail("index.json に \(values[2]) がありません（./build.sh を先に実行）") }
+        if let index = entries.firstIndex(where: { $0["id"] as? String == values[2] }) { entries[index] = entry } else { entries.append(entry) }
+        output = try! JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) + Data("\n".utf8)
+    }
+    let next = max(sequence + 1, Int(Date().timeIntervalSince1970))
+    let newMeta = Data("{\n  \"sequence\": \(next),\n  \"indexSha256\": \"\(digest(output))\"\n}\n".utf8)
+    try! fm.createDirectory(at: out, withIntermediateDirectories: true)
+    for (name, signature, data) in [("index.json", "index.sig", output), ("index.meta.json", "index.meta.sig", newMeta)] {
+        try! data.write(to: out.appendingPathComponent(name))
+        try! Data(try! key.signature(for: data).base64EncodedString().utf8).write(to: out.appendingPathComponent(signature))
+    }
+    print("連番 \(sequence) → \(next)")
+    exit(0)
+}
+
 guard let rootArg = args.first else { fail("使い方: swift tools/manifest.swift <リポジトリのルート> | --keygen | --sign <ファイル>") }
 let root = URL(fileURLWithPath: rootArg)
 let plugins = root.appendingPathComponent("plugins")
@@ -116,6 +161,36 @@ guard let indexData = try? Data(contentsOf: indexURL),
       let index = try? JSONSerialization.jsonObject(with: indexData) as? [[String: Any]] else { fail("index.json を読めません") }
 let catalogIDs = index.compactMap { $0["id"] as? String }
 
+func sourceDigest(_ folder: URL) -> String {
+    let generated: Set<String> = ["plugin.dylib", "worker.dylib", "plugin.sig"]
+    var lines: [(path: String, hash: String)] = []
+    func walk(_ directory: URL, _ prefix: String) {
+        for name in ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []) where !name.hasPrefix(".") && !(prefix.isEmpty && generated.contains(name)) {
+            let url = directory.appendingPathComponent(name)
+            let type = (try? fm.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+            if type == .typeDirectory { walk(url, prefix + name + "/"); continue }
+            guard type == .typeRegular, var data = try? Data(contentsOf: url) else { lines.append((prefix + name, "?")); continue }
+            if prefix.isEmpty, name == "plugin.json", var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                object["hashes"] = nil
+                object["apiVersion"] = nil
+                data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? data
+            }
+            lines.append((prefix + name, sha256(data)))
+        }
+    }
+    walk(folder, "")
+    return sha256(Data(lines.sorted { $0.path < $1.path }.map { "\($0.path) \($0.hash)" }.joined(separator: "\n").utf8))
+}
+
+let approvedURL = plugins.appendingPathComponent("approved.json")
+var approved: [String: [String: Any]] = [:]
+if fm.fileExists(atPath: approvedURL.path) {
+    guard let data = try? Data(contentsOf: approvedURL), let object = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
+        fail("approved.json を読めません")
+    }
+    approved = object
+}
+
 var entries: [String] = []
 let folders = ((try? fm.contentsOfDirectory(atPath: plugins.path)) ?? []).sorted()
 var manifests: [String: [String: Any]] = [:]
@@ -124,6 +199,15 @@ for id in folders {
     let manifestURL = folder.appendingPathComponent("plugin.json")
     guard let text = try? String(contentsOf: manifestURL, encoding: .utf8),
           let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
+    guard catalogIDs.contains(id) else {
+        warn("\(id) は index.json にないため署名しません（申請は tools/review-plugin.sh で承認してから）")
+        continue
+    }
+    if let record = approved[id] {
+        guard record["source"] as? String == sourceDigest(folder) else { fail("\(id) のソースが承認したものと違います（tools/review-plugin.sh で承認し直してください）") }
+    } else if object["author"] as? String != "FlareStackIDE" {
+        fail("\(id) は承認されていません（tools/review-plugin.sh <PR番号> --accept <SHA>）")
+    }
     let files = object["files"] as? [String] ?? ["main.js"]
     var hashes: [String: String] = [:]
     for file in files {
