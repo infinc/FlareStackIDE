@@ -405,12 +405,15 @@ final class ProjectSettingsView: NSView {
         pluginNote.font = .systemFont(ofSize: 11)
         pluginNote.textColor = .secondaryLabelColor
         pluginNote.preferredMaxLayoutWidth = 400
-        let stack = NSStackView(views: [title, path, section, history, note, limits, usageRow, pluginSection, pluginNote, pluginList()])
+        let editor = NSButton(title: "エディタの設定…", target: self, action: #selector(editorClicked))
+        editor.bezelStyle = .rounded
+        let stack = NSStackView(views: [title, path, editor, section, history, note, limits, usageRow, pluginSection, pluginNote, pluginList()])
         stack.setCustomSpacing(18, after: usageRow)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
-        stack.setCustomSpacing(18, after: path)
+        stack.setCustomSpacing(12, after: path)
+        stack.setCustomSpacing(18, after: editor)
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -425,6 +428,11 @@ final class ProjectSettingsView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func editorClicked() {
+        let project = project
+        Popups.show("scoped-settings-\(project.path)", title: "エディタの設定", over: window) { ScopedSettingsView(project: project) }
+    }
 
     private func pluginList() -> NSView {
         let off = NativePlugins.disabled(in: project.url)

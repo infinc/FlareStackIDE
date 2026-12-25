@@ -1,7 +1,7 @@
 {
   "id": "remote-ssh",
   "name": "Remote SSH",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "network",
   "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
@@ -12,9 +12,9 @@
   "settings": [
     { "key": "exclude", "title": "取得しないもの（カンマ区切り、空なら node_modules, .venv, build など）", "type": "string" }
   ],
-  "apiVersion": 11,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "924485b509f890204dddda1a30b36f1c26a90147ca61edc6c5b92df95e720617",
-    "plugin.dylib": "cfcf04860db1d7da2633160163f1eb3c8cb2992f1055ddb62a5af00efd6294b9"
+    "README.md": "c778fbfa64d9cc7a1711a6a98284f26806a88280bb51fcda14681503ba40fa9e",
+    "plugin.dylib": "3a01de8f0f195761fc15941fea2a0089bd0becfac6a4498a3bc3c8ec2176db77"
   }
 }

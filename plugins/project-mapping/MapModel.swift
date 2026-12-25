@@ -17,14 +17,33 @@ struct MapQuery: Equatable {
     var focus: String?
     var filter = MapFilter()
     var toggled: Set<String> = []
+    var style = MapStyle.blocks
+}
+
+enum MapStyle: Int {
+    case orbit, blocks
+    var target: Int { self == .orbit ? 420 : 120 }
 }
 
 struct MapFacts {
     var cycles: [[String]] = []
     var cyclic: [String: Int] = [:]
     var unused: Set<String> = []
+    var files: Set<String> = []
+    var users: [String: [String]] = [:]
+    var uses: [String: [String]] = [:]
+    var externals: [String: [String]] = [:]
 
     init(_ graph: DependencyGraph) {
+        files = MapScene.files(graph)
+        var incoming: [String: Set<String>] = [:], outgoing: [String: Set<String>] = [:]
+        for edge in graph.edges {
+            incoming[edge.to, default: []].insert(edge.from)
+            outgoing[edge.from, default: []].insert(edge.to)
+        }
+        users = incoming.mapValues { $0.sorted() }
+        uses = outgoing.mapValues { $0.sorted() }
+        for name in graph.externals.keys.sorted() { graph.externals[name]!.forEach { externals[$0, default: []].append(name) } }
         cycles = Self.cycles(graph)
         for (k, cycle) in cycles.enumerated() { cycle.forEach { cyclic[$0] = k } }
         unused = Self.unused(graph)
@@ -95,6 +114,7 @@ struct MapNode: Equatable {
     var group: String
     var files = 1
     var level = 0
+    var weight = 0
 }
 
 struct MapLink: Equatable {
@@ -160,7 +180,7 @@ struct MapScene: Equatable {
             levels = Self.near(focus, edges, depth: MapQuery.depth)
             levels.keys.forEach { shown[$0] = $0 }
         } else {
-            let files = Self.files(graph), open = Self.openFolders(files).symmetricDifference(query.toggled)
+            let files = Self.files(graph), open = Self.openFolders(files, target: query.style.target).symmetricDifference(query.toggled)
             for file in files {
                 let chain = ProjectPath.ancestors(ProjectPath.parent(file)).reversed()
                 shown[file] = chain.first { !$0.isEmpty && !open.contains($0) } ?? file
@@ -172,7 +192,7 @@ struct MapScene: Equatable {
         for id in counts.keys.sorted() {
             index[id] = nodes.count
             let folder = shown[id] == nil
-            nodes.append(MapNode(id: id, kind: folder ? .folder : .file, title: ProjectPath.name(id), group: ProjectPath.parent(id), files: counts[id]!, level: levels[id] ?? 0))
+            nodes.append(MapNode(id: id, kind: folder ? .folder : .file, title: ProjectPath.name(id), group: ProjectPath.parent(id), files: counts[id]!, level: levels[id] ?? 0, weight: folder ? counts[id]! : facts.users[id]?.count ?? 0))
         }
         struct Key: Hashable { var from: Int, to: Int, kind: DependencyKind?, solid: Bool? }
         var merged: [Key: Int] = [:]

@@ -10,7 +10,7 @@ func uiTests() {
         for name in names { try "\(name)\n".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8) }
         let url = { (name: String) in dir.appendingPathComponent(name) }
         let editor = EditorWindowController(project: Project(name: "t", path: dir.path))
-        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)
+        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 2300, height: 800), display: false)
         editor.open(url("a.txt"))
         editor.open(url("b.txt"))
         check(editor.openURLs.map(\.lastPathComponent), ["a.txt", "b.txt"], "タブの順")
@@ -26,10 +26,7 @@ func uiTests() {
         check(editor.fileURL?.lastPathComponent, "a.txt", "残りのタブを選ぶ")
         editor.openInNewSplit(url("d.txt"))
         check(editor.splitPanes.count, 3, "3つ目の分割")
-        check(editor.canAddPane, false, "4つで上限")
-        editor.openInNewSplit(url("e.txt"))
-        check(editor.splitPanes.count, 3, "上限を超えない")
-        check(editor.allSplitURLs.map(\.lastPathComponent), ["c.txt", "b.txt", "d.txt"], "分割のファイル")
+        check(editor.allSplitURLs.map(\.lastPathComponent), ["b.txt", "d.txt", "c.txt"], "移したタブは元の画面の隣")
 
         editor.window?.contentView?.layoutSubtreeIfNeeded()
         editor.evenSplits(nil)
@@ -39,10 +36,9 @@ func uiTests() {
         editor.open(url("d.txt"))
         check(editor.fileURL?.lastPathComponent, "a.txt", "分割で開いているファイルは分割で選ぶ")
 
-        let first = editor.splitPanes[0]
-        _ = first.take(url("c.txt"))
+        _ = editor.splitPane?.take(url("b.txt"))
         check(editor.splitPanes.count, 2, "空になった分割を閉じる")
-        check(editor.splitPane === editor.splitPanes.first, "残りの分割を繰り上げる")
+        check(editor.splitPane?.fileURL?.lastPathComponent, "d.txt", "残りの分割を繰り上げる")
         check(editor.editorSplit.arrangedSubviews.count, 3, "分割のビュー")
 
         editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
@@ -55,7 +51,7 @@ func uiTests() {
         editor.toggleSplitOrientation(nil)
         check(editor.editorSplit.isVertical, true, "左右に戻す")
         editor.window?.close()
-        check(editor.extraPanes.isEmpty, "閉じたら分割の表を消す")
+        check(editor.panes.isEmpty, "閉じたら分割の表を消す")
     }
     suite("UI: 設定画面の検索先") {
         let view = PreferencesView()

@@ -661,6 +661,8 @@ final class BaseSettingsView: NSView {
             stack.spacing = 8
             return stack
         }
+        let scoped = NSButton(title: "言語ごとの設定…", target: self, action: #selector(scopedClicked))
+        scoped.bezelStyle = .rounded
         let fileNote = NSTextField(wrappingLabelWithString: "外観・エディタ・プラグインの設定を1つのファイルに")
         fileNote.preferredMaxLayoutWidth = 500
         let versionLabel = NSTextField(labelWithString: "\(appName) v\(version)")
@@ -668,7 +670,7 @@ final class BaseSettingsView: NSView {
         let stack = NSStackView(views: [
             section("Git"), git, row([account, unlink]),
             section("プロジェクト"), row([NSTextField(labelWithString: "開いたファイル・フォルダを一覧に"), projectAdd]),
-            section("保存"), row([autosave, interval]), row([trim, finalNewline]),
+            section("保存"), row([autosave, interval]), row([trim, finalNewline]), scoped,
             section("言語"), row([NSTextField(labelWithString: "表示の言語（再起動後に反映）"), language]),
             section("設定ファイル"), fileNote, row([exportButton, importButton, jsonButton]),
             section("クラッシュ報告"), crashReport, crashNote,
@@ -679,11 +681,11 @@ final class BaseSettingsView: NSView {
         stack.spacing = 10
         stack.setCustomSpacing(18, after: stack.views[2])
         stack.setCustomSpacing(18, after: stack.views[4])
-        stack.setCustomSpacing(18, after: stack.views[7])
-        stack.setCustomSpacing(18, after: stack.views[9])
-        stack.setCustomSpacing(6, after: stack.views[11])
-        stack.setCustomSpacing(18, after: stack.views[12])
-        stack.setCustomSpacing(24, after: stack.views[15])
+        stack.setCustomSpacing(18, after: stack.views[8])
+        stack.setCustomSpacing(18, after: stack.views[10])
+        stack.setCustomSpacing(6, after: stack.views[12])
+        stack.setCustomSpacing(18, after: stack.views[13])
+        stack.setCustomSpacing(24, after: stack.views[16])
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -715,6 +717,10 @@ final class BaseSettingsView: NSView {
 
     @objc private func languageChanged() { L10n.language = AppLanguage.allCases[max(language.indexOfSelectedItem, 0)] }
 
+    @objc private func scopedClicked() {
+        Popups.show("scoped-settings", title: "言語ごとの設定", over: window) { ScopedSettingsView(project: nil) }
+    }
+
     private func loadAccount() {
         let saved = GitHub.savedToken != nil
         unlink.isHidden = !saved
@@ -729,6 +735,10 @@ final class BaseSettingsView: NSView {
     }
 
     @objc private func changed() {
+        let everywhere = L("すべてのプロジェクト")
+        if (autosave.state == .on) != Settings.autosaveEnabled, !SettingImpact.autosave(autosave.state == .on, scope: everywhere) { return load() }
+        if (trim.state == .on && !Settings.trimTrailingWhitespace) || (finalNewline.state == .on && !Settings.insertFinalNewline),
+           !SettingImpact.format(scope: everywhere) { return load() }
         Settings.gitEnabled = git.state == .on
         Settings.projectAddMode = ProjectAddMode.allCases[max(projectAdd.indexOfSelectedItem, 0)]
         Settings.autosaveEnabled = autosave.state == .on

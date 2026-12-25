@@ -2,6 +2,7 @@ import AppKit
 
 final class PTY {
     private(set) var pid: pid_t = 0
+    private var entry: Int?
     private var fd: Int32 = -1
     private var source: DispatchSourceRead?
     private var pending = Data()
@@ -46,6 +47,7 @@ final class PTY {
         }
 
         pid = child
+        entry = ProcessCenter.shared.track(L("ターミナル"), pid: child, command: command ?? shell, kind: .user, signal: SIGHUP)
         fd = master
         _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         let source = DispatchSource.makeReadSource(fileDescriptor: master, queue: .main)
@@ -65,21 +67,10 @@ final class PTY {
             return
         }
         pending.append(contentsOf: buffer[0..<n])
-        let cut = Self.completeUTF8Length(pending)
+        let cut = UTF8Stream.boundary(pending)
         let text = String(decoding: pending.prefix(cut), as: UTF8.self)
         pending = Data(pending.dropFirst(cut))
         onOutput?(text)
-    }
-
-    private static func completeUTF8Length(_ data: Data) -> Int {
-        let bytes = [UInt8](data.suffix(4))
-        for back in 1...bytes.count {
-            let byte = bytes[bytes.count - back]
-            if byte & 0xC0 == 0x80 { continue }
-            let need = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1
-            return need > back ? data.count - back : data.count
-        }
-        return data.count
     }
 
     func write(_ text: String) {
@@ -141,10 +132,11 @@ final class PTY {
         outgoing = Data()
         if fd >= 0 { close(fd) }
         fd = -1
-        let child = pid
+        let child = pid, entry = entry
         DispatchQueue.global().async {
             var status: Int32 = 0
             waitpid(child, &status, 0)
+            if let entry { ProcessCenter.shared.finish(entry, status: status & 0x7f == 0 ? (status >> 8) & 0xff : nil) }
         }
     }
 }

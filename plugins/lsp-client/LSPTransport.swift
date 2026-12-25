@@ -43,6 +43,7 @@ final class LocalTransport: LSPTransport {
             }
         }
         do { try process.run() } catch { return false }
+        _ = ProcessCenter.shared.track(L("言語サーバー"), pid: process.processIdentifier, command: command.joined(separator: " "), quit: .stop)
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         return true
     }
@@ -72,6 +73,7 @@ final class WorkerTransport: LSPTransport {
     static var available: Bool { !disabled && symbol("flarestack_host_pipe_start") != nil }
 
     private var id = 0
+    private var entry: Int?
     private var running = false
     private var onMessages: (([[String: Any]]) -> Void)?
     private var onEnd: ((Bool) -> Void)?
@@ -99,6 +101,7 @@ final class WorkerTransport: LSPTransport {
             return false
         }
         running = true
+        entry = ProcessCenter.shared.track(L("言語サーバー"), command: command.joined(separator: " "), quit: .stop, stop: { [weak self] in self?.terminate() })
         return true
     }
 
@@ -110,6 +113,8 @@ final class WorkerTransport: LSPTransport {
         }
         DispatchQueue.main.async { [self] in
             running = false
+            if let entry { ProcessCenter.shared.finish(entry, status: kind == 1 ? Int32(truncatingIfNeeded: value) : nil) }
+            entry = nil
             if kind == 2 { Self.disabled = true }
             onEnd?(kind == 2)
             onEnd = nil

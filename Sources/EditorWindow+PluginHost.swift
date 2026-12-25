@@ -7,7 +7,6 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
     var projectDirectory: URL? { root.isDirectory ? baseDirectory : nil }
 
     var openTexts: [(url: URL, text: String)] {
-        storeCurrent()
         return buffers.values.filter { $0.editable }.map { ($0.url, $0.text) }
     }
 
@@ -15,9 +14,11 @@ extension EditorWindowController: CodeEditing, OverlayHosting, TabClosing {
 
     func isOpen(_ url: URL) -> Bool { buffers[url] != nil }
 
+    func isCurrent(_ url: URL) -> Bool { current.map { $0.url == url || $0 === documents.existing(url) } ?? false }
+
     func reveal(_ url: URL, range: NSRange) {
-        if current?.url != url { open(url) }
-        guard current?.url == url, NSMaxRange(range) <= textView.codeLength else { return }
+        if !isCurrent(url) { open(url) }
+        guard isCurrent(url), NSMaxRange(range) <= textView.codeLength else { return }
         window?.makeFirstResponder(textView)
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)

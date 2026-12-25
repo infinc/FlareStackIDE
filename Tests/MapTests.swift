@@ -39,6 +39,55 @@ func mapTests() {
         check(MapPane.dependents("a.js", graph), ["c.js", "main.js"], "使っているファイル")
         check(MapView.accepts("lib", ["a.js"]) && !MapView.accepts("", ["a.js"]) && !MapView.accepts("lib/x", ["lib"]), "置ける場所")
     }
+    suite("依存関係の図: 影響範囲と集計") {
+        var graph = DependencyGraph()
+        graph.edges = [edge("app/main.js", "lib/a.js"), edge("lib/a.js", "lib/b.js"), edge("lib/b.js", "lib/c.js"), edge("lib/c.js", "lib/a.js"), edge("ui/x.js", "lib/c.js"), edge("ui/x.js", "lib/c.js", .resource)]
+        graph.analyzed = ["app/main.js", "lib/a.js", "lib/b.js", "lib/c.js", "ui/x.js", "ui/y.css"]
+        let facts = MapFacts(graph)
+        check(facts.users["lib/c.js"], ["lib/b.js", "ui/x.js"], "同じファイルは1回だけ数える")
+        let impact = MapImpact("lib/c.js", facts.users, files: facts.files)
+        check(impact.levels, [["lib/b.js", "ui/x.js"], ["lib/a.js"], ["app/main.js"]], "循環していても終わる")
+        check(impact.share, 0.8)
+        check(impact.size, .large)
+        check(MapImpact("lib", facts.users, files: facts.files).levels, [["app/main.js", "ui/x.js"]], "フォルダの中の依存は数えない")
+        check(MapImpact("ui/y.css", facts.users, files: facts.files).size, .none)
+        check(MapScanner.info("", "js").lines, 0)
+        check(MapScanner.info("a\nb", "js").lines, 2)
+        check(MapScanner.info("func a() {}\nstruct B {}\n", "swift"), MapFileInfo(lines: 2, symbols: [MapSymbol(name: "a", kind: "func", line: 1), MapSymbol(name: "B", kind: "struct", line: 2)]), "行数とシンボル")
+        let ink = MapInk(.folder, facts.files, facts)
+        check(Set(ink.items.map(\.key)), ["app", "lib", "ui"], "フォルダの色分け")
+        check(MapInk(.language, facts.files, facts).items.map { "\($0.title) \($0.count)" }, ["JavaScript 5", "CSS 1"], "言語の色分け")
+        check(MapInk(.impact, facts.files, facts).items.map(\.count), [3, 3, 0, 0, 0], "影響の色分け")
+        let deep = Set((0..<30).map { "src/m\($0 % 3)/f\($0).ts" } + ["readme.md"])
+        check(Set(MapInk.folders(deep).values), ["", "src/m0", "src/m1", "src/m2"], "1つに偏ったフォルダは中で分ける")
+        check(MapScene(graph, facts, MapQuery()).nodes.first { $0.id == "lib/c.js" }?.weight, 2, "使われている数")
+    }
+    suite("依存関係の図: つながりの配置") {
+        var graph = DependencyGraph()
+        let files = (0..<600).map { "src/m\($0 / 60)/p\($0 / 10 % 6)/file\($0).ts" }
+        graph.analyzed = Set(files + ["main.ts"])
+        graph.edges = (1..<600).map { edge(files[$0], files[$0 % 7 * 3]) }.filter { $0.from != $0.to }
+        let facts = MapFacts(graph)
+        var query = MapQuery(style: .orbit)
+        query.toggled = MapScene.openFolders(Set(files + ["main.ts"]), target: 9999).symmetricDifference(MapScene.openFolders(Set(files + ["main.ts"]), target: MapStyle.orbit.target))
+        let scene = MapScene(graph, facts, query), started = Date(), layout = MapLayout(scene, .orbit)
+        check(Date().timeIntervalSince(started) < 2, "配置の時間")
+        check(scene.nodes.count, 601)
+        check(!overlaps(layout.rects), "円が重ならない")
+        check(layout.rects.allSatisfy { layout.bounds.contains($0) } && layout.frames.allSatisfy { layout.bounds.contains($0.rect) }, "範囲の中に収まる")
+        check(scene.nodes.indices.allSatisfy { layout.folder(at: CGPoint(x: layout.rects[$0].midX, y: layout.rects[$0].midY)) == scene.nodes[$0].group }, "自分のフォルダの円の中にある")
+        check(layout == MapLayout(scene, .orbit), "毎回同じ配置")
+        let near = MapScene(graph, facts, MapQuery(focus: files[0], style: .orbit)), radial = MapLayout(near, .orbit)
+        check(near.nodes.count > 80 && !overlaps(radial.rects), "周辺の図も重ならない \(near.nodes.count)")
+        check(near.nodes.indices.allSatisfy { near.nodes[$0].level == 0 || (radial.rects[$0].midX > 0) == (near.nodes[$0].level > 0) }, "左が使っている側、右が使われている側")
+        check(MapLayout(MapScene(), .orbit).bounds, .zero, "空の図")
+        check(MapPack.siblings([5]).count + MapPack.siblings([5, 9]).count, 3)
+        let view = MapView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        view.show(scene, layout, facts: facts, issues: [:], refit: true)
+        check(view.render() != nil && view.exporter()() != nil, "描ける")
+        view.reveal(files[0])
+        check(view.render() != nil, "影響範囲を強調して描ける")
+    }
     suite("依存関係の図: 書き出し") {
         var graph = DependencyGraph()
         graph.edges = [edge("lib/a.js", "lib/b.js"), edge("lib/b.js", "lib/a.js"), edge("we\"ird#<1>.js", "lib/a.js", .module, .probable), edge("pkg/__init__.py", "lib/b.js")]

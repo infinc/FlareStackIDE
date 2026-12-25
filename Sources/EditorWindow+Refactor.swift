@@ -58,20 +58,52 @@ extension EditorWindowController {
     }
 
     private func perform(_ transaction: RefactorTransaction, edited: Int = 0) {
+        execute(transaction, done: "\(transaction.title)が完了しました", message: edited > 0 ? "\(edited) 件のファイルで参照を更新しました。" : nil)
+    }
+
+    @discardableResult
+    func perform(_ edit: WorkspaceEdit, done: String) -> Bool {
+        if let error = saveAll() { showError(error); return false }
+        do {
+            return perform(try edit.plan { [documents] in documents.existing($0)?.format.encoding }, done: done)
+        } catch { showError(error); return false }
+    }
+
+    @discardableResult
+    func perform(_ plan: EditPlan, done: String) -> Bool {
+        guard !plan.items.isEmpty else {
+            Toasts.post("変更できる箇所がありませんでした", in: window)
+            return false
+        }
+        if let error = saveAll() { showError(error); return false }
+        return execute(plan.transaction, done: done, message: "\(plan.items.count) ファイル・\(plan.count) 箇所")
+    }
+
+    @discardableResult
+    private func execute(_ transaction: RefactorTransaction, done: String, message: String?) -> Bool {
+        let project = baseDirectory.path
+        do { try RefactorHistory.reserve(project) } catch { showError(error); return false }
         do { try transaction.run() } catch {
+            RefactorHistory.cancel(project)
             reloadExternal(Set(transaction.writes.map(\.path)))
             reloadTree()
-            return showError(error)
+            showError(error)
+            return false
         }
-        settle(transaction)
-        let project = baseDirectory.path
         RefactorHistory.add(transaction, project: project)
-        Toasts.post("\(transaction.title)が完了しました", message: edited > 0 ? "\(edited) 件のファイルで参照を更新しました。" : nil, actions: [("元に戻す", { [weak self] in
+        settle(transaction)
+        Toasts.post(done, message: message, actions: [("元に戻す", { [weak self] in
             self?.undoRefactor(transaction)
         })], in: window)
+        return true
     }
 
     private func settle(_ transaction: RefactorTransaction) {
+        guard !transaction.moves.isEmpty else {
+            reloadExternal(Set(transaction.writes.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path }))
+            refreshGit()
+            return
+        }
         let base = baseDirectory.path, real = ProjectFiles.root(baseDirectory).path
         let moves = transaction.moves.map { move -> (URL, URL) in
             let place = { (path: String) in URL(fileURLWithPath: path.hasPrefix(real + "/") ? base + path.dropFirst(real.count) : path) }
@@ -96,7 +128,7 @@ extension EditorWindowController {
 
     var refactorCommands: [PaletteCommand] {
         guard let last = RefactorHistory.last(baseDirectory.path) else { return [] }
-        return [PaletteCommand(id: "refactor.undo", title: "リファクタリング: 直前の変更を元に戻す", detail: last.title) { [weak self] in self?.undoRefactor(last) }]
+        return [PaletteCommand(id: "refactor.undo", title: "直前の一括変更を元に戻す", detail: last.title) { [weak self] in self?.undoRefactor(last) }]
     }
 }
 
@@ -116,9 +148,7 @@ enum RefactorRecovery {
             switch alert.runModal() {
             case .alertFirstButtonReturn:
                 let left = RefactorTransaction.revert(item.journal, item.folder)
-                if left.isEmpty { try? FileManager.default.removeItem(at: item.folder) } else {
-                    NSAlert(error: RefactorFailure(message: "一部を元に戻せませんでした", files: left, backup: item.folder)).runModal()
-                }
+                if left.isEmpty { try? FileManager.default.removeItem(at: item.folder) } else { RecoverySheet.present(item.journal, item.folder) }
             case .alertThirdButtonReturn: try? FileManager.default.removeItem(at: item.folder)
             default: continue
             }
@@ -272,4 +302,96 @@ final class RefactorSheet: NSObject {
 
 private final class FlippedClip: NSClipView {
     override var isFlipped: Bool { true }
+}
+
+final class RecoverySheet: NSObject {
+    private static var open: [RecoverySheet] = []
+    private let journal: RefactorTransaction.Journal
+    private let folder: URL
+    private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 320), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+    private let rows = NSStackView()
+
+    init(_ journal: RefactorTransaction.Journal, _ folder: URL) {
+        self.journal = journal
+        self.folder = folder
+        super.init()
+        panel.title = L("要復旧") + ": " + journal.title
+        panel.isReleasedWhenClosed = false
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 10
+        rows.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.documentView = rows
+        panel.contentView = scroll
+        refresh()
+    }
+
+    static func present(_ journal: RefactorTransaction.Journal, _ folder: URL) {
+        let sheet = RecoverySheet(journal, folder)
+        open.append(sheet)
+        sheet.panel.center()
+        sheet.panel.makeKeyAndOrderFront(nil)
+    }
+
+    private static func label(_ state: RefactorTransaction.ItemState) -> String {
+        switch state {
+        case .original: return "元に戻っています"
+        case .pending: return "まだ戻していません"
+        case .changed: return "ほかで変更されたため、上書きしません"
+        case .missing: return "ファイルが見つかりません"
+        }
+    }
+
+    private func refresh() {
+        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for (index, item) in journal.items.enumerated() {
+            let state = RefactorTransaction.state(item, journal)
+            let name = NSTextField(labelWithString: item.path)
+            name.lineBreakMode = .byTruncatingMiddle
+            name.font = .systemFont(ofSize: 12, weight: .semibold)
+            let note = NSTextField(labelWithString: Self.label(state))
+            note.textColor = state == .original ? .secondaryLabelColor : .systemOrange
+            let buttons = [("再試行", #selector(retry), state == .pending), ("退避した内容を見る", #selector(show(_:)), true),
+                           ("別名で横に書き出す", #selector(export(_:)), state != .original)].map { title, action, on -> NSButton in
+                let button = NSButton(title: title, target: self, action: action)
+                button.tag = index
+                button.isEnabled = on
+                return button
+            }
+            let line = NSStackView(views: [note] + buttons)
+            let row = NSStackView(views: [name, line])
+            row.orientation = .vertical
+            row.alignment = .leading
+            row.spacing = 4
+            rows.addArrangedSubview(row)
+        }
+        let finish = NSButton(title: "解決済みにして退避を消す", target: self, action: #selector(finish))
+        rows.addArrangedSubview(finish)
+        rows.layoutSubtreeIfNeeded()
+        rows.frame.size = NSSize(width: max(rows.fittingSize.width, 600), height: rows.fittingSize.height)
+    }
+
+    @objc private func retry() {
+        _ = RefactorTransaction.revert(journal, folder)
+        refresh()
+    }
+
+    @objc private func show(_ sender: NSButton) {
+        NSWorkspace.shared.activateFileViewerSelecting([folder.appendingPathComponent(journal.items[sender.tag].backup)])
+    }
+
+    @objc private func export(_ sender: NSButton) {
+        do {
+            NSWorkspace.shared.activateFileViewerSelecting([try RefactorTransaction.export(journal.items[sender.tag], journal, folder)])
+        } catch { NSAlert(error: error).runModal() }
+        refresh()
+    }
+
+    @objc private func finish() {
+        try? FileManager.default.removeItem(at: folder)
+        panel.close()
+        Self.open.removeAll { $0 === self }
+    }
 }

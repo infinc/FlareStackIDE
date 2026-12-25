@@ -1,0 +1,22 @@
+{
+  "id": "notebook",
+  "name": "Notebook",
+  "version": "1.0",
+  "author": "FlareStackIDE",
+  "symbol": "book.pages",
+  "summary": "Jupyter ノートブック（.ipynb）をセル単位で編集・実行",
+  "fileExtensions": ["ipynb"],
+  "loadOnOpen": true,
+  "category": "ビューア",
+  "permissions": ["files", "process", "network"],
+  "files": ["plugin.dylib", "bridge.py", "README.md"],
+  "settings": [
+    { "key": "python", "title": "Python の場所（空なら .venv / venv → python3）", "type": "string", "default": "" }
+  ],
+  "apiVersion": 12,
+  "hashes": {
+    "README.md": "ff0595d36b42c00fdb9d12102f560157956f34c0e3bade7924c872b6cb6dec57",
+    "bridge.py": "dae9454ea7c4824be9c60fa090b267d86f7e107d558c553b42e07033830d616f",
+    "plugin.dylib": "739558a4ebda3c19a7de14ed7710c67ad551bf595b8ad788bed89957d6b9e885"
+  }
+}

@@ -100,6 +100,8 @@ final class LSPDocument {
     let mirror: NSMutableString
     var changes: [[String: Any]] = []
     var refs = 1
+    private(set) weak var storage: NSTextStorage?
+    private lazy var watch = StorageWatch { [weak self] in self?.edited($0) }
 
     var text: String {
         get { mirror as String }
@@ -117,6 +119,23 @@ final class LSPDocument {
         changes.append(["range": ["start": LSPText.position(range.location, in: mirror), "end": LSPText.position(NSMaxRange(range), in: mirror)],
                         "text": replacement])
         mirror.replaceCharacters(in: range, with: replacement)
+    }
+
+    func track(_ next: NSTextStorage?) {
+        guard let next, mirror.length == next.length else { return untrack() }
+        storage = next
+        watch.watch(next)
+    }
+
+    func untrack() {
+        storage = nil
+        watch.stop()
+    }
+
+    private func edited(_ storage: NSTextStorage) {
+        let range = storage.editedRange
+        edit(NSRange(location: range.location, length: range.length - storage.changeInLength), with: storage.mutableString.substring(with: range))
+        if mirror.length != storage.length { untrack() }
     }
 
     var uri: String { url.absoluteString }
@@ -303,6 +322,7 @@ enum LSPHub {
     static func close(_ doc: LSPDocument) {
         doc.refs -= 1
         guard doc.refs <= 0 else { return }
+        doc.untrack()
         documents[doc.url.path] = nil
         diagnostics[doc.url.path] = nil
         rawDiagnostics[doc.url.path] = nil
@@ -390,51 +410,54 @@ enum LSPHub {
 enum LSPEdits {
     @discardableResult
     static func apply(_ edit: [String: Any]?, editor: EditorWindowController?, message: String) -> Bool {
+        let window = editor?.window
         var changes: [URL: [[String: Any]]] = [:]
         for (uri, edits) in edit?["changes"] as? [String: [[String: Any]]] ?? [:] {
             if let url = LSPText.url(uri) { changes[url, default: []] += edits }
         }
         for change in edit?["documentChanges"] as? [[String: Any]] ?? [] {
-            guard let url = LSPText.url((change["textDocument"] as? [String: Any])?["uri"] as? String) else { continue }
+            guard let document = change["textDocument"] as? [String: Any], let url = LSPText.url(document["uri"] as? String) else {
+                Toasts.post("この変更には対応していません", message: "ファイルの作成や移動を含むため、何も変更していません", in: window)
+                return false
+            }
+            if let version = document["version"] as? Int, let doc = LSPHub.documents[url.standardizedFileURL.path], doc.version != version {
+                Toasts.post("編集中に本文が変わったため、何も変更していません", message: "もう一度実行してください", in: window)
+                return false
+            }
             changes[url, default: []] += change["edits"] as? [[String: Any]] ?? []
         }
-        let window = editor?.window
         guard !changes.isEmpty else {
             Toasts.post("変更できる箇所がありませんでした", in: window)
             return false
         }
-        if let editor, let error = editor.saveAll() {
-            editor.showError(error)
+        if let error = editor?.saveAll() {
+            editor?.showError(error)
             return false
         }
-        var originals: [URL: String] = [:]
-        var count = 0
-        for (url, edits) in changes {
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            let ns = NSMutableString(string: text)
+        var plan = WorkspaceEdit(title: message)
+        for (url, edits) in changes.sorted(by: { $0.key.path < $1.key.path }) {
+            let encoding = editor?.documents.existing(url)?.format.encoding
+            guard let text = TextFile.read(url, encoding: encoding)?.text else {
+                Toasts.post("\(url.lastPathComponent) を読み込めないため、何も変更していません", in: window)
+                return false
+            }
             let starts = LSPText.lineStarts(text as NSString)
-            let ranges = edits.map { (LSPText.range($0["range"] as? [String: Any], in: text as NSString, starts: starts), $0["newText"] as? String ?? "") }
-            for (range, replacement) in ranges.sorted(by: { $0.0.location > $1.0.location }) where NSMaxRange(range) <= ns.length {
-                ns.replaceCharacters(in: range, with: replacement)
-                count += 1
-            }
-            do {
-                try (ns as String).write(to: url, atomically: false, encoding: .utf8)
-                originals[url] = text
-            } catch {
-                Toasts.post("\(url.lastPathComponent) に書き込めませんでした", message: error.localizedDescription, in: window)
-            }
+            plan.add(edits.map { .init(range: LSPText.range($0["range"] as? [String: Any], in: text as NSString, starts: starts), text: $0["newText"] as? String ?? "") }, to: url)
         }
-        editor?.reloadExternal(Set(originals.keys.map(\.path)))
-        Toasts.post(message, message: "\(originals.count) ファイル・\(count) 箇所",
-                    actions: [("元に戻す", { [weak editor] in restore(originals, editor: editor) })], in: window)
-        return !originals.isEmpty
-    }
-
-    private static func restore(_ originals: [URL: String], editor: EditorWindowController?) {
-        if let editor, let error = editor.saveAll() { return editor.showError(error) }
-        for (url, text) in originals { try? text.write(to: url, atomically: false, encoding: .utf8) }
-        editor?.reloadExternal(Set(originals.keys.map(\.path)))
+        if let editor { return editor.perform(plan, done: message) }
+        do {
+            let transaction = try plan.plan().transaction
+            try transaction.run()
+            Toasts.post(message, message: "\(transaction.writes.count) ファイル・\(plan.count) 箇所", actions: [("元に戻す", {
+                do {
+                    try transaction.inverse().run()
+                } catch { Toasts.post("元に戻せませんでした", message: error.localizedDescription) }
+            })], in: window)
+            return true
+        } catch {
+            Toasts.post("変更できませんでした", message: error.localizedDescription, in: window)
+            return false
+        }
     }
 }
 
@@ -496,8 +519,6 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
     private var hintWork: DispatchWorkItem?
     private var hintRequest: Int?
     private var hintLabels: [NSTextField] = []
-    private var editObserver: NSObjectProtocol?
-    private var tracking = false
 
     init(code: CodeEditing) {
         self.code = code
@@ -540,7 +561,10 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         }
         guard doc == nil, let code, let url = code.fileURL, LSPLanguage.language(for: url) != nil, let root else { return redraw() }
         doc = LSPHub.open(url, text: code.textView.string, root: root)
-        track()
+        if let doc, doc.storage == nil, let storage = code.textView.textStorage {
+            LSPHub.change(doc, text: storage.string)
+            doc.track(storage)
+        }
         redraw()
         scheduleHints()
     }
@@ -577,30 +601,11 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
     private func flush() {
         changeWork?.cancel()
         guard let doc, let textView = code?.textView else { return }
-        if tracking, doc.refs == 1 {
+        if let storage = doc.storage, storage === textView.textStorage {
             LSPHub.sync(doc)
         } else {
             LSPHub.change(doc, text: textView.string)
-            track()
-        }
-    }
-
-    private func track() {
-        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
-        editObserver = nil
-        tracking = false
-        guard let doc, let storage = code?.textView.textStorage, doc.mirror.length == storage.length else { return }
-        tracking = true
-        editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { [weak self] _ in
-            guard let self, storage.editedMask.contains(.editedCharacters) else { return }
-            guard self.tracking, let doc = self.doc, doc.url == self.code?.fileURL?.standardizedFileURL else {
-                self.tracking = false
-                return
-            }
-            let edited = storage.editedRange
-            let old = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
-            doc.edit(old, with: storage.mutableString.substring(with: edited))
-            if doc.mirror.length != storage.length { self.tracking = false }
+            doc.track(textView.textStorage)
         }
     }
 
@@ -1352,8 +1357,6 @@ final class LSPTextAddon: NSObject, TextAddon, TextDecorating, CommandProviding 
         removeBulb()
         changeWork?.cancel()
         NotificationCenter.default.removeObserver(self)
-        if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
-        editObserver = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         if let doc { LSPHub.close(doc) }

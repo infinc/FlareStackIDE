@@ -126,8 +126,8 @@ struct EditorConfig: Equatable {
 private var indentUnits: [ObjectIdentifier: String] = [:]
 
 extension NSTextView {
-    func applyEditorConfig(for file: URL?) {
-        indentUnits[ObjectIdentifier(self)] = file.flatMap { EditorConfig.of($0).indentUnit }
+    func applyEditorConfig(for file: URL?, root: URL? = nil) {
+        indentUnits[ObjectIdentifier(self)] = file.flatMap { ScopedSettings.indentUnit(file: $0, root: root) }
     }
 
     var editorConfigIndent: String? { indentUnits[ObjectIdentifier(self)] }
@@ -226,9 +226,8 @@ extension NSTextView {
         setSelectedRange(NSRange(location: min(max(selected.location - removedBefore, 0), storage.length), length: 0))
     }
 
-    func cleanUpForSave(file: URL?) {
-        let config = file.map(EditorConfig.of) ?? EditorConfig()
-        cleanUpForSave(trim: config.trimTrailingWhitespace ?? Settings.trimTrailingWhitespace,
-                       finalNewline: config.insertFinalNewline ?? Settings.insertFinalNewline)
+    func cleanUpForSave(file: URL?, root: URL? = nil) {
+        cleanUpForSave(trim: ScopedSettings.value(ScopedSettings.trim, file: file, root: root),
+                       finalNewline: ScopedSettings.value(ScopedSettings.finalNewline, file: file, root: root))
     }
 }

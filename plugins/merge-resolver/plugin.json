@@ -13,9 +13,9 @@
     { "key": "oursColor", "title": "自分の変更の背景色", "type": "color", "default": "#34C759" },
     { "key": "theirsColor", "title": "相手の変更の背景色", "type": "color", "default": "#0A84FF" }
   ],
-  "apiVersion": 11,
+  "apiVersion": 12,
   "hashes": {
     "README.md": "a7d5411aff5f66f7814f663adeec8d579fb829c4fb3953fa6c3ceb7f06afe058",
-    "plugin.dylib": "1d025d5df64e29fe4d1a1ba2f672798ab6dd4917194407f254a2a3bf6cc8034b"
+    "plugin.dylib": "373a092c48d44a7ec97234eee973c2a6e3db82fc0f9aa6f74b8b379e6f53394d"
   }
 }

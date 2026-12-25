@@ -190,6 +190,7 @@ final class DragReorder {
 
 private final class DropCue: NSView {
     private let label = NSTextField(labelWithString: "")
+    var text: String { label.stringValue }
 
     init(_ text: String) {
         super.init(frame: .zero)
@@ -216,6 +217,7 @@ private final class DropCue: NSView {
 
 final class TabItemView: NSView, NSTextFieldDelegate {
     static var droppedOutside: ((TabItemView, NSPoint) -> Void)?
+    static var dropTarget: ((TabItemView, NSPoint) -> PaneDrop?)?
 
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
@@ -325,7 +327,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard draggable, !pressed, let start = dragStart else { return }
         if reorder == nil {
-            guard abs(event.locationInWindow.x - start.locationInWindow.x) > 4 else { return }
+            guard abs(event.locationInWindow.x - start.locationInWindow.x) > 4 || abs(event.locationInWindow.y - start.locationInWindow.y) > 10 else { return }
             pressTimer?.invalidate()
             reorder = DragReorder(view: self, event: start, movable: { $0 is TabItemView })
         }
@@ -334,17 +336,14 @@ final class TabItemView: NSView, NSTextFieldDelegate {
     }
 
     private func updateCue(_ event: NSEvent) {
-        guard let content = window?.contentView else { return }
-        let frame = convert(bounds, to: nil)
-        let split = event.locationInWindow.y < frame.minY - 80 && content.bounds.contains(content.convert(event.locationInWindow, from: nil))
-        guard split else { return hideCue() }
-        let area = content.convert(NSRect(x: 0, y: 0, width: content.bounds.width, height: max(frame.minY - 80, 0)), from: nil).insetBy(dx: 8, dy: 8)
-        if cue == nil {
-            let view = DropCue("ここで離すと分割で開く")
+        guard let content = window?.contentView, let target = Self.dropTarget?(self, event.locationInWindow) else { return hideCue() }
+        if cue?.frame != target.rect || cue?.text != target.title {
+            hideCue()
+            let view = DropCue(target.title)
+            view.frame = target.rect
             content.addSubview(view, positioned: .above, relativeTo: nil)
             cue = view
         }
-        cue?.frame = area
     }
 
     private func hideCue() {
@@ -358,12 +357,12 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         pressed = false
         if let reorder {
             let point = event.locationInWindow
-            let frame = convert(bounds, to: nil)
-            let outside = point.y < frame.minY - 80 || window.map { !$0.contentLayoutRect.contains(point) } == true
+            let target = Self.dropTarget?(self, point)
+            let outside = window.map { !$0.contentLayoutRect.contains(point) } == true
             hideCue()
             reorder.end()
             onMove?()
-            if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
+            if let target { target.perform() } else if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
         }
         reorder = nil
         dragStart = nil

@@ -36,28 +36,15 @@ enum LSPLanguage {
                       candidates: [["lua-language-server"]], install: "brew install lua-language-server"),
     ].map { ($0.id, $0) })
 
-    static let table: [String: (id: String, server: String)] = [
-        "py": ("python", "python"), "pyi": ("python", "python"), "pyw": ("python", "python"),
-        "ts": ("typescript", "typescript"), "mts": ("typescript", "typescript"), "cts": ("typescript", "typescript"),
-        "tsx": ("typescriptreact", "typescript"), "js": ("javascript", "typescript"), "mjs": ("javascript", "typescript"),
-        "cjs": ("javascript", "typescript"), "jsx": ("javascriptreact", "typescript"),
-        "swift": ("swift", "swift"),
-        "rs": ("rust", "rust"),
-        "go": ("go", "go"),
-        "c": ("c", "clang"), "h": ("c", "clang"), "cpp": ("cpp", "clang"), "cc": ("cpp", "clang"), "cxx": ("cpp", "clang"),
-        "hpp": ("cpp", "clang"), "hh": ("cpp", "clang"), "hxx": ("cpp", "clang"), "m": ("objective-c", "clang"),
-        "mm": ("objective-cpp", "clang"),
-        "rb": ("ruby", "ruby"), "rake": ("ruby", "ruby"),
-        "php": ("php", "php"),
-        "sh": ("shellscript", "shell"), "bash": ("shellscript", "shell"),
-        "lua": ("lua", "lua"),
+    private static let owners: [String: String] = [
+        "python": "python", "typescript": "typescript", "typescriptreact": "typescript", "javascript": "typescript", "javascriptreact": "typescript",
+        "swift": "swift", "rust": "rust", "go": "go", "c": "clang", "cpp": "clang", "objective-c": "clang", "objective-cpp": "clang",
+        "ruby": "ruby", "php": "php", "shellscript": "shell", "lua": "lua",
     ]
 
-    static func language(for url: URL?) -> String? { url.flatMap { table[$0.pathExtension.lowercased()]?.id } }
+    static func language(for url: URL?) -> String? { url.map(LanguageID.of).flatMap { owners[$0] == nil ? nil : $0 } }
 
-    static func server(for url: URL?) -> LSPServerSpec? {
-        url.flatMap { table[$0.pathExtension.lowercased()] }.flatMap { servers[$0.server] }
-    }
+    static func server(for url: URL?) -> LSPServerSpec? { language(for: url).flatMap { owners[$0] }.flatMap { servers[$0] } }
 }
 
 enum SwiftWorkspace {

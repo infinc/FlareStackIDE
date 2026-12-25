@@ -163,6 +163,8 @@ final class AgentCommand {
         let code = posix_spawn(&pid, "/bin/zsh", &actions, &attributes, &argv, &envp)
         close(pipes[1])
         guard code == 0 else { throw AgentFileError.system("コマンドの起動", code) }
+        let entry = ProcessCenter.shared.track("AI Agent", pid: pid, command: command)
+        defer { ProcessCenter.shared.finish(entry) }
 
         var result = Result()
         var head = Data(), tail = Data(), total = 0

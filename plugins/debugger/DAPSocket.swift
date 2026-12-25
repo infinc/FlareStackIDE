@@ -75,6 +75,7 @@ final class DAPSocket: DAPTransport {
                 self?.queue.async { self?.finish(process.terminationStatus) }
             }
             do { try process.run() } catch { return false }
+            _ = ProcessCenter.shared.track(L("デバッガー"), pid: process.processIdentifier, command: command.joined(separator: " "), quit: .stop)
             self.process = process
         }
         queue.async { [self] in

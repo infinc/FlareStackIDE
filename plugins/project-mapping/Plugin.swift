@@ -11,6 +11,10 @@ final class ProjectMappingPlugin: NativePlugin {
 
 final class MapStore {
     var onUpdate: (() -> Void)?
+    var onScan: (() -> Void)?
+    private let scanner = MapScanner()
+    private(set) var info: [String: MapFileInfo] = [:]
+    private(set) var scanned = false
     private let project: DependencyProject
     private let queue = DispatchQueue(label: "\(appName).project-mapping", qos: .userInitiated)
     private(set) var running = false
@@ -38,6 +42,13 @@ final class MapStore {
                 self.generation += 1
                 self.onUpdate?()
                 if self.again { self.again = false; self.refresh() }
+            }
+            let info = self.scanner.scan(self.project.root, graph.analyzed.sorted())
+            DispatchQueue.main.async {
+                guard !self.scanned || self.info != info else { return }
+                self.scanned = true
+                self.info = info
+                self.onScan?()
             }
         }
     }
@@ -87,7 +98,7 @@ final class MapAddon: NSObject, WindowAddon, CommandProviding, NSWindowDelegate 
         if let window { window.makeKeyAndOrderFront(nil); return }
         let pane = MapPane(store: store, editor: editor)
         if let source = self.pane { pane.copy(source) }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "依存関係の図 — \(editor.baseDirectory.lastPathComponent)"
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 560, height: 320)
@@ -109,6 +120,7 @@ final class MapAddon: NSObject, WindowAddon, CommandProviding, NSWindowDelegate 
     private func settle() {
         guard visible else { watcher = nil; return }
         if watcher == nil {
+            store.onScan = { [weak self] in self?.panes.forEach { $0.fillPanels() } }
             store.onUpdate = { [weak self] in self?.panes.forEach { $0.update() } }
             watcher = FileWatcher(path: store.root.path) { [weak self] changes in
                 if changes.gitOnly { self?.panes.forEach { $0.colorChanges() } } else { self?.schedule() }
@@ -163,15 +175,23 @@ final class MapAddon: NSObject, WindowAddon, CommandProviding, NSWindowDelegate 
 }
 
 final class MapPane: NSView, NSSearchFieldDelegate {
-    private let store: MapStore
+    let store: MapStore
     private weak var editor: EditorWindowController?
     let map = MapView()
+    let sidebar = MapColumn(width: 212, lineOnRight: true), inspector = MapColumn(width: 280, lineOnRight: false)
+    let toneControl = NSSegmentedControl(labels: ["フォルダ", "言語", "影響"], trackingMode: .selectOne, target: nil, action: nil)
+    private let look = NSSegmentedControl(labels: ["つながり", "ブロック"], trackingMode: .selectOne, target: nil, action: nil)
+    private var sidebarOn: Bool?, inspectorOn: Bool?
+    private(set) var ink = MapInk()
+    private var inkKey: (Int, MapTone)?
+    private(set) var picked: String?
+    var closed: Set<String> = [], expanded: Set<String> = []
     private let scope = NSSegmentedControl(labels: ["ファイルの周辺", "全体"], trackingMode: .selectOne, target: nil, action: nil)
     private let search = NSSearchField()
     private let filterButton = NSButton()
     private let notes = NSButton()
     private let exportButton = NSButton()
-    private var query = MapQuery()
+    private var query = MapQuery(style: .orbit)
     private var marksChanges = true
     private var pinned: String?
     private var shownKey: (Int, MapQuery)?
@@ -188,6 +208,16 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         scope.selectedSegment = 0
         scope.target = self
         scope.action = #selector(scopeChanged)
+        look.selectedSegment = 0
+        look.target = self
+        look.action = #selector(lookChanged)
+        look.setToolTip("関係を線で追う図", forSegment: 0)
+        look.setToolTip("フォルダの中身を並べた図", forSegment: 1)
+        toneControl.selectedSegment = 0
+        toneControl.controlSize = .small
+        toneControl.segmentDistribution = .fillEqually
+        toneControl.target = self
+        toneControl.action = #selector(toneChanged)
         search.placeholderString = "ファイル名・依存先で検索"
         search.delegate = self
         search.target = self
@@ -218,7 +248,10 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let bar = NSStackView(views: [scope, search, filterButton, notes, spacer, exportButton] + zoom)
+        let left = FeedView.barButton(symbol: "sidebar.left", tip: "概要と色分け", target: self, action: #selector(toggleSidebar))
+        let right = FeedView.barButton(symbol: "sidebar.right", tip: "詳細", target: self, action: #selector(toggleInspector))
+        let bar = NSStackView(views: [left, scope, look, search, filterButton, spacer, exportButton, right])
+        let zoomPlate = MapPlate(NSStackView(views: zoom)), notesPlate = MapPlate(notes)
         bar.spacing = 8
         bar.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
         search.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
@@ -226,16 +259,29 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         wide.priority = .init(300)
         wide.isActive = true
         search.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
-        for view in [bar, map] {
+        for view in [bar, map, sidebar, inspector, zoomPlate, notesPlate] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         let trailing = bar.trailingAnchor.constraint(equalTo: trailingAnchor)
         trailing.priority = .init(499)
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: topAnchor), bar.leadingAnchor.constraint(equalTo: leadingAnchor), trailing, bar.heightAnchor.constraint(equalToConstant: 34),
-            map.topAnchor.constraint(equalTo: bar.bottomAnchor), map.leadingAnchor.constraint(equalTo: leadingAnchor), map.trailingAnchor.constraint(equalTo: trailingAnchor), map.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bar.topAnchor.constraint(equalTo: topAnchor), bar.leadingAnchor.constraint(equalTo: leadingAnchor), trailing, bar.heightAnchor.constraint(equalToConstant: 38),
+            map.topAnchor.constraint(equalTo: bar.bottomAnchor), map.bottomAnchor.constraint(equalTo: bottomAnchor),
+            sidebar.topAnchor.constraint(equalTo: bar.bottomAnchor), sidebar.bottomAnchor.constraint(equalTo: bottomAnchor), sidebar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            inspector.topAnchor.constraint(equalTo: bar.bottomAnchor), inspector.bottomAnchor.constraint(equalTo: bottomAnchor), inspector.trailingAnchor.constraint(equalTo: trailingAnchor),
+            zoomPlate.trailingAnchor.constraint(equalTo: map.trailingAnchor, constant: -12), zoomPlate.bottomAnchor.constraint(equalTo: map.bottomAnchor, constant: -12),
+            notesPlate.leadingAnchor.constraint(equalTo: map.leadingAnchor, constant: 12), notesPlate.bottomAnchor.constraint(equalTo: map.bottomAnchor, constant: -12), notesPlate.heightAnchor.constraint(equalTo: zoomPlate.heightAnchor),
+            notesPlate.trailingAnchor.constraint(lessThanOrEqualTo: zoomPlate.leadingAnchor, constant: -8),
         ])
+        leftEdges = [map.leadingAnchor.constraint(equalTo: leadingAnchor), map.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor)]
+        rightEdges = [map.trailingAnchor.constraint(equalTo: trailingAnchor), map.trailingAnchor.constraint(equalTo: inspector.leadingAnchor)]
+        sidebar.isHidden = true
+        inspector.isHidden = true
+        leftEdges[0].isActive = true
+        rightEdges[0].isActive = true
+        arrange()
+        map.onSelect = { [weak self] in self?.fillInspector() }
         map.onOpen = { [weak self] node in if node.kind == .file { self?.open(node.id) } }
         map.onMove = { [weak self] items, folder in
             guard let self else { return }
@@ -253,6 +299,86 @@ final class MapPane: NSView, NSSearchFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    private var leftEdges: [NSLayoutConstraint] = [], rightEdges: [NSLayoutConstraint] = []
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        arrange()
+    }
+
+    private func arrange() {
+        guard !leftEdges.isEmpty else { return }
+        let showInspector = (inspectorOn ?? (bounds.width >= 720)) && bounds.width >= 480
+        let showSidebar = (sidebarOn ?? (bounds.width >= 940)) && bounds.width >= (showInspector ? 700 : 420)
+        func apply(_ column: MapColumn, _ edges: [NSLayoutConstraint], _ on: Bool) -> Bool {
+            guard column.isHidden == on else { return false }
+            column.isHidden = !on
+            edges[on ? 0 : 1].isActive = false
+            edges[on ? 1 : 0].isActive = true
+            return on
+        }
+        if apply(sidebar, leftEdges, showSidebar) { fillSidebar() }
+        if apply(inspector, rightEdges, showInspector) { fillInspector() }
+    }
+
+    @objc private func toggleSidebar() {
+        sidebarOn = sidebar.isHidden
+        if sidebarOn == true, bounds.width < 700 { inspectorOn = false }
+        arrange()
+    }
+
+    @objc private func toggleInspector() {
+        inspectorOn = inspector.isHidden
+        if inspectorOn == true, bounds.width < 700 { sidebarOn = false }
+        arrange()
+    }
+
+    @objc private func lookChanged() {
+        query.style = MapStyle(rawValue: look.selectedSegment) ?? .orbit
+        update()
+    }
+
+    @objc private func toneChanged() {
+        picked = nil
+        searched()
+        paint()
+        fillPanels()
+    }
+
+    private func paint() {
+        let tone = MapTone(rawValue: toneControl.selectedSegment) ?? .folder
+        if inkKey == nil || inkKey! != (store.generation, tone) {
+            ink = MapInk(tone, store.facts.files, store.facts)
+            inkKey = (store.generation, tone)
+            if let key = picked, !ink.items.contains(where: { $0.key == key }) { picked = nil }
+        }
+        map.tones = ink.tones(map.layout.frames.map(\.folder))
+        map.ink = ink.colors(map.scene)
+    }
+
+    func fillPanels() {
+        fillSidebar()
+        fillInspector()
+    }
+
+    var subject: String? {
+        if let id = map.selection.count == 1 ? map.selection.first : nil, !id.hasPrefix("external:") { return id }
+        guard map.selection.isEmpty, scope.selectedSegment == 0, let focus = map.focus, store.facts.files.contains(focus) else { return nil }
+        return focus
+    }
+
+    func pick(_ key: String) {
+        picked = picked == key ? nil : key
+        search.stringValue = ""
+        searched()
+        fillSidebar()
+    }
+
+    func find(_ text: String) {
+        search.stringValue = text
+        searched()
+    }
+
     private var projectRoot: URL { editor?.baseDirectory ?? store.root }
     private func url(_ path: String) -> URL { projectRoot.appendingPathComponent(path) }
 
@@ -261,6 +387,8 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         pinned = other.pinned
         marksChanges = other.marksChanges
         scope.selectedSegment = other.scope.selectedSegment
+        look.selectedSegment = other.look.selectedSegment
+        toneControl.selectedSegment = other.toneControl.selectedSegment
     }
 
     private var openFile: String? { editor?.fileURL.flatMap { Refactor.relative($0, to: store.root) } }
@@ -270,7 +398,10 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         update()
     }
 
-    @objc private func settingsChanged() { map.needsDisplay = true }
+    @objc private func settingsChanged() {
+        map.needsDisplay = true
+        subviews.forEach { $0.needsDisplay = true }
+    }
 
     func update() {
         colorChanges()
@@ -279,6 +410,8 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         if scope.selectedSegment == 0 {
             guard let file = pinned ?? openFile else {
                 map.show(MapScene(), MapLayout(), facts: store.facts, issues: [:], refit: true)
+                paint()
+                fillPanels()
                 notes.title = "ファイルを開くと、その周辺を表示します"
                 shownKey = nil
                 ready()
@@ -289,20 +422,23 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         map.focus = query.focus ?? openFile
         if let shownKey, shownKey.0 == store.generation, shownKey.1 == query {
             map.needsDisplay = true
+            fillInspector()
             if finished == token { ready() }
             return
         }
-        let refit = shownKey?.1.focus != query.focus || shownKey == nil
+        let refit = shownKey?.1.focus != query.focus || shownKey?.1.style != query.style || shownKey == nil
         shownKey = (store.generation, query)
         token += 1
         let current = token, graph = store.graph, facts = store.facts, last = last
         Self.queue.async { [weak self] in
             let scene = MapScene(graph, facts, query)
-            let layout = last.flatMap { $0.scene.layered == scene.layered && $0.scene.nodes == scene.nodes ? $0.layout : nil } ?? MapLayout(scene)
+            let layout = last.flatMap { $0.scene.layered == scene.layered && $0.layout.style == query.style && $0.scene.nodes == scene.nodes && (query.style == .blocks || !scene.layered || $0.scene.links == scene.links) ? $0.layout : nil } ?? MapLayout(scene, query.style)
             DispatchQueue.main.async {
                 guard let self, self.token == current else { return }
                 self.last = (scene, layout)
                 self.map.show(scene, layout, facts: facts, issues: graph.issues, refit: refit)
+                self.paint()
+                self.fillPanels()
                 self.describe(scene)
                 self.searched()
                 self.finished = current
@@ -332,7 +468,11 @@ final class MapPane: NSView, NSSearchFieldDelegate {
 
     @objc private func searched() {
         let text = search.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !text.isEmpty, let scene = last?.scene else { map.matches = nil; return }
+        guard let scene = last?.scene, !text.isEmpty else {
+            map.matches = last.flatMap { last in picked.map { key in Set(last.scene.nodes.filter { node in node.kind != .external && ink.keys.contains { $0.value == key && ProjectPath.within($0.key, node.id) } }.map(\.id)) } }
+            return
+        }
+        if picked != nil { picked = nil; fillSidebar() }
         map.matches = Self.matches(text, scene, store.graph)
     }
 
@@ -399,7 +539,7 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: notes.bounds.height + 4), in: notes)
     }
 
-    private func focus(_ path: String, _ location: Int?) {
+    func focus(_ path: String, _ location: Int?) {
         if let location {
             open(path)
             guard let text = editor?.textView.string as NSString?, editor?.fileURL.flatMap({ Refactor.relative($0, to: store.root) }) == path, location <= text.length else { return }
@@ -411,15 +551,17 @@ final class MapPane: NSView, NSSearchFieldDelegate {
         }
     }
 
-    private func center(on path: String) {
+    func center(on path: String) {
         pinned = path
         scope.selectedSegment = 0
+        map.clearSelection()
         shownKey = nil
         update()
     }
 
-    private func open(_ path: String) {
+    func open(_ path: String, line: Int? = nil) {
         guard let editor else { return }
+        if let line { return editor.openLocation(url(path), line: line, column: nil) }
         editor.open(url(path))
         if window !== editor.window { editor.window?.orderFront(nil); window?.makeKeyAndOrderFront(nil) }
     }

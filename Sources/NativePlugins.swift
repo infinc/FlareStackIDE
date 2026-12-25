@@ -31,6 +31,7 @@ protocol TextAddon: AnyObject {
     func selectionChanged()
     func textChanged()
     func fileOpened()
+    func storageChanged()
     func treeChanged()
     func dismiss()
     func detach()
@@ -43,6 +44,7 @@ extension TextAddon {
     func selectionChanged() {}
     func textChanged() {}
     func fileOpened() {}
+    func storageChanged() {}
     func treeChanged() {}
     func dismiss() {}
     func detach() {}
@@ -50,6 +52,7 @@ extension TextAddon {
 
 protocol WindowAddon: AnyObject {
     func fileOpened()
+    func storageChanged()
     func textChanged()
     func bufferClosed(_ url: URL)
     func decorate(_ layout: NSLayoutManager)
@@ -58,6 +61,7 @@ protocol WindowAddon: AnyObject {
 
 extension WindowAddon {
     func fileOpened() {}
+    func storageChanged() {}
     func textChanged() {}
     func bufferClosed(_ url: URL) {}
     func decorate(_ layout: NSLayoutManager) {}
@@ -99,7 +103,7 @@ extension NativePlugin {
 
 enum NativePlugins {
     static let binary = "plugin.dylib"
-    static let apiVersion = 11
+    static let apiVersion = 12
     private typealias Entry = @convention(c) () -> Void
     private static var loaded: [String: (plugin: NativePlugin?, version: String)] = [:]
     private static var blocked: Set<String> = []

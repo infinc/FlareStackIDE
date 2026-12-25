@@ -99,7 +99,8 @@ enum GitHub {
 }
 
 final class GitClone {
-    private let process = Process()
+    private var process: ManagedProcess?
+    private var decoder = UTF8Stream()
     private var buffer = ""
     private var tail: [String] = []
     private static let phases: [(key: String, label: String, lo: Double, hi: Double)] = [
@@ -111,8 +112,6 @@ final class GitClone {
     ]
 
     init(_ request: CloneRequest, progress: @escaping (String, Double) -> Void, completion: @escaping (Error?) -> Void) {
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["clone", "--progress", "--", request.remote, request.destination.path]
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
         if let token = request.token, request.remote.hasPrefix("https://github.com/") {
@@ -121,37 +120,25 @@ final class GitClone {
             env["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader"
             env["GIT_CONFIG_VALUE_0"] = "AUTHORIZATION: basic \(basic)"
         }
-        process.environment = env
-        let pipe = Pipe()
-        process.standardError = pipe
-        process.standardOutput = FileHandle.nullDevice
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async { self?.consume(text, progress) }
-        }
-        process.terminationHandler = { [weak self] p in
-            pipe.fileHandleForReading.readabilityHandler = nil
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if p.terminationStatus == 0 {
-                    progress("完了", 1)
-                    completion(nil)
-                } else {
-                    let message = self.tail.suffix(6).joined(separator: "\n")
-                    completion(NSError(domain: appName, code: Int(p.terminationStatus),
-                                       userInfo: [NSLocalizedDescriptionKey: message.isEmpty ? "クローンに失敗しました。" : message]))
-                }
+        let spec = ProcessSpec(title: "git clone", path: "/usr/bin/git", arguments: ["clone", "--progress", "--", request.remote, request.destination.path],
+                               environment: env, captures: false)
+        process = ProcessCenter.shared.start(spec, onOutput: { [weak self] isError, data in
+            guard let self, isError else { return }
+            self.consume(self.decoder.take(data), progress)
+        }, onFinish: { [weak self] result in
+            guard let self else { return }
+            if result.end.ok {
+                progress("完了", 1)
+                return completion(nil)
             }
-        }
-        do {
-            try process.run()
-        } catch {
-            completion(error)
-        }
+            var message = self.tail.suffix(6).joined(separator: "\n")
+            if case .failed(let reason) = result.end { message = reason }
+            completion(NSError(domain: appName, code: Int(result.end.status),
+                               userInfo: [NSLocalizedDescriptionKey: message.isEmpty ? "クローンに失敗しました。" : message]))
+        })
     }
 
-    func cancel() { if process.isRunning { process.terminate() } }
+    func cancel() { process?.stop() }
 
     private func consume(_ text: String, _ progress: (String, Double) -> Void) {
         buffer += text

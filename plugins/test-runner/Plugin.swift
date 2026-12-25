@@ -13,7 +13,7 @@ final class TestRunnerAddon: NSObject, WindowAddon, CommandProviding, NSTableVie
     private let output = NSTextView()
     private let table = NSTableView()
     private let summary = NSTextField(labelWithString: "")
-    private var process: Process?
+    private var process: ManagedProcess?
     private var buffer = ""
     private var failures: [TestFailure] = []
     private var last: (framework: TestFramework, file: String?)?
@@ -128,39 +128,22 @@ final class TestRunnerAddon: NSObject, WindowAddon, CommandProviding, NSTableVie
         summary.stringValue = L("実行中…")
         if feed.isHidden { editor.showBottom(feed) }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lc", command]
-        process.currentDirectoryURL = root
         var environment = ProcessInfo.processInfo.environment
         environment["NO_COLOR"] = "1"
         environment["TERM"] = "dumb"
-        process.environment = environment
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            let text = String(decoding: data, as: UTF8.self)
-            DispatchQueue.main.async { self?.append(text) }
-        }
-        process.terminationHandler = { [weak self, weak process] _ in
-            let status = process?.terminationStatus ?? -1
-            DispatchQueue.main.async {
-                pipe.fileHandleForReading.readabilityHandler = nil
-                if let rest = try? pipe.fileHandleForReading.readToEnd(), !rest.isEmpty { self?.append(String(decoding: rest, as: UTF8.self)) }
-                self?.finish(status: status, process: process)
-            }
-        }
-        do {
-            try process.run()
-            self.process = process
-        } catch {
-            summary.stringValue = L("起動できませんでした")
-            append(error.localizedDescription + "\n")
-        }
+        let spec = ProcessSpec(title: L("テスト: \(framework.name)"), path: "/bin/zsh", arguments: ["-lc", command], directory: root, environment: environment,
+                               kind: .user, errors: .merged, captures: false)
+        var decoder = UTF8Stream()
+        var started: ManagedProcess?
+        started = ProcessCenter.shared.start(spec, onOutput: { [weak self] _, data in
+            guard let self, started === self.process else { return }
+            self.append(decoder.take(data))
+        }, onFinish: { [weak self] result in
+            guard let self, let process = started, process === self.process else { return }
+            self.append(decoder.finish())
+            self.finish(result.end)
+        })
+        process = started
     }
 
     private func append(_ text: String) {
@@ -172,9 +155,19 @@ final class TestRunnerAddon: NSObject, WindowAddon, CommandProviding, NSTableVie
         if atEnd { output.scrollToEndOfDocument(nil) }
     }
 
-    private func finish(status: Int32, process finished: Process?) {
-        guard let finished, finished === process else { return }
+    private func finish(_ end: ProcessEnd) {
         process = nil
+        switch end {
+        case .failed(let reason):
+            summary.stringValue = L("起動できませんでした")
+            return append(reason + "\n")
+        case .stopped, .stuck:
+            summary.stringValue = end.title
+            summary.textColor = .secondaryLabelColor
+            return
+        default: break
+        }
+        let status = end.status
         guard let root else { return }
         failures = TestOutput.failures(in: buffer, root: root)
         table.reloadData()
@@ -202,7 +195,7 @@ final class TestRunnerAddon: NSObject, WindowAddon, CommandProviding, NSTableVie
     private func stopProcess() {
         guard let process else { return }
         self.process = nil
-        if process.isRunning { process.terminate() }
+        process.stop()
     }
 
     private func open(_ failure: TestFailure) {

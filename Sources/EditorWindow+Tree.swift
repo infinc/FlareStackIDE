@@ -103,6 +103,7 @@ extension EditorWindowController {
 
     func showError(_ error: Error) {
         guard let window else { return }
+        if let conflict = error as? SaveConflict { return resolve(conflict) }
         Toasts.record("エラー", error.localizedDescription, failed: true)
         let alert = NSAlert(error: error)
         alert.addButton(withTitle: "ログを開く")
@@ -186,18 +187,31 @@ extension EditorWindowController {
     }
 
     func reopenTabs(_ map: (URL) -> URL?) {
-        let order = fileTabs.stack.arrangedSubviews.compactMap { view in tabs.first { $0.value === view }?.key }
+        let order = openURLs
+        let titles = tabs.mapValues(\.title)
         let selected = selectedURL
-        order.forEach { tabs[$0]?.removeFromSuperview() }
+        let held = buffers
+        keepView()
+        for buffer in documents.all {
+            guard let target = map(buffer.url) else { continue }
+            if target != buffer.url { documents.move(buffer, to: target) }
+            if !buffer.dirty, buffer.editable, buffer.changedOnDisk { buffer.reloadFromDisk() }
+        }
+        tabs.values.forEach { $0.removeFromSuperview() }
         tabs = [:]
         buffers = [:]
         current = nil
         splitPanes.forEach { $0.remap(map) }
-        let reopened = order.compactMap(map)
-        reopened.forEach { open($0) }
-        if let selected, let target = map(selected) {
-            open(target)
-        } else if reopened.isEmpty {
+        let reopened = order.filter { $0.isFileURL && map($0) != nil }.compactMap { held[$0] }
+        reopened.forEach { buffers[$0.url] = $0 }
+        for (url, title) in order.compactMap({ url in url.isFileURL ? held[url].flatMap { map(url) == nil ? nil : ($0.url, $0.url.lastPathComponent) } : (url, titles[url] ?? "") }) {
+            addTab(for: url, title: title)
+        }
+        if let selected, !selected.isFileURL || map(selected) != nil {
+            open(held[selected]?.url ?? selected)
+        } else if let last = reopened.last {
+            open(last.url)
+        } else {
             showEmpty()
         }
     }

@@ -78,6 +78,8 @@ enum RemoteSSH {
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return (-1, error.localizedDescription) }
+        _ = ProcessCenter.shared.track("Remote SSH: " + (executable as NSString).lastPathComponent, pid: process.processIdentifier,
+                                       command: ([executable] + arguments).joined(separator: " "))
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))

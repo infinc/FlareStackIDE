@@ -158,13 +158,12 @@ final class FixedLineHeights: NSObject, NSLayoutManagerDelegate {
         return value
     }
 
-    private let hidden = NSMapTable<NSTextStorage, HiddenRanges>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+    private let hidden = NSMapTable<NSTextView, HiddenRanges>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
 
     func setHidden(_ ranges: [NSRange], for textView: NSTextView, invalidating: Bool = true) {
-        guard let storage = textView.textStorage else { return }
-        let old = hidden.object(forKey: storage)?.ranges ?? []
+        let old = hidden.object(forKey: textView)?.ranges ?? []
         guard old != ranges else { return }
-        if ranges.isEmpty { hidden.removeObject(forKey: storage) } else { hidden.setObject(HiddenRanges(ranges), forKey: storage) }
+        if ranges.isEmpty { hidden.removeObject(forKey: textView) } else { hidden.setObject(HiddenRanges(ranges), forKey: textView) }
         if invalidating { invalidate(old + ranges, in: textView) }
     }
 
@@ -181,7 +180,7 @@ final class FixedLineHeights: NSObject, NSLayoutManagerDelegate {
     }
 
     private func hidden(in layoutManager: NSLayoutManager) -> HiddenRanges? {
-        layoutManager.textStorage.flatMap { hidden.object(forKey: $0) }
+        layoutManager.firstTextView.flatMap { hidden.object(forKey: $0) }
     }
 
     func layoutManager(_ layoutManager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
@@ -479,7 +478,7 @@ enum CodeView {
         scroll.hasHorizontalScroller = true
     }
 
-    static func applySettings(_ textView: NSTextView, scroll: NSScrollView) {
+    static func applySettings(_ textView: NSTextView, scroll: NSScrollView, wrap: Bool? = nil) {
         textView.font = Settings.font
         let fill = Settings.editorFill
         let translucent = fill.alphaComponent < 1
@@ -490,7 +489,15 @@ enum CodeView {
         textView.insertionPointColor = Settings.foreground
         textView.defaultParagraphStyle = Settings.paragraphStyle
         style(textView)
-        let wrap = Settings.wrapLines
+        layoutWrap(textView, scroll: scroll, wrap ?? Settings.wrapLines)
+    }
+
+    static func setWrap(_ textView: NSTextView, scroll: NSScrollView, _ wrap: Bool) {
+        guard textView.textContainer?.widthTracksTextView != wrap else { return }
+        layoutWrap(textView, scroll: scroll, wrap)
+    }
+
+    private static func layoutWrap(_ textView: NSTextView, scroll: NSScrollView, _ wrap: Bool) {
         textView.isHorizontallyResizable = !wrap
         textView.textContainer?.widthTracksTextView = wrap
         scroll.hasHorizontalScroller = !wrap
@@ -502,27 +509,6 @@ enum CodeView {
             textView.autoresizingMask = []
             textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         }
-    }
-
-    static func replace(_ textView: NSTextView, with text: String) {
-        guard let storage = textView.textStorage else { return }
-        let old = storage.string as NSString, new = text as NSString
-        var head = 0
-        let limit = min(old.length, new.length)
-        while head < limit, old.character(at: head) == new.character(at: head) { head += 1 }
-        var tail = 0
-        while tail < limit - head, old.character(at: old.length - 1 - tail) == new.character(at: new.length - 1 - tail) { tail += 1 }
-        let range = NSRange(location: head, length: old.length - head - tail)
-        let inserted = new.substring(with: NSRange(location: head, length: new.length - head - tail))
-        let selection = textView.selectedRange()
-        let delta = (inserted as NSString).length - range.length
-        let shift = { (i: Int) in i >= NSMaxRange(range) ? i + delta : min(i, head + (inserted as NSString).length) }
-        storage.beginEditing()
-        storage.replaceCharacters(in: range, with: NSAttributedString(string: inserted, attributes: textView.typingAttributes))
-        storage.endEditing()
-        let start = shift(selection.location), end = shift(NSMaxRange(selection))
-        textView.setSelectedRange(NSRange(location: start, length: max(end - start, 0)))
-        textView.undoManager?.removeAllActions()
     }
 
     static func replaceLayoutManager(_ textView: NSTextView, with layout: NSLayoutManager) {
@@ -590,11 +576,18 @@ enum CodeView {
         NotificationCenter.default.addObserver(observer, selector: selector, name: NSView.boundsDidChangeNotification, object: scroll.contentView)
     }
 
+    static var attributes: [NSAttributedString.Key: Any] {
+        [.font: Settings.font, .foregroundColor: Settings.foreground, .paragraphStyle: Settings.paragraphStyle]
+    }
+
     static func style(_ textView: NSTextView) {
         guard let storage = textView.textStorage else { return }
-        let attrs: [NSAttributedString.Key: Any] = [.font: Settings.font, .foregroundColor: Settings.foreground,
-                                                    .paragraphStyle: Settings.paragraphStyle]
-        storage.setAttributes(attrs, range: NSRange(location: 0, length: storage.length))
+        let attrs = attributes, whole = NSRange(location: 0, length: storage.length)
+        if whole.length > 0 {
+            var range = NSRange()
+            let now = storage.attributes(at: 0, longestEffectiveRange: &range, in: whole)
+            if range != whole || !(now as NSDictionary).isEqual(to: attrs) { storage.setAttributes(attrs, range: whole) }
+        }
         textView.typingAttributes = attrs
     }
 }
@@ -603,6 +596,8 @@ final class SplitPane: NSView, NSTextViewDelegate {
     var onEmpty: (() -> Void)?
     var onChange: (() -> Void)?
     var onMoveLeft: ((URL) -> Void)?
+    var onError: ((Error) -> Void)?
+    var isHeldElsewhere: ((Buffer) -> Bool)?
     var baseDirectory: (() -> URL?)?
     var tabColor: ((URL) -> NSColor?)?
     private let scroll = CodeScrollView.make()
@@ -611,7 +606,10 @@ final class SplitPane: NSView, NSTextViewDelegate {
     private(set) lazy var addons = TextAddons(code: self)
     private var tabs: [URL: TabItemView] = [:]
     private(set) var buffers: [URL: Buffer] = [:]
-    private var current: Buffer?
+    private(set) var current: Buffer?
+    private let blank = NSTextStorage()
+    private let views = ViewStates()
+    private var seenRevision = 0
     private var highlighter: Highlighter?
     private var recolorWork: DispatchWorkItem?
     private let barHost = NSView()
@@ -668,10 +666,17 @@ final class SplitPane: NSView, NSTextViewDelegate {
 
     func contains(_ url: URL) -> Bool { tabs[url] != nil }
 
+    func holds(_ buffer: Buffer) -> Bool { buffers.values.contains { $0 === buffer } }
+
+    private func keepView() {
+        if let current { views[current] = CodeView.viewState(textView) }
+    }
+
+    func undoManager(for view: NSTextView) -> UndoManager? { current?.undo }
+
     func colorTabs() { tabs.forEach { $0.value.tint = tabColor?($0.key) } }
 
-    func open(_ buffer: Buffer) {
-        storeCurrent()
+    private func addTab(_ buffer: Buffer) {
         let url = buffer.url
         buffers[url] = buffer
         if tabs[url] == nil {
@@ -689,21 +694,38 @@ final class SplitPane: NSView, NSTextViewDelegate {
             tabs[url] = tab
             strip.stack.addArrangedSubview(tab)
         }
+    }
+
+    func add(_ buffer: Buffer, view: ViewState?) {
+        views[buffer] = view
+        addTab(buffer)
+    }
+
+    func savedView(_ buffer: Buffer) -> ViewState? {
+        if buffer === current { keepView() }
+        return views[buffer]
+    }
+
+    func open(_ buffer: Buffer) {
+        keepView()
+        let url = buffer.url
+        addTab(buffer)
         tabs.forEach { $0.value.selected = $0.key == url }
         if let tab = tabs[url] { strip.reveal(tab) }
         current = buffer
+        buffer.attach(self)
+        CodeView.attach(textView, to: buffer.storage)
+        seenRevision = buffer.revision
         syncAddons()
-        textView.string = buffer.text
-        textView.applyEditorConfig(for: url)
+        addons.each { $0.storageChanged() }
+        applyScoped()
         CodeView.style(textView)
         textView.isEditable = buffer.editable
         highlighter = buffer.editable ? PluginStore.makeHighlighter(for: url) : nil
         recolor()
         addons.each { $0.fileOpened() }
         attachExtension()
-        textView.undoManager?.removeAllActions()
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.scrollToBeginningOfDocument(nil)
+        CodeView.restore(views[buffer], in: textView)
         window?.makeFirstResponder(textView)
         if LargeFile.isLimited(url) { LargeFile.notify(url, in: window) }
     }
@@ -717,7 +739,6 @@ final class SplitPane: NSView, NSTextViewDelegate {
 
     @objc private func largeFileAllowed(_ notification: Notification) {
         guard let current, current.url.standardizedFileURL == notification.object as? URL else { return }
-        storeCurrent()
         syncAddons()
         textView.isEditable = current.editable
         highlighter = current.editable ? PluginStore.makeHighlighter(for: current.url) : nil
@@ -733,7 +754,7 @@ final class SplitPane: NSView, NSTextViewDelegate {
 
     func take(_ url: URL) -> Buffer? {
         guard let buffer = buffers[url] else { return nil }
-        storeCurrent()
+        keepView()
         remove(url)
         return buffer
     }
@@ -744,6 +765,9 @@ final class SplitPane: NSView, NSTextViewDelegate {
         left.target = self
         left.representedObject = url
         menu.addItem(left)
+        let beside = NSMenuItem(title: "同じファイルを並べて開く", action: #selector(EditorWindowController.openBesideItem(_:)), keyEquivalent: "")
+        beside.representedObject = url
+        menu.addItem(beside)
         if (window?.windowController as? EditorWindowController)?.canAddPane == true {
             let split = NSMenuItem(title: "新しい分割で開く", action: #selector(newSplitItem(_:)), keyEquivalent: "")
             split.target = self
@@ -769,17 +793,25 @@ final class SplitPane: NSView, NSTextViewDelegate {
     }
 
     private func close(_ url: URL) {
-        if current?.url == url { storeCurrent() }
-        if let buffer = buffers[url], buffer.dirty, buffer.editable {
-            do {
-                try buffer.save()
-            } catch {
-                if let window { NSAlert(error: error).beginSheetModal(for: window) }
-                return
-            }
-        }
+        if let error = saveBeforeClosing([url]) { onError?(error); return }
         remove(url)
         onChange?()
+    }
+
+    private func saveBeforeClosing(_ urls: [URL]) -> Error? {
+        for url in urls {
+            guard let buffer = buffers[url], buffer.dirty, buffer.editable, isHeldElsewhere?(buffer) != true else { continue }
+            do { try buffer.save() } catch { return error }
+        }
+        return nil
+    }
+
+    private func clear() {
+        current = nil
+        CodeView.attach(textView, to: blank)
+        textView.isEditable = false
+        addons.each { $0.storageChanged() }
+        detachExtension()
     }
 
     private func remove(_ url: URL) {
@@ -796,77 +828,42 @@ final class SplitPane: NSView, NSTextViewDelegate {
            let buffer = buffers[next] {
             open(buffer)
         } else {
-            detachExtension()
+            clear()
             onEmpty?()
         }
     }
 
     @objc func closeAll() {
-        if let error = saveAll() {
-            if let window { NSAlert(error: error).beginSheetModal(for: window) }
-            return
-        }
+        if let error = saveBeforeClosing(urls) { onError?(error); return }
         tabs.values.forEach { $0.removeFromSuperview() }
         tabs = [:]
         buffers = [:]
-        current = nil
-        detachExtension()
+        clear()
         onChange?()
         onEmpty?()
     }
 
     func remap(_ map: (URL) -> URL?) {
-        storeCurrent()
         let order = urls
-        let selected = current?.url
+        let held = buffers
+        let selected = current
+        keepView()
         tabs.values.forEach { $0.removeFromSuperview() }
         tabs = [:]
         buffers = [:]
-        current = nil
-        let reopened = order.compactMap(map)
-        reopened.forEach { open(Buffer(url: $0)) }
-        if let selected, let target = map(selected), let buffer = buffers[target] { open(buffer) }
-        if reopened.isEmpty { onEmpty?() }
+        let kept = order.filter { map($0) != nil }.compactMap { held[$0] }
+        kept.forEach(addTab)
+        if let next = kept.first(where: { $0 === selected }) ?? kept.last { return open(next) }
+        clear()
+        onEmpty?()
     }
 
-    private func storeCurrent() {
-        guard let current, current.editable else { return }
-        current.text = textView.string
-    }
-
-    func reloadExternal(_ changed: (URL) -> Bool) {
-        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) && buffer.changedOnDisk {
-            guard let text = buffer.diskText() else { continue }
-            if buffer === current {
-                guard text != textView.string, !textView.hasMarkedText() else { continue }
-                addons.each { $0.dismiss() }
-                CodeView.replace(textView, with: text)
-                buffer.text = text
-                addons.each { $0.textChanged() }
-                recolor()
-                ext?.update(text: text)
-            } else {
-                buffer.text = text
-            }
-        }
-    }
-
-    @discardableResult
-    func saveAll() -> Error? {
-        storeCurrent()
-        for buffer in buffers.values where buffer.dirty && buffer.editable {
-            do {
-                try buffer.save()
-            } catch {
-                return error
-            }
-        }
-        return nil
-    }
+    func applyScoped() { textView.applyScoped(for: current?.url, root: projectDirectory, scroll: scroll) }
 
     func applySettings() {
         strip.paint(.midTab)
-        CodeView.applySettings(textView, scroll: scroll)
+        CodeView.applySettings(textView, scroll: scroll, wrap: ScopedSettings.value(ScopedSettings.wrap, file: current?.url, root: projectDirectory))
+        applyScoped()
         recolor()
         ext?.applySettings()
         if ext?.floating == true { layoutExtensionBar() }
@@ -875,7 +872,6 @@ final class SplitPane: NSView, NSTextViewDelegate {
     func applyPlugins() {
         syncAddons()
         if let current {
-            storeCurrent()
             highlighter = current.editable ? PluginStore.makeHighlighter(for: current.url) : nil
             recolor()
             attachExtension()
@@ -991,11 +987,11 @@ final class SplitPane: NSView, NSTextViewDelegate {
         }
     }
 
-    private func scheduleRecolor() {
+    private func scheduleRecolor(after delay: TimeInterval = 0.12) {
         recolorWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.recolorLater() }
         recolorWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     @objc private func scrolled() {
@@ -1003,7 +999,11 @@ final class SplitPane: NSView, NSTextViewDelegate {
         scheduleRecolor()
     }
 
-    func detachAddons() { addons.detachAll() }
+    func detachAddons() {
+        addons.detachAll()
+        current = nil
+        CodeView.attach(textView, to: blank)
+    }
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
         guard let text else { return true }
@@ -1015,35 +1015,34 @@ final class SplitPane: NSView, NSTextViewDelegate {
     func textViewDidChangeSelection(_ notification: Notification) { addons.each { $0.selectionChanged() } }
 
     func textDidChange(_ notification: Notification) {
+        guard let current else { return }
+        contentChanged()
+        current.touch(origin: self)
+    }
+
+    private func contentChanged(idle: Bool = false) {
+        if let current { seenRevision = current.revision }
         addons.each { $0.textChanged() }
-        if highlighter != nil { scheduleRecolor() }
-        guard let current, current.editable else { return }
-        if let ext, (ext as? ScriptExtension)?.needsText != false { ext.update(text: textView.string) }
-        if Settings.autosaveImmediate {
-            current.scheduleSave(prepare: { [weak self, weak current] in
-                if let self, let current, self.current === current { self.storeCurrent() }
-            }) { [weak self] in self?.onChange?() }
-        } else {
-            current.dirty = true
-        }
-        onChange?()
+        if highlighter != nil { scheduleRecolor(after: idle ? 0.3 : 0.12) }
+        if current?.editable == true, let ext, (ext as? ScriptExtension)?.needsText != false { ext.update(text: textView.string) }
+    }
+}
+
+extension SplitPane: BufferViewing {
+    var bufferTextView: NSTextView { textView }
+
+    func bufferEditedElsewhere(_ buffer: Buffer) {
+        guard buffer === current, seenRevision != buffer.revision else { return }
+        textView.extraCarets = []
+        contentChanged(idle: true)
     }
 }
 
 extension SplitPane: TabClosing {
     func closeTabs(keeping kept: Set<URL>) {
         guard !kept.isEmpty else { return closeAll() }
-        storeCurrent()
         let closing = urls.filter { !kept.contains($0) }
-        for url in closing {
-            guard let buffer = buffers[url], buffer.dirty, buffer.editable else { continue }
-            do {
-                try buffer.save()
-            } catch {
-                if let window { NSAlert(error: error).beginSheetModal(for: window) }
-                return
-            }
-        }
+        if let error = saveBeforeClosing(closing) { onError?(error); return }
         closing.forEach(remove)
         onChange?()
     }
@@ -1056,7 +1055,6 @@ extension SplitPane: CodeEditing {
     var projectDirectory: URL? { baseDirectory?() }
 
     var openTexts: [(url: URL, text: String)] {
-        storeCurrent()
         return buffers.values.filter { $0.editable }.map { ($0.url, $0.text) }
     }
 

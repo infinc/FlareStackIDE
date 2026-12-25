@@ -51,14 +51,19 @@ func searchTests() {
         let plan = ProjectSearch.replacements("foo", with: "bar", in: base, options: .init(regex: false, caseSensitive: true))
         check(plan.count, 2, "2つのファイルが対象")
         try "foo edited\n".write(to: b, atomically: true, encoding: .utf8)
-        let applied = try ProjectSearch.apply(plan)
-        check(try read(a), "bar 1\n", "変わっていないファイルは置換する")
-        check(try read(b), "foo edited\n", "検索の後に変わったファイルは上書きしない")
-        check(applied.skipped.map(\.lastPathComponent), ["b.txt"], "飛ばしたファイルを返す")
-
+        var edit = EditPlan(title: "置換")
+        for item in plan { try edit.add(item.url, original: item.original, text: item.text, format: item.format, count: item.count) }
+        do { try edit.transaction.run(); check(false, "検索の後に変わったファイルがあれば止める") } catch {
+            check(error.localizedDescription.contains(b.lastPathComponent), "変わったファイルを知らせる")
+        }
+        check(try [read(a), read(b)], ["foo 1\n", "foo edited\n"], "1つでも変わっていれば何も書かない")
+        try "foo 2\n".write(to: b, atomically: true, encoding: .utf8)
+        let transaction = edit.transaction
+        try transaction.run()
+        check(try [read(a), read(b)], ["bar 1\n", "bar 2\n"], "置換する")
         try "bar 1 edited\n".write(to: a, atomically: true, encoding: .utf8)
-        let skipped = try ProjectSearch.restore(applied)
-        check(try read(a), "bar 1 edited\n", "置換の後に変わったファイルは戻さない")
-        check(skipped.map(\.lastPathComponent), ["a.txt"], "戻さなかったファイルを返す")
+        do { try transaction.inverse().run(); check(false, "置換の後に変わったら戻さない") } catch { check(true) }
+        check(try [read(a), read(b)], ["bar 1 edited\n", "bar 2\n"], "半端に戻さない")
+        transaction.discard()
     }
 }

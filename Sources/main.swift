@@ -29,9 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         TabItemView.droppedOutside = { [weak self] tab, point in
             guard let url = tab.url, let editor = tab.window?.windowController as? EditorWindowController else { return }
             let inside = tab.window?.frame.contains(point) == true
-            if inside {
-                if !editor.allSplitURLs.contains(url) { editor.openInNewSplit(url) }
-            } else if NativePlugins.active.contains(where: { $0.opensFiles }) {
+            if inside { return }
+            if NativePlugins.active.contains(where: { $0.opensFiles }) {
                 if let error = editor.saveAll() { return editor.showError(error) }
                 editor.closeTab(url)
                 self?.openLight(url)
@@ -79,6 +78,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WelcomeDelegate {
         updateButton?.isHidden = update.latest == nil
         updateButton?.isEnabled = !update.installing
         updateButton?.toolTip = update.installing ? "インストール中…" : "アップデート"
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let center = ProcessCenter.shared
+        if !center.criticalTitles.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "アップデートを置き換えています"
+            alert.informativeText = "途中で終了すると、アップデートが完了しません。終わるまで待ちますか？"
+            alert.addButton(withTitle: "終わるまで待つ")
+            alert.addButton(withTitle: "今すぐ終了")
+            alert.addButton(withTitle: "キャンセル")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                center.whenIdle([.critical]) { center.quit { sender.reply(toApplicationShouldTerminate: true) } }
+                return .terminateLater
+            case .alertSecondButtonReturn: break
+            default: return .terminateCancel
+            }
+        }
+        guard center.needsQuitWait else { return .terminateNow }
+        center.quit { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -449,8 +470,18 @@ func buildMainMenu() -> NSMenu {
     viewMenu.addItem(withTitle: "シンボルへ移動…", action: #selector(EditorWindowController.showSymbolSearch(_:)), keyEquivalent: "t")
     viewMenu.addItem(.separator())
     viewMenu.addItem(withTitle: "分割を上下 / 左右に切り替え", action: #selector(EditorWindowController.toggleSplitOrientation(_:)), keyEquivalent: "")
+    for (title, action) in [("右に分割", #selector(EditorWindowController.splitRight(_:))), ("下に分割", #selector(EditorWindowController.splitDown(_:))),
+                            ("次の画面へ移動", #selector(EditorWindowController.focusNextPane(_:))),
+                            ("左の画面へ移動", #selector(EditorWindowController.focusPaneLeft(_:))),
+                            ("右の画面へ移動", #selector(EditorWindowController.focusPaneRight(_:))),
+                            ("上の画面へ移動", #selector(EditorWindowController.focusPaneUp(_:))),
+                            ("下の画面へ移動", #selector(EditorWindowController.focusPaneDown(_:)))] {
+        viewMenu.addItem(withTitle: title, action: action, keyEquivalent: "")
+    }
+    viewMenu.addItem(withTitle: "同じファイルを並べて開く", action: #selector(EditorWindowController.openBesideItem(_:)), keyEquivalent: "")
     viewMenu.addItem(withTitle: "今のファイルを新しい分割で開く", action: #selector(EditorWindowController.splitCurrentFile(_:)), keyEquivalent: "")
     viewMenu.addItem(withTitle: "分割の幅をそろえる", action: #selector(EditorWindowController.evenSplits(_:)), keyEquivalent: "")
+    viewMenu.addItem(withTitle: "プロセスの一覧…", action: #selector(ProcessOpener.showClicked(_:)), keyEquivalent: "").target = ProcessListView.opener
     viewMenu.addItem(.separator())
     Zoom.addItems(to: viewMenu)
     viewMenu.addItem(.separator())

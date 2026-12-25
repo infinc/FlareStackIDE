@@ -125,7 +125,7 @@ final class HairlineView: NSView {
     }
 }
 
-final class BorderSplitView: NSSplitView {
+class BorderSplitView: NSSplitView {
     override var dividerColor: NSColor { Settings.borderColor }
 
     override func drawDivider(in rect: NSRect) {
@@ -309,6 +309,7 @@ final class EditorSettingsMenu: NSObject {
 
     @objc private func autosaveClicked(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? Double else { return }
+        if (value >= 0) != Settings.autosaveEnabled, !SettingImpact.autosave(value >= 0, scope: L("すべてのプロジェクト")) { return }
         if value < 0 {
             Settings.autosaveEnabled = false
         } else {

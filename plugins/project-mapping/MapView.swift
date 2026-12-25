@@ -4,19 +4,33 @@ import AppKit
 #endif
 
 final class MapLabels {
-    private struct Label: Hashable { var text: String; var size: CGFloat; var weight: CGFloat; var color: NSColor; var dark: Bool }
+    private struct Label: Hashable { var text: String; var size: CGFloat; var weight: CGFloat; var color: NSColor; var dark: Bool; var centered: Bool }
+    private var widths: [String: CGFloat] = [:]
     private var labels: [Label: NSAttributedString] = [:]
-    private static let paragraph: NSParagraphStyle = {
+    private static func paragraph(_ alignment: NSTextAlignment) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingMiddle
+        style.alignment = alignment
         return style
-    }()
+    }
+    private static let left = paragraph(.natural), middle = paragraph(.center)
 
-    func draw(_ value: String, _ rect: CGRect, _ color: NSColor, _ size: CGFloat, _ weight: NSFont.Weight, _ dark: Bool) {
-        let key = Label(text: value, size: size, weight: weight.rawValue, color: color, dark: dark)
+    func width(_ value: String, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+        let key = "\(weight.rawValue) \(value)"
+        let unit = widths[key] ?? {
+            if widths.count > 6000 { widths = [:] }
+            let made = (value as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: weight)]).width / 12
+            widths[key] = made
+            return made
+        }()
+        return unit * size * 1.04
+    }
+
+    func draw(_ value: String, _ rect: CGRect, _ color: NSColor, _ size: CGFloat, _ weight: NSFont.Weight, _ dark: Bool, centered: Bool = false) {
+        let key = Label(text: value, size: size, weight: weight.rawValue, color: color, dark: dark, centered: centered)
         let label = labels[key] ?? {
             if labels.count > 6000 { labels = [:] }
-            let made = NSAttributedString(string: value, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: Self.paragraph])
+            let made = NSAttributedString(string: value, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: centered ? Self.middle : Self.left])
             labels[key] = made
             return made
         }()
@@ -29,7 +43,10 @@ struct MapRenderer {
     var scene: MapScene
     var layout: MapLayout
     var curves: [CGRect]
+    var ink: [NSColor]
+    var reach: [String: Int]
     var facts: MapFacts?
+    var tones: [String: NSColor]
     var issues: Set<String>
     var changed: [String: NSColor]
     var matches: Set<String>?
@@ -61,9 +78,17 @@ struct MapRenderer {
                 }
             }
             let active = activeNodes()
-            drawFrames(context, world)
-            drawLinks(context, world, active)
-            drawNodes(context, world, active)
+            if layout.style == .orbit {
+                if !opaque { drawGrid(context, world) }
+                drawOrbits(context, world)
+                drawLinks(context, world, active)
+                drawDiscs(context, world, active)
+                drawTitles(context, world)
+            } else {
+                drawFrames(context, world)
+                drawLinks(context, world, active)
+                drawNodes(context, world, active)
+            }
         }
         return context.makeImage()
     }
@@ -78,7 +103,7 @@ struct MapRenderer {
         }
     }
 
-    private struct Style: Hashable { var kind: DependencyKind; var solid: Bool; var cyclic: Bool; var strong: Bool }
+    private struct Style: Hashable { var kind: DependencyKind; var solid: Bool; var cyclic: Bool; var strong: Bool; var spread: Bool }
 
     private func activeNodes() -> Set<Int>? {
         if let hovered { return [hovered] }
@@ -107,75 +132,217 @@ struct MapRenderer {
         }
     }
 
+    private func drawGrid(_ context: CGContext, _ visible: CGRect) {
+        guard scale > 0.05 else { return }
+        var step: CGFloat = 32
+        while step * scale < 22 { step *= 2 }
+        let size = 1.4 / scale
+        var dots: [CGRect] = [], y = (visible.minY / step).rounded(.down) * step
+        while y < visible.maxY {
+            var x = (visible.minX / step).rounded(.down) * step
+            while x < visible.maxX { dots.append(CGRect(x: x, y: y, width: size, height: size)); x += step }
+            y += step
+        }
+        context.setFillColor(tint.withAlphaComponent(dark ? 0.1 : 0.13).cgColor)
+        context.fill(dots)
+    }
+
+    private func drawOrbits(_ context: CGContext, _ visible: CGRect) {
+        for arc in layout.arcs {
+            let turn = arc.turn, middle: CGFloat = arc.side > 0 ? 0 : .pi
+            context.addArc(center: .zero, radius: arc.radius, startAngle: middle - turn, endAngle: middle + turn, clockwise: false)
+            context.setStrokeColor(tint.withAlphaComponent(0.1).cgColor)
+            context.setLineWidth(1 / scale)
+            context.setLineDash(phase: 0, lengths: [2 / scale, 5 / scale])
+            context.strokePath()
+        }
+        context.setLineDash(phase: 0, lengths: [])
+        for frame in layout.frames where frame.rect.intersects(visible) {
+            let color = frameColor(frame)
+            context.setFillColor(color.withAlphaComponent(frame.depth == 0 ? 0.02 : dark ? 0.07 : 0.06).cgColor)
+            context.fillEllipse(in: frame.rect)
+            context.setStrokeColor(color.withAlphaComponent(frame.depth == 0 ? 0.14 : 0.42).cgColor)
+            context.setLineWidth((frame.depth == 0 ? 1 : 1.3) / max(scale, 0.3))
+            context.strokeEllipse(in: frame.rect)
+        }
+    }
+
+    private func frameColor(_ frame: MapFrame) -> NSColor { frame.depth == 0 ? tint : tones[frame.folder] ?? MapInk.quiet }
+
+    private func drawTitles(_ context: CGContext, _ visible: CGRect) {
+        for frame in layout.frames where frame.depth > 0 && frame.rect.width * scale > 40 && frame.rect.insetBy(dx: -40, dy: -20).intersects(visible) {
+            let size = frame.rect.width * scale > 90 ? max(11, 10 / scale) : max(9, 8 / scale), title = frame.folder == "external:" ? L10n.translate("外部ライブラリ") : frame.title
+            let width = min(labels.width(title, size, .semibold) + size * 1.5, max(frame.rect.width * 0.9, 60 / scale)), height = size * 1.7
+            let rect = CGRect(x: frame.rect.midX - width / 2, y: frame.rect.minY - height / 2, width: width, height: height), color = frameColor(frame)
+            context.addPath(CGPath(roundedRect: rect, cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
+            context.setFillColor((color.blended(withFraction: dark ? 0.72 : 0.82, of: base) ?? base).cgColor)
+            context.fillPath()
+            labels.draw(title, CGRect(x: rect.minX + size * 0.5, y: rect.minY + size * 0.22, width: width - size, height: size * 1.4), color.blended(withFraction: 0.45, of: tint) ?? tint, size, .semibold, dark, centered: true)
+        }
+    }
+
     private func drawLinks(_ context: CGContext, _ visible: CGRect, _ active: Set<Int>?) {
         var groups: [Style: [Int]] = [:]
-        let faint = active != nil || matches != nil
+        let faint = active != nil || matches != nil, round = layout.style == .orbit
         for (k, link) in scene.links.enumerated() {
             let box = curves[k]
             guard box.intersects(visible), max(box.width, box.height) * scale > 5 else { continue }
             let strong = active.map { $0.contains(link.from) || $0.contains(link.to) } ?? false
-            groups[Style(kind: link.kind, solid: link.solid, cyclic: link.cyclic, strong: strong), default: []].append(k)
+            let spread = !strong && reach[scene.nodes[link.from].id] != nil && reach[scene.nodes[link.to].id] != nil
+            groups[Style(kind: link.kind, solid: link.solid, cyclic: link.cyclic, strong: strong, spread: spread), default: []].append(k)
         }
         let total = groups.values.reduce(0) { $0 + $1.count }
-        let detailed = scale > 0.35 && total <= Self.busy
-        context.setShouldAntialias(total <= Self.busy)
-        for (style, items) in groups.sorted(by: { !$0.key.strong && $1.key.strong }) {
+        let detailed = scale > 0.35 && total <= Self.busy, curved = detailed || (round && total <= Self.busy)
+        let rest: CGFloat = !round ? (detailed ? 0.45 : 0.3) : total < 120 ? 0.5 : total < 500 ? 0.28 : 0.16
+        context.setShouldAntialias(round || total <= Self.busy)
+        context.setLineCap(round ? .round : .butt)
+        func order(_ style: Style) -> Int { style.strong ? 2 : style.spread ? 1 : 0 }
+        for (style, items) in groups.sorted(by: { order($0.key) < order($1.key) }) {
             let color = style.cyclic ? NSColor.systemRed : Self.color(style.kind)
-            context.setStrokeColor(color.withAlphaComponent(style.strong ? 0.95 : faint ? 0.08 : (detailed ? 0.45 : 0.3) * (style.solid || detailed ? 1 : 0.6)).cgColor)
-            context.setFillColor(color.withAlphaComponent(style.strong ? 0.95 : faint ? 0.08 : 0.6).cgColor)
+            let quiet: CGFloat = style.spread ? 0.3 : 0.06
+            context.setStrokeColor(color.withAlphaComponent(style.strong ? 0.95 : faint ? quiet : rest * (style.solid || curved ? 1 : 0.6)).cgColor)
+            context.setFillColor(color.withAlphaComponent(style.strong ? 0.95 : faint ? quiet : max(rest, 0.3) + 0.15).cgColor)
             context.setLineWidth((style.strong ? 1.8 : 1) / max(scale, 0.35) * (detailed || scale > 0.35 ? 1 : 0.35 / scale))
-            context.setLineDash(phase: 0, lengths: style.solid ? [] : [5 / max(scale, 0.35), 4 / max(scale, 0.35)])
-            if !detailed, !style.strong {
+            let dashed = !style.solid && (!round || (curved && (style.strong || total < 120)))
+            context.setLineDash(phase: 0, lengths: dashed ? [5 / max(scale, 0.35), 4 / max(scale, 0.35)] : [])
+            if !curved, !style.strong {
                 var points: [CGPoint] = []
                 points.reserveCapacity(items.count * 2)
                 for k in items {
-                    let (a, b, _) = MapLayout.ends(layout.rects[scene.links[k].from], layout.rects[scene.links[k].to])
-                    points.append(a)
-                    points.append(b)
+                    let curve = layout.curve(scene.links[k])
+                    points.append(curve.from)
+                    points.append(curve.to)
                 }
                 context.strokeLineSegments(between: points)
                 continue
             }
-            var used = 0
-            for k in items {
-                let link = scene.links[k]
-                let (a, b, side) = MapLayout.ends(layout.rects[link.from], layout.rects[link.to])
-                context.move(to: a)
-                    let reach = side == 0 ? max(abs(b.y - a.y) * 0.4, 12) * (b.y >= a.y ? 1 : -1) : max(abs(b.x - a.x) * 0.4, 20) * side
-                    context.addCurve(to: b, control1: side == 0 ? CGPoint(x: a.x, y: a.y + reach) : CGPoint(x: a.x + reach, y: a.y),
-                                     control2: side == 0 ? CGPoint(x: b.x, y: b.y - reach) : CGPoint(x: b.x - reach, y: b.y))
-                used += 1
-                if used % 16 == 0 { context.strokePath() }
+            let shapes = items.map { layout.curve(scene.links[$0]) }
+            for (k, curve) in shapes.enumerated() {
+                context.move(to: curve.from)
+                context.addCurve(to: curve.to, control1: curve.a, control2: curve.b)
+                if k % 16 == 15 { context.strokePath() }
             }
             context.strokePath()
-            let size = min(6, 6 * max(1, 0.7 / scale))
-            for k in items {
-                let link = scene.links[k]
-                let (_, b, side) = MapLayout.ends(layout.rects[link.from], layout.rects[link.to])
-                let down: CGFloat = side == 0 ? (b.y <= layout.rects[link.to].midY ? 1 : -1) : 0
-                context.move(to: b)
-                context.addLine(to: CGPoint(x: b.x - side * size - (side == 0 ? size * 0.6 : 0), y: b.y - down * size - (side == 0 ? 0 : size * 0.6)))
-                context.addLine(to: CGPoint(x: b.x - side * size + (side == 0 ? size * 0.6 : 0), y: b.y - down * size + (side == 0 ? 0 : size * 0.6)))
+            guard !round || style.strong || (detailed && total < 500) else { continue }
+            let size = min(6, 6 * max(1, 0.7 / scale)) * (style.strong ? 1.2 : 1)
+            for curve in shapes {
+                let dx = curve.to.x - curve.b.x, dy = curve.to.y - curve.b.y, far = max(hypot(dx, dy), 0.001)
+                let x = dx / far * size, y = dy / far * size
+                context.move(to: curve.to)
+                context.addLine(to: CGPoint(x: curve.to.x - x - y * 0.6, y: curve.to.y - y + x * 0.6))
+                context.addLine(to: CGPoint(x: curve.to.x - x + y * 0.6, y: curve.to.y - y - x * 0.6))
                 context.closePath()
             }
             context.fillPath()
             guard scale > 0.5 else { continue }
-            for k in items where scene.links[k].count > 1 && (scene.nodes[scene.links[k].from].kind == .folder || scene.nodes[scene.links[k].to].kind == .folder) {
-                let (a, b, _) = MapLayout.ends(layout.rects[scene.links[k].from], layout.rects[scene.links[k].to])
-                text("\(scene.links[k].count)", CGRect(x: (a.x + b.x) / 2 - 12, y: (a.y + b.y) / 2 - 7, width: 28, height: 14), color, 10, .semibold)
+            for (k, curve) in zip(items, shapes) where scene.links[k].count > 1 && (style.strong || !faint) && (scene.nodes[scene.links[k].from].kind == .folder || scene.nodes[scene.links[k].to].kind == .folder) {
+                text("\(scene.links[k].count)", CGRect(x: curve.middle.x - 12, y: curve.middle.y - 7, width: 28, height: 14), color, 10, .semibold)
             }
         }
         context.setLineDash(phase: 0, lengths: [])
+        context.setLineCap(.butt)
         context.setShouldAntialias(true)
     }
 
-    private func drawNodes(_ context: CGContext, _ visible: CGRect, _ active: Set<Int>?) {
+    private func near(_ active: Set<Int>?) -> Set<Int> {
         var near = active ?? []
         if let active { for link in scene.links { if active.contains(link.from) { near.insert(link.to) }; if active.contains(link.to) { near.insert(link.from) } } }
-        let detailed = scale > 0.35
+        return near
+    }
+
+    private func drawDiscs(_ context: CGContext, _ visible: CGRect, _ active: Set<Int>?) {
+        var names: [(main: Bool, alpha: CGFloat, title: String, rect: CGRect, color: NSColor, size: CGFloat)] = []
+        let near = near(active), paper = base.withAlphaComponent(1)
+        for (k, node) in scene.nodes.enumerated() where layout.rects[k].insetBy(dx: -40, dy: -24).intersects(visible) {
+            let rect = layout.rects[k], radius = rect.width / 2, center = CGPoint(x: rect.midX, y: rect.midY), color = ink.indices.contains(k) ? ink[k] : MapInk.quiet
+            let chosen = selection.contains(node.id), main = chosen || node.id == focus, hit = reach[node.id]
+            let dim = matches.map { !$0.contains(node.id) } ?? (active != nil && !near.contains(k) && hit == nil)
+            context.setAlpha(dim ? 0.18 : 1)
+            let cyclic = facts?.cyclic[node.id] != nil, unused = facts?.unused.contains(node.id) == true, mark = changed[node.id]
+            let shape = node.kind == .external ? diamond(rect) : node.kind == .folder ? CGPath(roundedRect: rect, cornerWidth: radius * 0.55, cornerHeight: radius * 0.55, transform: nil) : CGPath(ellipseIn: rect, transform: nil)
+            guard radius * scale > 4.5 else {
+                context.setFillColor((cyclic ? .systemRed : color).cgColor)
+                context.addPath(shape)
+                context.fillPath()
+                continue
+            }
+            if main || hovered == k {
+                context.setFillColor(color.withAlphaComponent(0.2).cgColor)
+                context.fillEllipse(in: rect.insetBy(dx: -9, dy: -9))
+            }
+            context.setFillColor((main ? color : color.blended(withFraction: dark ? 0.74 : 0.8, of: paper) ?? paper).cgColor)
+            context.addPath(shape)
+            context.fillPath()
+            let line = max(2, 1.4 / scale)
+            context.setLineWidth(line)
+            context.setStrokeColor(color.withAlphaComponent(node.kind == .file ? 0.3 : 0.9).cgColor)
+            if unused { context.setLineDash(phase: 0, lengths: [4, 3]) }
+            context.addPath(shape)
+            context.strokePath()
+            context.setLineDash(phase: 0, lengths: [])
+            if node.kind == .file, !unused {
+                let users = facts?.users[node.id]?.count ?? 0, uses = facts?.uses[node.id]?.count ?? 0
+                if users > 0 {
+                    context.setLineCap(.round)
+                    context.setStrokeColor(color.cgColor)
+                    context.setLineWidth(line * 1.35)
+                    context.addArc(center: center, radius: radius, startAngle: -.pi / 2, endAngle: -.pi / 2 + 2 * .pi * CGFloat(users) / CGFloat(users + uses), clockwise: false)
+                    context.strokePath()
+                    context.setLineCap(.butt)
+                }
+            }
+            if cyclic || hit != nil {
+                context.setStrokeColor((cyclic ? NSColor.systemRed : .systemOrange).withAlphaComponent(cyclic ? 0.95 : hit == 1 ? 0.9 : 0.45).cgColor)
+                context.setLineWidth(max(1.5, 1.1 / scale))
+                context.strokeEllipse(in: rect.insetBy(dx: -4.5, dy: -4.5))
+            }
+            if radius * scale > 11 {
+                let value = node.kind == .folder ? "\(node.files)" : node.kind == .external ? "" : String(ProjectPath.ext(node.title).lowercased().prefix(5))
+                let size = min(radius * 0.52, 15) * (value.count > 3 ? 0.82 : 1)
+                labels.draw(value, CGRect(x: rect.minX, y: center.y - size * 0.62, width: rect.width, height: size * 1.4), main ? .white : color.blended(withFraction: 0.35, of: tint) ?? color, size, .bold, dark, centered: true)
+            }
+            func dot(_ angle: CGFloat, _ color: NSColor, _ value: String = "") {
+                let size = value.isEmpty ? max(4, 2.6 / scale) : 7, at = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+                context.setFillColor(paper.cgColor)
+                context.fillEllipse(in: CGRect(x: at.x - size - 1.5, y: at.y - size - 1.5, width: size * 2 + 3, height: size * 2 + 3))
+                context.setFillColor(color.cgColor)
+                context.fillEllipse(in: CGRect(x: at.x - size, y: at.y - size, width: size * 2, height: size * 2))
+                if !value.isEmpty { labels.draw(value, CGRect(x: at.x - size, y: at.y - 6.5, width: size * 2, height: 13), .white, 10, .bold, dark, centered: true) }
+            }
+            if let mark { dot(-.pi / 4, mark) }
+            if issues.contains(node.id), scale > 0.4 { dot(-.pi * 3 / 4, .systemOrange, "?") }
+            let named = scale > 0.52 || main || hovered == k || (active != nil && near.contains(k)) || (matches != nil && !dim) || radius * scale > 14 || (node.kind == .folder && radius * scale > 7)
+            if named, !dim || scale > 0.52 {
+                let size = main ? max(11.5, 11 / scale) : max(10, min(9.5 / scale, 34)), wide = main ? max(160, 150 / scale) : scale > 0.52 ? (layout.arcs.isEmpty ? 70 : 86) : 74 / scale
+                let title = node.kind == .file && labels.width(node.title, size, .medium) > wide ? ProjectPath.stem(node.title) : node.title
+                names.append((main, dim ? 0.18 : 1, title, CGRect(x: center.x - wide / 2, y: rect.maxY + 4, width: wide, height: size * 1.4), mark ?? .labelColor, size))
+            }
+        }
+        for name in names.filter({ !$0.main }) + names.filter(\.main) {
+            context.setAlpha(name.alpha)
+            if name.main {
+                let width = min(labels.width(name.title, name.size, .semibold) + 8, name.rect.width)
+                context.setFillColor(paper.withAlphaComponent(0.8).cgColor)
+                context.addPath(CGPath(roundedRect: CGRect(x: name.rect.midX - width / 2, y: name.rect.minY, width: width, height: name.rect.height), cornerWidth: 4, cornerHeight: 4, transform: nil))
+                context.fillPath()
+            }
+            labels.draw(name.title, name.rect, name.color, name.size, name.main ? .semibold : .medium, dark, centered: true)
+        }
+        context.setAlpha(1)
+    }
+
+    private func diamond(_ rect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        path.addLines(between: [CGPoint(x: rect.midX, y: rect.minY - 1), CGPoint(x: rect.maxX + 1, y: rect.midY), CGPoint(x: rect.midX, y: rect.maxY + 1), CGPoint(x: rect.minX - 1, y: rect.midY)])
+        path.closeSubpath()
+        return path
+    }
+
+    private func drawNodes(_ context: CGContext, _ visible: CGRect, _ active: Set<Int>?) {
+        let near = near(active), detailed = scale > 0.35
         for (k, node) in scene.nodes.enumerated() where layout.rects[k].intersects(visible) {
             let rect = layout.rects[k], chosen = selection.contains(node.id)
-            let dim = matches.map { !$0.contains(node.id) } ?? (active != nil && !near.contains(k))
+            let dim = matches.map { !$0.contains(node.id) } ?? (active != nil && !near.contains(k) && reach[node.id] == nil)
             context.setAlpha(dim ? 0.3 : 1)
             let cyclic = facts?.cyclic[node.id] != nil, mark = changed[node.id]
             let fill = chosen ? NSColor.controlAccentColor.blended(withFraction: 0.65, of: base) ?? base : node.id == focus ? NSColor.controlAccentColor.blended(withFraction: 0.82, of: base) ?? base
@@ -193,6 +360,11 @@ struct MapRenderer {
             context.setLineWidth(chosen || cyclic || mark != nil ? 1.6 : 1)
             context.addPath(path)
             context.strokePath()
+            if ink.indices.contains(k) {
+                context.setFillColor(ink[k].cgColor)
+                context.addPath(CGPath(roundedRect: CGRect(x: rect.minX + 4, y: rect.minY + 7, width: 3, height: rect.height - 14), cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
+                context.fillPath()
+            }
             var right = rect.maxX - 8
             func badge(_ value: String, _ color: NSColor) {
                 let width = CGFloat(value.count) * 7 + 4
@@ -205,7 +377,7 @@ struct MapRenderer {
             if facts?.unused.contains(node.id) == true { badge("○", .systemYellow) }
             if cyclic { badge("↻", .systemRed) }
             let prefix = node.kind == .folder ? "▸ " : node.kind == .external ? "◇ " : ""
-            text(prefix + node.title, CGRect(x: rect.minX + 9, y: rect.minY + 6, width: right - rect.minX - 12, height: 17), mark ?? .labelColor, 12, node.kind == .folder ? .medium : .regular)
+            text(prefix + node.title, CGRect(x: rect.minX + 12, y: rect.minY + 6, width: right - rect.minX - 15, height: 17), mark ?? .labelColor, 12, node.kind == .folder ? .medium : .regular)
         }
         context.setAlpha(1)
     }
@@ -221,7 +393,10 @@ final class MapView: NSView {
     var changed: [String: NSColor] = [:] { didSet { needsDisplay = true } }
     var matches: Set<String>? { didSet { needsDisplay = true } }
     var focus: String?
-    private(set) var selection: Set<String> = []
+    var ink: [NSColor] = [] { didSet { needsDisplay = true } }
+    var tones: [String: NSColor] = [:]
+    private var reach: [String: Int] = [:]
+    private(set) var selection: Set<String> = [] { didSet { if oldValue != selection { measureReach() } } }
     private(set) var scale: CGFloat = 1
     private(set) var offset = CGPoint.zero
     private var fitted = false
@@ -258,36 +433,56 @@ final class MapView: NSView {
         self.issues = issues
         selection.formIntersection(scene.nodes.map(\.id))
         hovered = nil
-        curves = scene.links.map { link in
-            let (a, b, _) = MapLayout.ends(layout.rects[link.from], layout.rects[link.to])
-            return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)).insetBy(dx: -8, dy: -8)
-        }
+        curves = scene.links.map { layout.curve($0).box }
+        measureReach()
         if refit || !fitted { fit() }
         setAccessibilityValue("\(scene.nodes.count) 個・\(scene.links.count) 本")
         needsDisplay = true
     }
 
+    private func measureReach() {
+        reach = [:]
+        guard let facts, selection.count == 1, let path = selection.first, !path.hasPrefix("external:") else { return }
+        for (k, level) in MapImpact(path, facts.users, files: facts.files).levels.enumerated() { level.forEach { reach[$0] = k + 1 } }
+        for node in scene.nodes where node.kind == .folder && node.id != path {
+            reach[node.id] = reach.filter { ProjectPath.within($0.key, node.id) }.values.min()
+        }
+    }
+
+    private var whole = false
+
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
-        if !fitted { fit() }
+        if !fitted || whole { fit() }
         needsDisplay = true
     }
+
+    private var stage: CGRect { CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height > 220 ? bounds.height - 44 : bounds.height) }
 
     func fit() {
         guard bounds.width > 40, bounds.height > 40, layout.bounds.width > 0 else { fitted = false; return }
         fitted = true
-        scale = min(1, (bounds.width - 32) / layout.bounds.width, (bounds.height - 32) / layout.bounds.height)
+        defer { whole = true }
+        scale = min(layout.style == .orbit ? 1.25 : 1, (stage.width - 32) / layout.bounds.width, (stage.height - 24) / layout.bounds.height)
         scale = max(scale, 0.03)
-        if let focus, scale < 0.6, let k = scene.nodes.firstIndex(where: { $0.id == focus }), scene.layered {
-            scale = 0.6
+        let least: CGFloat = layout.style == .orbit ? 0.54 : 0.6
+        if let focus, scale < least, let k = scene.nodes.firstIndex(where: { $0.id == focus }), scene.layered {
+            scale = least
             return center(layout.rects[k])
         }
         center(layout.bounds)
     }
 
     private func center(_ rect: CGRect) {
-        offset = CGPoint(x: bounds.midX - rect.midX * scale, y: bounds.midY - rect.midY * scale)
+        whole = false
+        offset = CGPoint(x: stage.midX - rect.midX * scale, y: stage.midY - rect.midY * scale)
         needsDisplay = true
+    }
+
+    func clearSelection() {
+        selection = []
+        needsDisplay = true
+        onSelect?()
     }
 
     func reveal(_ id: String) {
@@ -303,6 +498,7 @@ final class MapView: NSView {
         let next = min(max(scale * factor, 0.03), 3)
         offset = CGPoint(x: point.x - (point.x - offset.x) * next / scale, y: point.y - (point.y - offset.y) * next / scale)
         scale = next
+        whole = false
         needsDisplay = true
     }
 
@@ -317,7 +513,7 @@ final class MapView: NSView {
     private static let queue = DispatchQueue(label: "\(appName).project-mapping.draw", qos: .userInteractive)
 
     private func renderer(_ area: CGRect) -> MapRenderer {
-        MapRenderer(scene: scene, layout: layout, curves: curves, facts: facts, issues: Set(issues.keys), changed: changed, matches: matches, focus: focus, selection: selection, hovered: hovered,
+        MapRenderer(scene: scene, layout: layout, curves: curves, ink: ink, reach: reach, facts: facts, tones: tones, issues: Set(issues.keys), changed: changed, matches: matches, focus: focus, selection: selection, hovered: hovered,
                     tint: ButtonHover.tint(for: self), base: Settings.surfaceColor(.feed) ?? .textBackgroundColor, dark: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
                     scale: scale, world: area, labels: labels)
     }
@@ -334,6 +530,7 @@ final class MapView: NSView {
         renderer.scale = 1
         renderer.selection = []
         renderer.hovered = nil
+        renderer.reach = [:]
         renderer.matches = nil
         renderer.labels = MapLabels()
         let backing = min(2, (Self.exportLimit - 0.5) / max(area.width, area.height))
@@ -377,8 +574,11 @@ final class MapView: NSView {
         if let drawn {
             picture.frame = CGRect(x: drawn.minX * scale + offset.x, y: drawn.minY * scale + offset.y, width: drawn.width * scale, height: drawn.height * scale)
         }
-        let frame = dropFolder.flatMap { folder in layout.frames.first { $0.folder == folder } }
-        target.path = frame.map { CGPath(roundedRect: CGRect(x: $0.rect.minX * scale + offset.x, y: $0.rect.minY * scale + offset.y, width: $0.rect.width * scale, height: $0.rect.height * scale), cornerWidth: 6, cornerHeight: 6, transform: nil) }
+        let drop = dropFolder.flatMap { folder in dragPoint.flatMap { layout.target(folder, at: world($0)) } }
+        target.path = drop.map {
+            let rect = CGRect(x: $0.rect.minX * scale + offset.x, y: $0.rect.minY * scale + offset.y, width: $0.rect.width * scale, height: $0.rect.height * scale)
+            return $0.round ? CGPath(ellipseIn: rect, transform: nil) : CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil)
+        }
         badge.isHidden = dragPoint == nil
         if let dragPoint {
             badge.string = " " + L10n.translate("\(movable().count) 件を移動") + " "
@@ -453,6 +653,7 @@ final class MapView: NSView {
         let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
         offset.x += event.scrollingDeltaX * step
         offset.y += event.scrollingDeltaY * step
+        whole = false
         needsDisplay = true
     }
 
@@ -466,7 +667,7 @@ final class MapView: NSView {
         let hit = layout.node(at: world(start)).map { scene.nodes[$0] }
         if event.clickCount == 2 {
             if let hit { return hit.kind == .folder ? onToggle?(hit.id) ?? () : onOpen?(hit) ?? () }
-            if !scene.layered, let frame = layout.frames.filter({ CGRect(x: $0.rect.minX, y: $0.rect.minY, width: $0.rect.width, height: MapLayout.head).contains(world(start)) }).max(by: { $0.depth < $1.depth }), !frame.folder.isEmpty, frame.folder != "external:" {
+            if !scene.layered, let frame = layout.frames.filter({ $0.head.contains(world(start)) }).max(by: { $0.depth < $1.depth }), !frame.folder.isEmpty, frame.folder != "external:" {
                 onToggle?(frame.folder)
             }
             return
@@ -497,6 +698,7 @@ final class MapView: NSView {
                 dropFolder = folder.flatMap { Self.accepts($0, movable()) ? $0 : nil }
             } else {
                 offset = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
+                whole = false
             }
             needsDisplay = true
         }

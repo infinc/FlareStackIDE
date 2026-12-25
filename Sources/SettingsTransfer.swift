@@ -7,6 +7,7 @@ final class SettingsTransfer: NSObject {
     private static let formatVersion = 1
     private static let prefixes = [
         "Accent.", "Base.", "BigTab.", "Editor.Background", "Editor.Font", "Editor.Foreground", "Editor.LineSpacing", "Editor.Wrap",
+        "Editor.Languages", "Editor.Indent",
         "Surface.", "Terminal.", "Toast.", "Theme.", "Themes.", "Plugins.AutoUpdate", "Plugins.Category",
         "App.Language", "RefactorOnRename", "CrashReport.Auto", "Plugin.",
     ]
@@ -37,6 +38,7 @@ final class SettingsTransfer: NSObject {
         let defaults: [String: Any]
         let plugins: [String]
         let appVersion: String?
+        var skipped = 0
     }
 
     static func read(_ data: Data) throws -> Imported {
@@ -45,9 +47,19 @@ final class SettingsTransfer: NSObject {
         guard (root["FormatVersion"] as? Int ?? 0) <= formatVersion else {
             throw failure("新しい版の \(appName) で書き出した設定です。\(appName) をアップデートしてください")
         }
-        let defaults = (root["Defaults"] as? [String: Any] ?? [:]).filter { isTransferable($0.key) }
+        let all = root["Defaults"] as? [String: Any] ?? [:]
+        var defaults = all.filter { isTransferable($0.key) }
+        var skipped = all.count - defaults.count
+        if let languages = defaults[ScopedSettings.languagesKey] {
+            var kept: [String: [String: Any]] = [:]
+            for (language, layer) in languages as? [String: [String: Any]] ?? [:] {
+                kept[language] = layer.filter { id, value in ScopedSettings.shared[id]?(value) == true }
+                skipped += layer.count - (kept[language]?.count ?? 0)
+            }
+            defaults[ScopedSettings.languagesKey] = kept
+        }
         let plugins = (root["Plugins"] as? [String] ?? []).filter { $0.range(of: #"^[a-z0-9][a-z0-9_-]*$"#, options: .regularExpression) != nil }
-        return Imported(defaults: defaults, plugins: plugins, appVersion: root["AppVersion"] as? String)
+        return Imported(defaults: defaults, plugins: plugins, appVersion: root["AppVersion"] as? String, skipped: skipped)
     }
 
     static func apply(_ imported: Imported) {
@@ -98,6 +110,7 @@ final class SettingsTransfer: NSObject {
         alert.messageText = "設定を読み込みますか？"
         alert.informativeText = "今の外観・エディタ・プラグインの設定（\(imported.defaults.count) 項目）を、ファイルの内容に置き換えます。"
             + (imported.appVersion.map { "\n書き出した版: v\($0)" } ?? "")
+            + (imported.skipped > 0 ? "\n" + L("使えない項目を \(imported.skipped) 件飛ばします") : "")
         let install = NSButton(checkboxWithTitle: "書き出したときのプラグインもインストールする（\(missing.count) 個）", target: nil, action: nil)
         install.state = missing.isEmpty ? .off : .on
         install.isEnabled = !missing.isEmpty

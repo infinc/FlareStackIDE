@@ -29,43 +29,43 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "ai-agent",
     "name": "AI Agent",
-    "version": "1.2",
+    "version": "1.3",
     "author": "FlareStackIDE",
     "symbol": "sparkles",
     "summary": "AI がプロジェクトを調べて編集案を作り、差分の承認後に反映（Claude API・Ollama・LM Studio）",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["network", "files", "process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "test-runner",
     "name": "Test Runner",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "checkmark.diamond",
     "summary": "pytest・go test・swift test・cargo test・npm test を実行して、失敗した行へ移動",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.17",
+    "version": "1.18",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
     "fileExtensions": [],
     "category": "言語・補完",
     "permissions": ["process", "files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "lines",
@@ -76,7 +76,7 @@
     "summary": "ファイル編集画面の左側に行数を表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "light-editor",
@@ -89,7 +89,7 @@
     "requires": ["lines"],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "web-feed",
@@ -101,7 +101,7 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "interpolate-code",
@@ -112,7 +112,7 @@
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "interpolate-variable",
@@ -123,7 +123,7 @@
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
     "fileExtensions": [],
     "category": "言語・補完",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "file-tab-cleaner",
@@ -134,7 +134,7 @@
     "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "shortcut",
@@ -145,7 +145,7 @@
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
     "fileExtensions": [],
     "category": "実行・ツール",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "terminal-copy",
@@ -170,7 +170,7 @@
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["clipboard"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "scroll-assistant",
@@ -181,7 +181,7 @@
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "snippets",
@@ -192,55 +192,55 @@
     "summary": "トリガーの単語と Tab で定型文を展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "code-folding",
     "name": "Code Folding",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "chevron.down.square",
     "summary": "関数やブロックを折りたたんで隠す",
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "bookmarks",
     "name": "Bookmarks",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "bookmark",
     "summary": "行に印を付けて、一覧やキーで移動",
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "編集",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "git-actions",
     "name": "Git Actions",
-    "version": "1.12",
+    "version": "1.13",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.pull",
     "summary": "ステージ・コミット・push・pull・ブランチ切り替えを GUI で",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "git-blame",
     "name": "Git Blame",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "person.text.rectangle",
     "summary": "カーソル行の作者・日付・コミットを行末に表示",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "picture-video-viewer",
@@ -251,7 +251,7 @@
     "summary": "写真と動画をファイル編集画面で表示",
     "fileExtensions": ["jpg", "jpeg", "png", "gif", "svg", "webp", "bmp", "tif", "tiff", "heic", "ico", "mp4", "m4v", "mov", "avi"],
     "category": "ビューア",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "pdf-viewer",
@@ -262,19 +262,19 @@
     "summary": "PDF をファイル編集画面で表示",
     "fileExtensions": ["pdf"],
     "category": "ビューア",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "multi-cursor",
     "name": "Multi Cursor",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "character.cursor.ibeam",
     "summary": "同じ文字列を検索して、開いているファイルや全てのファイルをまとめて変換",
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "help-me",
@@ -297,7 +297,7 @@
     "summary": "今いる関数やクラスの行を上端に固定",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "color-preview",
@@ -308,7 +308,7 @@
     "summary": "色の図・RGB・16進数で色を作り、値をコピー",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "csv-viewer",
@@ -320,7 +320,7 @@
     "fileExtensions": ["csv", "tsv"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "emmet",
@@ -331,7 +331,7 @@
     "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "word-highlight",
@@ -354,18 +354,18 @@
     "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "session-restore",
     "name": "Session Restore",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "clock.arrow.circlepath",
     "summary": "終了時に開いていたタブとカーソル位置を次回の起動時に復元",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "scratch-pad",
@@ -376,7 +376,7 @@
     "summary": "左の大タブのメモボタンから保存しない一時的なメモを開く",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "merge-resolver",
@@ -388,7 +388,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process", "files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "diff-viewer",
@@ -400,7 +400,7 @@
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "http-client",
@@ -412,19 +412,31 @@
     "fileExtensions": ["http", "rest"],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 11
+    "apiVersion": 12
+  },
+  {
+    "id": "database-client",
+    "name": "Database Client",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "server.rack",
+    "summary": "PostgreSQL と MySQL に接続して、表の閲覧・編集と SQL の実行",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["files", "network"],
+    "apiVersion": 12
   },
   {
     "id": "lsp-client",
     "name": "LSP Client",
-    "version": "1.12",
+    "version": "1.13",
     "author": "FlareStackIDE",
     "symbol": "brain",
     "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
     "fileExtensions": [],
     "category": "言語・補完",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "hex-viewer",
@@ -435,7 +447,7 @@
     "summary": "テキストとして開けないファイルを16進数で表示",
     "fileExtensions": [],
     "category": "ビューア",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "zen-mode",
@@ -458,7 +470,7 @@
     "summary": "インデントの深さごとに縦の線を引く",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "sqlite-viewer",
@@ -470,7 +482,19 @@
     "fileExtensions": ["sqlite", "sqlite3", "db", "db3", "s3db", "sl3"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 11
+    "apiVersion": 12
+  },
+  {
+    "id": "notebook",
+    "name": "Notebook",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "book.pages",
+    "summary": "Jupyter ノートブック（.ipynb）をセル単位で編集・実行",
+    "fileExtensions": ["ipynb"],
+    "category": "ビューア",
+    "permissions": ["files", "process", "network"],
+    "apiVersion": 12
   },
   {
     "id": "font-preview",
@@ -481,7 +505,7 @@
     "summary": "フォントファイルの見本・文字・グリフを表示",
     "fileExtensions": ["ttf", "otf", "ttc", "otc", "dfont", "woff", "woff2"],
     "category": "ビューア",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "comment-toggle",
@@ -498,14 +522,14 @@
   {
     "id": "project-mapping",
     "name": "Project Mapping",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "point.3.connected.trianglepath.dotted",
-    "summary": "ファイルの依存関係を図で調べ、名前の変更・移動・削除と、画像・Mermaid・レポートの書き出しをする",
+    "summary": "ファイルの依存関係と変更の影響範囲を図で調べ、名前の変更・移動・削除と、画像・Mermaid・レポートの書き出しをする",
     "fileExtensions": [],
     "category": "表示",
     "permissions": ["files", "clipboard"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "outline",
@@ -516,7 +540,7 @@
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "diagram-preview",
@@ -527,7 +551,7 @@
     "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",
     "fileExtensions": ["mmd", "mermaid"],
     "category": "ビューア",
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "html-preview",
@@ -539,7 +563,7 @@
     "fileExtensions": ["html", "htm", "xhtml"],
     "category": "ビューア",
     "permissions": ["network"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "env-editor",
@@ -551,12 +575,12 @@
     "fileExtensions": [],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "debugger",
     "name": "Debugger",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "ladybug",
     "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript / TypeScript は js-debug、Swift / C / Rust などは lldb-dap）",
@@ -564,19 +588,19 @@
     "requires": ["lines"],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "remote-ssh",
     "name": "Remote SSH",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 11
+    "apiVersion": 12
   },
   {
     "id": "word-count",
@@ -600,6 +624,6 @@
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["files", "process", "network", "clipboard"],
-    "apiVersion": 11
+    "apiVersion": 12
   }
 ]
