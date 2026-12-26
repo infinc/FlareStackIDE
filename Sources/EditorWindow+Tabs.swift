@@ -24,15 +24,8 @@ extension EditorWindowController {
     func closeTab(_ url: URL) {
         guard let tab = tabs[url] else { return }
         let index = fileTabs.stack.arrangedSubviews.filter { $0 is TabItemView }.firstIndex(of: tab) ?? 0
-        if selectedURL == url { storeCurrent() }
-        if let buffer = buffers[url], buffer.dirty, buffer.editable {
-            do {
-                try buffer.save()
-            } catch {
-                if let window { NSAlert(error: error).beginSheetModal(for: window) }
-                return
-            }
-        }
+        if selectedURL == url { keepView() }
+        if let error = saveBeforeClosing([url]) { return showError(error) }
         tab.removeFromSuperview()
         tabs[url] = nil
         buffers[url] = nil
@@ -48,9 +41,12 @@ extension EditorWindowController {
         showEmpty()
     }
 
-    func storeCurrent() {
-        guard let current, current.editable else { return }
-        current.text = textView.string
+    func saveBeforeClosing(_ urls: [URL]) -> Error? {
+        for url in urls {
+            guard let buffer = buffers[url], buffer.dirty, buffer.editable, !splitPanes.contains(where: { $0.holds(buffer) }) else { continue }
+            do { try buffer.save() } catch { return error }
+        }
+        return nil
     }
 
     func updateTitle() {
@@ -58,7 +54,7 @@ extension EditorWindowController {
         let base = baseDirectory
         var relative = current.url.path
         if relative.hasPrefix(base.path + "/") { relative.removeFirst(base.path.count + 1) }
-        fileLabel.stringValue = relative.split(separator: "/").joined(separator: " > ")
+        fileLabel.stringValue = relative.split(separator: "/").joined(separator: " > ") + (current.missing ? "（\(L("削除されました"))）" : "")
         updateCloud()
     }
 
@@ -74,10 +70,11 @@ extension EditorWindowController {
 
     func updateCloud() {
         updateFormat()
-        let dirty = buffers.values.contains { $0.dirty } || splitPanes.contains { $0.dirty }
+        let dirty = documents.all.contains { $0.dirty }
         cloudButton.image = Self.cloudImage(dirty ? "icloud.and.arrow.up" : "checkmark.icloud")
-        cloudButton.toolTip = (!dirty ? (Settings.autosaveEnabled ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
+        cloudButton.toolTip = (!dirty ? (autosaveOn ? "自動保存済み" : "保存済み") : "未保存") + "（クリックで保存）"
         cloudButton.setAccessibilityLabel(cloudButton.toolTip)
+        if let place = bigTabPlacement(of: cloudButton) { fitBigTab(cloudButton, place) }
         window?.isDocumentEdited = dirty
         updateSaveLabel(dirty: dirty)
     }
@@ -86,7 +83,7 @@ extension EditorWindowController {
         saveFlash?.cancel()
         if dirty {
             wasDirty = true
-            saveLabel.stringValue = Settings.autosaveEnabled ? "保存中…" : "未保存"
+            saveLabel.stringValue = autosaveOn ? "保存中…" : "未保存"
             saveLabel.textColor = .systemOrange
             saveLabel.isHidden = false
         } else if wasDirty {
@@ -104,27 +101,11 @@ extension EditorWindowController {
 
     @discardableResult
     func saveAll() -> Error? {
-        storeCurrent()
-        if let error = splitPanes.lazy.compactMap({ $0.saveAll() }).first {
-            updateTitle()
-            return error
-        }
-        let dirty = buffers.values.filter { $0.dirty && $0.editable }
-        guard !dirty.isEmpty else {
-            updateTitle()
-            return nil
-        }
-        defer { refreshGit() }
-        for buffer in dirty {
-            do {
-                try buffer.save()
-            } catch {
-                updateTitle()
-                return error
-            }
-        }
+        let dirty = documents.all.contains { $0.dirty && $0.editable }
+        let error = documents.saveAll()
         updateTitle()
-        return nil
+        if dirty { refreshGit() }
+        return error
     }
 
     static func cloudImage(_ symbol: String) -> NSImage {
@@ -133,10 +114,17 @@ extension EditorWindowController {
     }
 
     @objc func autosave() {
-        if let error = saveAll(), let window, window.attachedSheet == nil {
-            NSAlert(error: error).beginSheetModal(for: window)
-        }
+        if let error = saveAll(), window?.attachedSheet == nil { showError(error) }
         refreshGit()
+    }
+
+    @objc func autosaveTick() {
+        guard let error = saveAll(), window?.attachedSheet == nil else { return }
+        guard let conflict = error as? SaveConflict else { return showError(error) }
+        guard !conflict.buffer.conflictShown else { return }
+        conflict.buffer.conflictShown = true
+        Toasts.post("「\(conflict.buffer.url.lastPathComponent)」を自動保存できませんでした", message: conflict.localizedDescription,
+                    actions: [("確認…", { [weak self] in self?.resolve(conflict) })], in: window)
     }
 
     @objc func cloudClicked() {
@@ -148,7 +136,7 @@ extension EditorWindowController {
     @objc func saveDocument(_ sender: Any?) {
         if let focused = window?.firstResponder as? NSTextView, focused.isEditable,
            let url = focused === textView ? current?.url : splitPanes.first(where: { $0.textView === focused })?.fileURL {
-            focused.cleanUpForSave(file: url)
+            focused.cleanUpForSave(file: url, root: projectDirectory)
             if focused === textView { confirmMixedLineEndings() }
         }
         autosave()

@@ -1,7 +1,7 @@
 {
   "id": "git-blame",
   "name": "Git Blame",
-  "version": "1.9",
+  "version": "1.10",
   "author": "FlareStackIDE",
   "symbol": "person.text.rectangle",
   "summary": "カーソル行の作者・日付・コミットを行末に表示",
@@ -12,10 +12,10 @@
   "settings": [
     { "key": "textColor", "title": "文字色", "type": "color" }
   ],
-  "apiVersion": 7,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "e9559a1400d554d3e29b00f6bf04a44d956132c73bf4835a64ef4e9db5249a49",
-    "plugin.dylib": "85f4b5eef764d8df266937f1d9dd7fa66fb35c98d92f8cd8cf664337dbc3ec59",
-    "worker.dylib": "98d8d89aa1f1f4d271dca64f2efb9cd11fe77e236430abae2f49a9b24d5d085b"
+    "README.md": "9d1360be0016bbbe35f4b2e47aac631e18585fc468b2bd4018eaa0ab7599322f",
+    "plugin.dylib": "1f8a8186467afd0154c3aed864b3b91e81fa574228d221ae71b0b0ae06861310",
+    "worker.dylib": "c783190becb3cd32c9bc49abb818ba36b817f1e86cd73fdb5f9c35eeb60437a9"
   }
 }

@@ -6,45 +6,35 @@ enum GitCommand {
     private static let searchPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
         + (ProcessInfo.processInfo.environment["PATH"] ?? "")
 
-    static func run(_ args: [String], in dir: URL, started: ((Process) -> Void)? = nil) -> (ok: Bool, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = args
-        process.currentDirectoryURL = dir
+    static func run(_ args: [String], in dir: URL, started: ((ManagedProcess) -> Void)? = nil) -> (ok: Bool, output: String) {
         var environment = ProcessInfo.processInfo.environment
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_EDITOR"] = "true"
         environment["PATH"] = searchPath
-        process.environment = environment
-        let pipe = Pipe()
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return (false, error.localizedDescription) }
-        started?(process)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        let result = ProcessCenter.shared.run(ProcessSpec(title: "git " + (args.first { !$0.hasPrefix("-") } ?? ""), path: "/usr/bin/git", arguments: args,
+                                                          directory: dir, environment: environment, errors: .merged, quit: .wait), started: started)
+        if case .failed(let reason) = result.end { return (false, reason) }
+        return (result.end.ok, String(decoding: result.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
 final class RunningGit {
     private let lock = NSLock()
-    private var process: Process?
+    private var process: ManagedProcess?
     private(set) var cancelled = false
 
-    func attach(_ process: Process) {
+    func attach(_ process: ManagedProcess) {
         lock.lock()
         defer { lock.unlock() }
         self.process = process
-        if cancelled { process.terminate() }
+        if cancelled { process.stop() }
     }
 
     func cancel() {
         lock.lock()
         defer { lock.unlock() }
         cancelled = true
-        process?.terminate()
+        process?.stop()
     }
 }
 
@@ -936,24 +926,12 @@ struct PullRequest {
 
     static func run(_ args: [String], in dir: URL) -> (ok: Bool, output: String) {
         guard let gh else { return (false, L("gh が見つかりません。ターミナルで brew install gh を実行し、gh auth login でログインしてください。")) }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: gh)
-        process.arguments = args
-        process.currentDirectoryURL = dir
         var environment = ProcessInfo.processInfo.environment
         environment["GH_PROMPT_DISABLED"] = "1"
         environment["NO_COLOR"] = "1"
-        process.environment = environment
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return (false, error.localizedDescription) }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        let errors = err.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let ok = process.terminationStatus == 0
-        return (ok, String(decoding: ok ? data : errors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        let result = ProcessCenter.shared.run(ProcessSpec(title: "gh " + (args.first ?? ""), path: gh, arguments: args, directory: dir, environment: environment, quit: .wait))
+        if case .failed(let reason) = result.end { return (false, reason) }
+        return (result.end.ok, String(decoding: result.end.ok ? result.output : result.errors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     static func list(_ output: String) -> [PullRequest] {

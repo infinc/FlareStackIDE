@@ -1,7 +1,7 @@
 {
   "id": "merge-resolver",
   "name": "Merge Resolver",
-  "version": "1.7",
+  "version": "1.8",
   "author": "FlareStackIDE",
   "symbol": "arrow.triangle.merge",
   "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
@@ -13,9 +13,9 @@
     { "key": "oursColor", "title": "自分の変更の背景色", "type": "color", "default": "#34C759" },
     { "key": "theirsColor", "title": "相手の変更の背景色", "type": "color", "default": "#0A84FF" }
   ],
-  "apiVersion": 7,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "a7d5411aff5f66f7814f663adeec8d579fb829c4fb3953fa6c3ceb7f06afe058",
-    "plugin.dylib": "e13280c54b9050b0c3f88aa57052f12aa834d4bbc387a7cf3ec6b989993f8383"
+    "README.md": "6bd7692c0c4f6890b9031eb8ff598fb6117483c6914267a977466fc2a6b03354",
+    "plugin.dylib": "373a092c48d44a7ec97234eee973c2a6e3db82fc0f9aa6f74b8b379e6f53394d"
   }
 }

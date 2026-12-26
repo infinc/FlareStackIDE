@@ -12,10 +12,18 @@ enum CAPIWatchdog {
 
     static func run(_ plugin: String, _ body: () -> Void) {
         guard !PluginGuard.isDisabled(plugin) else { return }
+        let image = HostAPI.image(plugin)
+        if let image, !HostAPI.enter(image) { return }
+        defer { if let image { HostAPI.leave(image) } }
         let token = begin(plugin)
         body()
         let elapsed = end(token)
         if elapsed > slowLimit { slow(plugin, elapsed) }
+    }
+
+    static func reset(_ plugin: String) {
+        lock.lock(); defer { lock.unlock() }
+        strikes[plugin] = nil
     }
 
     static func strikeCount(_ plugin: String) -> Int {

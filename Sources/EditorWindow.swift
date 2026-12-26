@@ -10,8 +10,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     let root: FileNode
     let outline = TreeOutline()
     private let treeScroll = NSScrollView()
-    let mainSplit = NSSplitView()
-    let rightSplit = NSSplitView()
+    let mainSplit = BorderSplitView()
+    let rightSplit = BorderSplitView()
     let editorScroll = CodeScrollView.make()
     var textView: NSTextView { editorScroll.documentView as! NSTextView }
     let fileLabel = NSTextField(labelWithString: "")
@@ -36,7 +36,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     let leftPane = NSView()
     private let rightColumn = NSView()
     let topFeedHost = NSView()
-    let topFeedLine = NSBox()
+    let topFeedLine = HairlineView()
+    var topFeedLineHeight: NSLayoutConstraint!
     var topFeedHeight: NSLayoutConstraint!
     var pluginFeed: FeedView?
     private let pluginPage = PluginPage()
@@ -58,13 +59,26 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     private var commandPalette: CommandPalette?
     private let settingsMenu = EditorSettingsMenu()
     let fileTabs = TabStrip()
-    let editorSplit = NSSplitView()
-    var splitPane: SplitPane?
+    let editorSplit = PaneSplitView(frame: .zero)
+    let editorPane = NSView()
+    var paneLayout = EditorLayout()
+    var panes: [Int: SplitPane] = [:]
+    var recentPanes: [Int] = []
+    var paneFocus: NSKeyValueObservation?
     var tabs: [URL: TabItemView] = [:]
+    let documents = DocumentStore()
+    let blank = NSTextStorage()
+    let views = ViewStates()
+    var seenRevision = 0
     var buffers: [URL: Buffer] = [:]
     var current: Buffer?
     let cloudButton = NSButton()
     let topButtons = NSStackView()
+    let topMoreButton = NSButton()
+    let leftMoreButton = NSButton()
+    var bigTabItems: [BigTabItem] = []
+    var bigTabHidden: [NSView] = []
+    var bigTabDrag: BigTabDrag?
     private var shiftMonitor: Any?
     private var topDragMonitor: Any?
     private var lastShift: TimeInterval?
@@ -75,8 +89,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     var stripWidth: NSLayoutConstraint!
     private var watcher: FileWatcher?
     private var gitWork: DispatchWorkItem?
-    var upperColumn: NSStackView!
-    var lowerColumn: NSStackView!
+    let upperColumn = NSStackView()
+    let lowerColumn = NSStackView()
     var pluginFeeds: [(feed: NSView, button: ToolStripButton?)] = []
     lazy var textAddons = TextAddons(code: self)
     lazy var windowAddons = WindowAddons(editor: self)
@@ -103,6 +117,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         build()
         restoreFrame()
         NotificationCenter.default.addObserver(self, selector: #selector(applySettings), name: .settingsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(scopedSettingsChanged(_:)), name: .scopedSettingsChanged, object: nil)
+        DispatchQueue.main.async { [weak self] in self?.checkProjectSettings() }
         NotificationCenter.default.addObserver(self, selector: #selector(pluginsChanged(_:)), name: .pluginsChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(largeFileAllowed), name: .largeFileAllowed, object: nil)
         applyPlugins()
@@ -113,13 +129,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             return event
         }
         topDragMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self, self.dragTopButton(event) else { return event }
+            guard let self, self.dragBigTab(event) else { return event }
             return nil
         }
         watcher = FileWatcher(path: baseDirectory.path) { [weak self] changes in
             guard let self else { return }
             if changes.gitOnly, Date() < self.gitQuietUntil { return }
-            if !changes.modified.isEmpty { self.reloadExternal(changes.modified) }
+            if !changes.modified.isEmpty { self.reloadExternal(changes.modified) } else if self.documents.refreshMissing() { self.updateTitle() }
             if changes.rescan || self.treeDiffers(changes.structural) {
                 self.reloadTree()
                 self.refreshGit()
@@ -127,6 +143,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
                 self.scheduleGitRefresh()
             }
         }
+        watchDocuments()
         PluginStore.refreshCatalog(maxAge: 300)
     }
 
@@ -195,33 +212,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         cloudButton.target = self
         cloudButton.action = #selector(cloudClicked)
         cloudButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(cloudButton)
         searchButton.image = Self.cloudImage("magnifyingglass")
         searchButton.isBordered = false
         searchButton.toolTip = "プロジェクト内を検索"
         searchButton.target = self
         searchButton.action = #selector(searchClicked)
         searchButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(searchButton)
         gearButton.image = Self.cloudImage("gearshape")
         gearButton.isBordered = false
         gearButton.toolTip = "エディタ設定"
         gearButton.target = self
         gearButton.action = #selector(gearClicked)
         gearButton.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(gearButton)
         topButtons.orientation = .horizontal
         topButtons.spacing = 8
         topButtons.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(topButtons)
-        for (button, id) in [(cloudButton, "cloud"), (searchButton, "search"), (gearButton, "gear")] {
-            button.removeFromSuperview()
-            button.identifier = NSUserInterfaceItemIdentifier(Self.topPrefix + id)
-            insertTopButton(button)
-        }
-        let topLine = NSBox()
-        topLine.boxType = .separator
-        topLine.translatesAutoresizingMaskIntoConstraints = false
+        let topLine = HairlineView()
 
         strip.translatesAutoresizingMaskIntoConstraints = false
         folderButton = ToolStripButton(symbol: "folder", tip: "ディレクトリ", target: self, action: #selector(toggleTree))
@@ -229,17 +235,25 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         terminalButton = ToolStripButton(symbol: "terminal", tip: "ターミナル", target: self, action: #selector(toggleTerminal))
         gitButton = ToolStripButton(symbol: "arrow.triangle.branch", tip: "Git", target: self, action: #selector(toggleGit))
         folderButton.active = true
-        let groups = Self.ordered(upper: [("folder", folderButton), ("plugin", pluginButton)], lower: [("terminal", terminalButton), ("git", gitButton)])
-        let upper = Self.buttonColumn(groups.upper)
-        let lower = Self.buttonColumn(groups.lower)
-        upperColumn = upper
-        lowerColumn = lower
-        prepareStripButtons()
-        strip.addSubview(upper)
-        strip.addSubview(lower)
-        let stripLine = NSBox()
-        stripLine.boxType = .separator
-        stripLine.translatesAutoresizingMaskIntoConstraints = false
+        let upper = upperColumn, lower = lowerColumn
+        setUpBigTabs()
+        let leftTail = NSStackView(views: [leftMoreButton, lower]), topTail = NSStackView(views: [topMoreButton, topButtons])
+        for stack in [upper, lower, leftTail] {
+            stack.orientation = .vertical
+            stack.spacing = 4
+        }
+        topTail.spacing = 8
+        [upper, leftTail].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            strip.addSubview($0)
+        }
+        topTail.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(topTail)
+        for (button, id) in [(cloudButton, "cloud"), (searchButton, "search"), (gearButton, "gear")] { placeBigTab(button, id: "top." + id, home: .top) }
+        for (button, id, home) in [(folderButton, "folder", BigTabPlacement.upper), (pluginButton, "plugin", .upper), (terminalButton, "terminal", .lower), (gitButton, "git", .lower)] {
+            placeBigTab(button!, id: id, home: home)
+        }
+        let stripLine = HairlineView(vertical: true)
 
         let column = NSTableColumn(identifier: .init("name"))
         outline.addTableColumn(column)
@@ -275,7 +289,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textView.delegate = self
         CodeView.onScroll(editorScroll, self, #selector(editorScrolled))
 
-        let editorPane = NSView()
         barHost.translatesAutoresizingMaskIntoConstraints = false
         barHost.clipsToBounds = true
         bodyHost.translatesAutoresizingMaskIntoConstraints = false
@@ -307,23 +320,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
         rightSplit.isVertical = false
         rightSplit.dividerStyle = .thin
-        editorSplit.isVertical = true
-        editorSplit.dividerStyle = .thin
-        editorSplit.addArrangedSubview(editorPane)
+        arrangePanes()
+        watchPaneFocus()
         rightSplit.addArrangedSubview(editorSplit)
 
         mainSplit.isVertical = true
         mainSplit.dividerStyle = .thin
         topFeedHost.translatesAutoresizingMaskIntoConstraints = false
         topFeedHost.clipsToBounds = true
-        topFeedLine.boxType = .separator
         topFeedLine.isHidden = true
-        topFeedLine.translatesAutoresizingMaskIntoConstraints = false
         rightSplit.translatesAutoresizingMaskIntoConstraints = false
         [topFeedHost, topFeedLine, rightSplit].forEach(rightColumn.addSubview)
         topFeedHeight = topFeedHost.heightAnchor.constraint(equalToConstant: 0)
+        topFeedLineHeight = topFeedLine.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             topFeedHeight,
+            topFeedLineHeight,
             topFeedHost.topAnchor.constraint(equalTo: rightColumn.topAnchor),
             topFeedHost.leadingAnchor.constraint(equalTo: rightColumn.leadingAnchor),
             topFeedHost.trailingAnchor.constraint(equalTo: rightColumn.trailingAnchor),
@@ -345,6 +357,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         let backLeading = back.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Self.trafficLightInset)
         backLeading.identifier = Self.backLeadingID
         stripWidth = strip.widthAnchor.constraint(equalToConstant: Settings.bigTabWidth)
+        let titleTrailing = titleStack.trailingAnchor.constraint(lessThanOrEqualTo: topTail.leadingAnchor, constant: -12)
+        let columnGap = leftTail.topAnchor.constraint(greaterThanOrEqualTo: upper.bottomAnchor, constant: 8)
+        [titleTrailing, columnGap].forEach { $0.priority = .init(499) }
         NSLayoutConstraint.activate([
             topHeight,
             stripWidth,
@@ -355,9 +370,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             back.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             titleStack.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
             titleStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            titleStack.trailingAnchor.constraint(lessThanOrEqualTo: topButtons.leadingAnchor, constant: -12),
-            topButtons.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            topButtons.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            titleTrailing,
+            topTail.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            topTail.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             topLine.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             topLine.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             topLine.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -367,9 +382,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             strip.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             upper.topAnchor.constraint(equalTo: strip.topAnchor, constant: 8),
             upper.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
-            lower.bottomAnchor.constraint(equalTo: strip.bottomAnchor, constant: -8),
-            lower.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
-            lower.topAnchor.constraint(greaterThanOrEqualTo: upper.bottomAnchor, constant: 8),
+            leftTail.bottomAnchor.constraint(equalTo: strip.bottomAnchor, constant: -8),
+            leftTail.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
+            columnGap,
             stripLine.topAnchor.constraint(equalTo: topLine.bottomAnchor),
             stripLine.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             stripLine.leadingAnchor.constraint(equalTo: strip.trailingAnchor),
@@ -384,6 +399,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         ])
 
         window?.contentView = content
+        watchBigTabs(content)
         window?.setContentSize(NSSize(width: 1100, height: 720))
         outline.reloadData()
         outline.expandItem(root)
@@ -421,27 +437,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             width = max(width, outline.indentationPerLevel * CGFloat(outline.level(forRow: row) + 1) + 16 + 5 + text + 24)
         }
         column.width = max(width, treeScroll.contentView.bounds.width - outline.intercellSpacing.width)
-    }
-
-    private static func ordered(upper: [(String, NSView)], lower: [(String, NSView)]) -> (upper: [NSView], lower: [NSView]) {
-        (upper + lower).forEach { $0.1.identifier = NSUserInterfaceItemIdentifier($0.0) }
-        let top = UserDefaults.standard.stringArray(forKey: upperKey) ?? []
-        let bottom = UserDefaults.standard.stringArray(forKey: lowerKey) ?? []
-        let inUpper = upper.filter { !bottom.contains($0.0) } + lower.filter { top.contains($0.0) }
-        let inLower = lower.filter { !top.contains($0.0) } + upper.filter { bottom.contains($0.0) }
-        func sorted(_ items: [(String, NSView)], _ saved: [String]) -> [NSView] {
-            let rank = { (i: Int) in saved.firstIndex(of: items[i].0) ?? saved.count + i }
-            return items.indices.sorted { rank($0) < rank($1) }.map { items[$0].1 }
-        }
-        return (sorted(inUpper, top), sorted(inLower, bottom))
-    }
-
-    private static func buttonColumn(_ buttons: [NSView]) -> NSStackView {
-        let stack = NSStackView(views: buttons)
-        stack.orientation = .vertical
-        stack.spacing = 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
     }
 
     func show(_ view: NSView, in host: NSView) {
@@ -527,15 +522,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textAddons.each(collect)
         splitPanes.forEach { $0.addons.each(collect) }
         list += HostAPI.paletteCommands
-        for button in stripButtons {
-            guard let tip = button.toolTip, !tip.isEmpty else { continue }
-            list.append(PaletteCommand(id: "strip." + tip, title: tip, detail: "アイコン列") { [weak button] in button?.performClick(nil) })
-        }
-        for view in topButtons.arrangedSubviews {
-            func find(_ view: NSView) -> NSButton? { (view as? NSButton) ?? view.subviews.lazy.compactMap(find).first }
-            guard let button = find(view), let tip = button.toolTip ?? view.toolTip, !tip.isEmpty else { continue }
-            list.append(PaletteCommand(id: "top." + tip, title: tip, detail: "上のバー") { [weak button] in button?.performClick(nil) })
-        }
+        list += refactorCommands
+        list += bigTabCommands
         return list + CommandPalette.menuCommands()
     }
 
@@ -549,7 +537,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     func openLocation(_ url: URL, line: Int, column: Int?) {
         if selectedURL != url { open(url) }
         window?.makeKeyAndOrderFront(nil)
-        guard current?.url == url else { return }
+        guard isCurrent(url) else { return }
         let text = textView.codeText
         let range = lineRange(line)
         let end = NSMaxRange(range) - (text.substring(with: range).hasSuffix("\n") ? 1 : 0)
@@ -563,7 +551,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     private func openHit(_ url: URL, line: Int?, query: String) {
         if selectedURL != url { open(url) }
         window?.makeKeyAndOrderFront(nil)
-        guard let line, current?.url == url else { return }
+        guard let line, isCurrent(url) else { return }
         let text = textView.codeText
         let lineRange = self.lineRange(line)
         let found = text.range(of: query, options: .caseInsensitive, range: lineRange)
@@ -641,17 +629,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             openPluginPage(id)
             return
         }
-        if let pane = splitPanes.first(where: { $0.contains(url) }) { return pane.select(url) }
-        storeCurrent()
-        let buffer = buffers[url] ?? Buffer(url: url)
+        if tabs[url] == nil, buffers[url] == nil, let pane = splitPanes.first(where: { $0.contains(url) }) { return pane.select(url) }
+        keepView()
+        let buffer = buffers[url] ?? documents.buffer(for: url)
+        let url = buffer.url
         buffers[url] = buffer
         current = buffer
         selectedURL = url
+        buffer.attach(self)
+        CodeView.attach(textView, to: buffer.storage)
+        seenRevision = buffer.revision
         syncAddons()
+        textAddons.each { $0.storageChanged() }
+        windowAddons.each { $0.storageChanged() }
         addTab(for: url, title: url.lastPathComponent)
         placeholder.isHidden = true
-        textView.string = buffer.text
-        textView.applyEditorConfig(for: url)
+        textView.applyScoped(for: url, root: projectDirectory, scroll: editorScroll)
         styleText()
         textView.isEditable = buffer.editable
         highlighter = buffer.editable ? PluginStore.makeHighlighter(for: url) : nil
@@ -659,17 +652,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textAddons.each { $0.fileOpened() }
         windowAddons.each { $0.fileOpened() }
         attachExtension()
-        textView.undoManager?.removeAllActions()
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.scrollToBeginningOfDocument(nil)
+        CodeView.restore(views[buffer], in: textView)
         window?.makeFirstResponder(textView)
         updateTitle()
         if LargeFile.isLimited(url) { LargeFile.notify(url, in: window) }
     }
 
+    func keepView() {
+        if let current { views[current] = CodeView.viewState(textView) }
+    }
+
+    func undoManager(for view: NSTextView) -> UndoManager? { current?.undo }
+
     @objc private func largeFileAllowed(_ notification: Notification) {
         guard let current, current.url.standardizedFileURL == notification.object as? URL else { return }
-        storeCurrent()
         syncAddons()
         textView.isEditable = current.editable
         highlighter = current.editable ? PluginStore.makeHighlighter(for: current.url) : nil
@@ -692,8 +688,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     private func openPluginPage(_ id: String) {
         guard let info = PluginStore.info(id) else { return }
-        storeCurrent()
+        keepView()
         current = nil
+        CodeView.attach(textView, to: blank)
+        textAddons.each { $0.storageChanged() }
+        windowAddons.each { $0.storageChanged() }
         let url = PluginStore.pageURL(id)
         selectedURL = url
         addTab(for: url, title: info.name)
@@ -790,9 +789,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         selectedURL = nil
         highlighter = nil
         detachExtension()
-        textView.string = ""
+        CodeView.attach(textView, to: blank)
         textView.isEditable = false
         syncAddons()
+        textAddons.each { $0.storageChanged() }
+        windowAddons.each { $0.storageChanged() }
         textAddons.each { $0.fileOpened() }
         windowAddons.each { $0.fileOpened() }
         placeholder.isHidden = false
@@ -806,7 +807,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         guard note.userInfo?[PluginStore.catalogOnlyKey] == nil else { return }
         applyPlugins()
         if let current {
-            storeCurrent()
             highlighter = current.editable ? PluginStore.makeHighlighter(for: current.url) : nil
             recolor()
             attachExtension()
@@ -815,6 +815,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     private func applyPlugins() {
         syncAddons()
+        layoutBigTabs()
         splitPanes.forEach { $0.applyPlugins() }
     }
 
@@ -876,13 +877,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     @objc private func applySettings() {
+        window?.paintTranslucency()
         topBar.paint(.bigTab)
         strip.paint(.bigTab)
         applyAccent()
         topHeight.constant = Settings.bigTabHeight
         stripWidth.constant = focusMode ? 0 : Settings.bigTabWidth
-        stripButtons.forEach { $0.applySize() }
-        CodeView.applySettings(textView, scroll: editorScroll)
+        resizeBigTabs()
+        CodeView.applySettings(textView, scroll: editorScroll, wrap: ScopedSettings.value(ScopedSettings.wrap, file: current?.url, root: projectDirectory))
+        textView.applyScoped(for: current?.url, root: projectDirectory, scroll: editorScroll)
         recolor()
         splitPanes.forEach { $0.applySettings() }
         if let ext {
@@ -891,14 +894,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
             if wasFloating || ext.floating { layoutExtensionBar() }
         }
 
-        autosaveTimer?.invalidate()
-        autosaveTimer = Settings.autosaveEnabled && !Settings.autosaveImmediate
-            ? Timer.scheduledTimer(timeInterval: Settings.autosaveInterval, target: self, selector: #selector(autosave),
-                                   userInfo: nil, repeats: true)
-            : nil
+        startAutosave()
         updateCloud()
 
+        bigTabHidden.removeAll { $0 === gitButton }
         gitButton.isHidden = !Settings.gitEnabled
+        layoutBigTabs()
         if !Settings.gitEnabled, let feed = gitFeed, !feed.isHidden {
             hideBottom(feed)
             gitButton.active = false
@@ -907,47 +908,45 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
     }
 
     func textDidChange(_ notification: Notification) {
+        guard let current else { return }
+        contentChanged()
+        current.touch(origin: self)
+    }
+
+    private func contentChanged() {
+        if let current { seenRevision = current.revision }
         textAddons.each { $0.textChanged() }
         windowAddons.each { $0.textChanged() }
         if let ext, (ext as? ScriptExtension)?.needsText != false { ext.update(text: textView.string) }
         scheduleRecolor()
-        guard let current else { return }
-        if Settings.autosaveImmediate, current.editable {
-            current.scheduleSave(prepare: { [weak self, weak current] in
-                if let self, let current, self.current === current { self.storeCurrent() }
-            }) { [weak self] in
-                self?.updateTitle()
-                self?.scheduleGitRefresh()
-            }
-            updateTitle()
-            return
-        }
-        guard !current.dirty else { return }
-        current.dirty = true
-        updateTitle()
+    }
+
+    func startAutosave() {
+        autosaveTimer?.invalidate()
+        autosaveTimer = autosaveOn && Settings.autosaveInterval > 0
+            ? Timer.scheduledTimer(timeInterval: Settings.autosaveInterval, target: self, selector: #selector(autosaveTick),
+                                   userInfo: nil, repeats: true)
+            : nil
     }
 
     func reloadExternal(_ paths: Set<String>) {
-        let changed = { (url: URL) -> Bool in
-            let real = realpath(url.path, nil).map { ptr in defer { free(ptr) }; return String(cString: ptr) }
-            return paths.contains(url.standardizedFileURL.path) || real.map(paths.contains) == true
+        checkProjectSettings()
+        for buffer in documents.all where buffer.editable && !buffer.dirty {
+            let real = realpath(buffer.url.path, nil).map { ptr in defer { free(ptr) }; return String(cString: ptr) }
+            guard paths.contains(buffer.url.standardizedFileURL.path) || real.map(paths.contains) == true, buffer.changedOnDisk else { continue }
+            if current === buffer { textAddons.each { $0.dismiss() } }
+            buffer.reloadFromDisk()
         }
-        splitPanes.forEach { $0.reloadExternal(changed) }
-        for (url, buffer) in buffers where buffer.editable && !buffer.dirty && changed(url) && buffer.changedOnDisk {
-            guard let text = buffer.diskText() else { continue }
-            guard buffer === current else {
-                buffer.text = text
-                continue
-            }
-            guard text != textView.string, !textView.hasMarkedText() else { continue }
-            textAddons.each { $0.dismiss() }
-            CodeView.replace(textView, with: text)
-            buffer.text = text
-            textAddons.each { $0.textChanged() }
-            windowAddons.each { $0.textChanged() }
-            ext?.update(text: text)
-            recolor()
+        if documents.refreshMissing() { updateTitle() }
+    }
+
+    private func watchDocuments() {
+        documents.savesNow = { [weak self] in Settings.autosaveInterval == 0 && self?.autosaveOn == true }
+        documents.onChange = { [weak self] _, saved in
+            self?.updateTitle()
+            if saved { self?.scheduleGitRefresh(); self?.checkProjectSettings() }
         }
+        documents.onConflict = { [weak self] in self?.resolve($0) }
     }
 
     private func scheduleGitRefresh() {
@@ -959,7 +958,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard let error = saveAll() else { return true }
-        NSAlert(error: error).beginSheetModal(for: sender)
+        showError(error)
         return false
     }
 
@@ -997,12 +996,26 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSOutl
         textAddons.detachAll()
         windowAddons.detachAll()
         splitPanes.forEach { $0.detachAddons() }
-        forgetExtraPanes()
+        current = nil
+        CodeView.attach(textView, to: blank)
+        paneFocus = nil
+        panes = [:]
+        paneLayout = EditorLayout()
         searchPanel?.close()
         watcher?.stop()
         cloning?.cancel()
         autosaveTimer?.invalidate()
         terminalFeed?.stopAll()
         onClose?()
+    }
+}
+
+extension EditorWindowController: BufferViewing {
+    var bufferTextView: NSTextView { textView }
+
+    func bufferEditedElsewhere(_ buffer: Buffer) {
+        guard buffer === current, seenRevision != buffer.revision else { return }
+        textView.extraCarets = []
+        contentChanged()
     }
 }

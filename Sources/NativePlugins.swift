@@ -31,6 +31,7 @@ protocol TextAddon: AnyObject {
     func selectionChanged()
     func textChanged()
     func fileOpened()
+    func storageChanged()
     func treeChanged()
     func dismiss()
     func detach()
@@ -43,6 +44,7 @@ extension TextAddon {
     func selectionChanged() {}
     func textChanged() {}
     func fileOpened() {}
+    func storageChanged() {}
     func treeChanged() {}
     func dismiss() {}
     func detach() {}
@@ -50,6 +52,7 @@ extension TextAddon {
 
 protocol WindowAddon: AnyObject {
     func fileOpened()
+    func storageChanged()
     func textChanged()
     func bufferClosed(_ url: URL)
     func decorate(_ layout: NSLayoutManager)
@@ -58,6 +61,7 @@ protocol WindowAddon: AnyObject {
 
 extension WindowAddon {
     func fileOpened() {}
+    func storageChanged() {}
     func textChanged() {}
     func bufferClosed(_ url: URL) {}
     func decorate(_ layout: NSLayoutManager) {}
@@ -99,13 +103,28 @@ extension NativePlugin {
 
 enum NativePlugins {
     static let binary = "plugin.dylib"
-    static let apiVersion = 7
+    static let apiVersion = 12
     private typealias Entry = @convention(c) () -> Void
     private static var loaded: [String: (plugin: NativePlugin?, version: String)] = [:]
+    private static var blocked: Set<String> = []
+    static var suspended: Set<String> = []
     private static var registering: NativePlugin?
     private static var restartNoted: Set<String> = []
     private static var requested: Set<String> = []
     private static var verified: [String: (version: String, reason: String?)] = [:]
+
+    static func isLoaded(_ id: String) -> Bool { loaded[id]?.plugin != nil }
+
+    static func failedToLoad(_ id: String) -> Bool { loaded[id].map { $0.plugin == nil } ?? false }
+
+    static func block(_ id: String) { blocked.insert(id) }
+
+    static func forget(_ id: String) {
+        loaded[id] = nil
+        verified[id] = nil
+        restartNoted.remove(id)
+        invalidate()
+    }
 
     static func register(_ plugin: NativePlugin) { registering = plugin }
 
@@ -156,24 +175,26 @@ enum NativePlugins {
         return plugins
     }
 
-    static func prewarm() {
+    static func prewarm(then done: @escaping () -> Void) {
         let targets = loadOrder.compactMap { id -> (id: String, info: PluginInfo, folder: URL)? in
             guard loaded[id] == nil, let info = PluginStore.installed(id), info.loadOnOpen != true, !PluginGuard.isDisabled(id) else { return nil }
             let folder = PluginStore.folder(id)
-            guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(binary).path) else { return nil }
+            guard !blocked.contains(id), FileManager.default.fileExists(atPath: folder.appendingPathComponent(binary).path) else { return nil }
             return (id, info, folder)
         }
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else { return done() }
+        let revisions = targets.map { PluginStore.revision($0.id) }
         DispatchQueue.global(qos: .userInitiated).async {
             var reasons = [String?](repeating: nil, count: targets.count)
             reasons.withUnsafeMutableBufferPointer { buffer in
                 DispatchQueue.concurrentPerform(iterations: targets.count) { i in
-                    buffer[i] = PluginTrust.verifyInstalled(targets[i].folder, info: targets[i].info, files: [binary])
+                    buffer[i] = PluginDev.trustIssue(targets[i].id, info: targets[i].info, files: [binary])
                 }
             }
             DispatchQueue.main.async {
-                for (i, target) in targets.enumerated() { verified[target.id] = (target.info.version, reasons[i]) }
+                for (i, target) in targets.enumerated() { verified[target.id] = (revisions[i], reasons[i]) }
                 _ = active
+                done()
             }
         }
     }
@@ -181,10 +202,11 @@ enum NativePlugins {
     private static func resolveActive() -> [NativePlugin] {
         guard enabled else { return [] }
         return loadOrder.compactMap { id -> NativePlugin? in
-            guard let info = PluginStore.installed(id) else { return nil }
+            guard !blocked.contains(id), !suspended.contains(id), let info = PluginStore.installed(id) else { return nil }
+            let revision = PluginStore.revision(id)
             if info.loadOnOpen == true, loaded[id] == nil, !requested.contains(id) { return nil }
             if let entry = loaded[id] {
-                if entry.version != info.version, entry.plugin != nil, !restartNoted.contains(id) {
+                if entry.version != revision, entry.plugin != nil, !restartNoted.contains(id) {
                     restartNoted.insert(id)
                     Toasts.post("\(info.name) v\(info.version) は再起動後に反映されます", message: "開いているファイルは保存してから再起動します",
                                 actions: [("今すぐ再起動", { Updater.relaunch() })])
@@ -197,20 +219,20 @@ enum NativePlugins {
             }
             let file = PluginStore.folder(id).appendingPathComponent(binary)
             guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-            let prior = verified.removeValue(forKey: id).flatMap { $0.version == info.version ? $0 : nil }
-            if let reason = PluginStore.compatibility(info) ?? (prior.map { $0.reason } ?? PluginTrust.verifyInstalled(PluginStore.folder(id), info: info, files: [binary])) {
-                loaded[id] = (nil, info.version)
+            let prior = verified.removeValue(forKey: id).flatMap { $0.version == revision ? $0 : nil }
+            if let reason = PluginStore.compatibility(info) ?? (prior.map { $0.reason } ?? PluginDev.trustIssue(id, info: info, files: [binary])) {
+                loaded[id] = (nil, revision)
                 Toasts.post("\(info.name) を読み込みませんでした", message: reason)
                 return nil
             }
             PluginGuard.loaded(id)
             if HostAPI.isCABI(PluginStore.rawManifest(id)) {
                 let bridge = HostAPI.load(file, id: id, name: info.name) ? CAPIPlugin(id: id) : nil
-                loaded[id] = (bridge, info.version)
+                loaded[id] = (bridge, revision)
                 return bridge
             }
             let plugin = load(file, name: info.name)
-            loaded[id] = (plugin, info.version)
+            loaded[id] = (plugin, revision)
             return plugin
         }
     }
@@ -219,7 +241,7 @@ enum NativePlugins {
 
     static func needsRestart(_ id: String) -> Bool {
         guard let entry = loaded[id], entry.plugin != nil else { return false }
-        return PluginStore.installed(id)?.version != entry.version
+        return PluginStore.installed(id) != nil && PluginStore.revision(id) != entry.version
     }
 
     private static func load(_ file: URL, name: String) -> NativePlugin? {

@@ -73,7 +73,7 @@ extension HostAPI {
 
 @_cdecl("flarestack_host_focus")
 func flarestackHostFocus(_ mode: Int32, _ columns: Int32, _ fullScreen: Int32) -> Int32 {
-    guard let editor = HostAPI.editor else { return -1 }
+    guard !HostAPI.callerRetired, let editor = HostAPI.editor else { return -1 }
     let on = mode == 2 ? !editor.focusMode : mode == 1
     return FocusLayout.set(editor, on: on, columns: Int(max(columns, 0)), fullScreen: fullScreen != 0) ? 1 : 0
 }

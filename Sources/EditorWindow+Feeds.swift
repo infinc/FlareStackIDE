@@ -7,7 +7,7 @@ extension EditorWindowController {
     }
 
     func inUpper(_ view: NSView) -> Bool {
-        feeds.first { $0.feed === view }?.button?.isDescendant(of: upperColumn) ?? false
+        feeds.first { $0.feed === view }?.button.map(feedOnLeft) ?? false
     }
 
     func closeEmptyLeft() {

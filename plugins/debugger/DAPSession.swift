@@ -172,6 +172,9 @@ final class DAPSession {
         pipe.onOutput = { [weak self] in self?.onOutput?("stderr", $0) }
         pipe.onExit = { [weak self] _ in self?.finish() }
         guard pipe.start(adapter.command, directory: directory) else { return false }
+        if let local = pipe as? ContentLengthPipe {
+            _ = ProcessCenter.shared.track(L("デバッガー"), pid: local.processID, command: adapter.command.joined(separator: " "), quit: .stop)
+        }
         request("initialize", [
             "clientID": "flarestack", "clientName": appName, "adapterID": adapter.adapterID ?? adapter.name, "pathFormat": "path",
             "linesStartAt1": true, "columnsStartAt1": true, "supportsVariableType": true, "locale": "ja",

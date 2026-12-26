@@ -171,40 +171,6 @@ enum ProjectSearch {
         }
         return out
     }
-
-    struct Applied {
-        var originals: [URL: Data] = [:]
-        var written: [URL: Data] = [:]
-        var skipped: [URL] = []
-    }
-
-    static func apply(_ plan: [Replacement]) throws -> Applied {
-        var applied = Applied()
-        for item in plan {
-            guard (try? Data(contentsOf: item.url)) == item.original else {
-                applied.skipped.append(item.url)
-                continue
-            }
-            let data = try TextFile.write(item.text, to: item.url, format: item.format, atomically: true)
-            LocalHistory.record(item.url, data: data, merge: false, previous: item.original)
-            applied.originals[item.url] = item.original
-            applied.written[item.url] = data
-        }
-        return applied
-    }
-
-    static func restore(_ applied: Applied) throws -> [URL] {
-        var skipped: [URL] = []
-        for (url, data) in applied.originals {
-            guard (try? Data(contentsOf: url)) == applied.written[url] else {
-                skipped.append(url)
-                continue
-            }
-            try data.write(to: url, options: .atomic)
-            LocalHistory.record(url, data: data, merge: false)
-        }
-        return skipped
-    }
 }
 
 final class SearchPanelWindow: NSPanel {
@@ -487,10 +453,40 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
         updateHeight()
     }
 
-    private func height(_ hit: SearchHit) -> CGFloat {
-        let (title, detail) = Self.labels(hit, preview: preview(hit))
-        let size = NSSize(width: Self.textWidth, height: .greatestFiniteMagnitude)
-        return max(ceil(title.sizeThatFits(size).height + detail.sizeThatFits(size).height) + 8, 40)
+    func height(_ hit: SearchHit) -> CGFloat {
+        max(ceil(titleHeight(hit, preview: preview(hit)) + detailHeight(hit)) + 8, 40)
+    }
+
+    private struct DetailKey: Hashable { let relative: String; let digits: Int }
+    private var detailHeights: [DetailKey: CGFloat] = [:]
+    private static let fitting = NSSize(width: textWidth, height: .greatestFiniteMagnitude)
+    private static let codeAdvance = ("0" as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]).width
+    private static let nameFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    private static let singleLine = (code: singleHeight(line: 1), name: singleHeight(line: nil))
+
+    private static func singleHeight(line: Int?) -> CGFloat {
+        labels(SearchHit(url: URL(fileURLWithPath: "/a"), relative: "a", line: line, text: "a", match: NSRange(location: 0, length: 0)), preview: nil)
+            .title.sizeThatFits(fitting).height
+    }
+
+    private func titleHeight(_ hit: SearchHit, preview: String?) -> CGFloat {
+        let limit = Self.textWidth - 8
+        if preview == nil, hit.text.utf8.allSatisfy({ (0x20..<0x7F).contains($0) }) {
+            if hit.line != nil {
+                if CGFloat(hit.text.utf8.count) * Self.codeAdvance <= limit { return Self.singleLine.code }
+            } else if (hit.text as NSString).size(withAttributes: [.font: Self.nameFont]).width <= limit {
+                return Self.singleLine.name
+            }
+        }
+        return Self.labels(hit, preview: preview).title.sizeThatFits(Self.fitting).height
+    }
+
+    private func detailHeight(_ hit: SearchHit) -> CGFloat {
+        let key = DetailKey(relative: hit.relative, digits: hit.line.map { String($0).count } ?? 0)
+        if let known = detailHeights[key] { return known }
+        let value = Self.labels(hit, preview: nil).detail.sizeThatFits(Self.fitting).height
+        detailHeights[key] = value
+        return value
     }
 
     private static func wrapping(_ label: NSTextField, lines: Int) {
@@ -503,7 +499,7 @@ final class SearchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSTa
         label.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    private static func labels(_ hit: SearchHit, preview: String?) -> (title: NSTextField, detail: NSTextField) {
+    static func labels(_ hit: SearchHit, preview: String?) -> (title: NSTextField, detail: NSTextField) {
         let title = NSTextField(labelWithString: "")
         let detail = NSTextField(labelWithString: "")
         wrapping(title, lines: 3)

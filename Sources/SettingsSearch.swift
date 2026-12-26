@@ -26,6 +26,8 @@ enum SettingsIndex {
         Entry(title: "背景色の場所", tab: "背景色", anchor: "場所", keywords: "背景 色 カラー テーマ エディタ ツリー ターミナル background color theme surface"),
         Entry(title: "背景色", tab: "背景色", anchor: "色", keywords: "RGB 16進数 hex color background"),
         Entry(title: "背景色をシステム既定に戻す", tab: "背景色", anchor: "システム既定に戻す", keywords: "リセット reset default"),
+        Entry(title: "全画面のとき壁紙を背景に表示する", tab: "背景色", anchor: "全画面のとき壁紙を背景に表示する", keywords: "フルスクリーン 透明化 デスクトップ 背景 full screen wallpaper transparency", key: "Surface.FullScreenWallpaper"),
+        Entry(title: "全画面の背景の画像を選ぶ", tab: "背景色", anchor: "画像を選ぶ…", keywords: "壁紙 写真 全画面 フルスクリーン wallpaper image picture photo full screen"),
         Entry(title: "アクセント色を使う", tab: "背景色", anchor: "アクセント色を使う", keywords: "アクセント 強調 色 ボタン accent highlight color", key: "Accent.Enabled"),
         Entry(title: "アクセント色をテーマに合わせる", tab: "背景色", anchor: "テーマに合わせる", keywords: "アクセント テーマ accent theme"),
         Entry(title: "フォント", tab: "フォント", anchor: "フォント", keywords: "書体 等幅 font typeface", key: "Editor.Font"),
@@ -41,6 +43,7 @@ enum SettingsIndex {
         Entry(title: "ターミナルのカーソルを点滅させる", tab: "ターミナル", anchor: "カーソルを点滅させる", keywords: "点滅 cursor blink terminal", key: "Terminal.CursorBlink"),
         Entry(title: "上のバーの太さ", tab: "大タブ", anchor: "上のバーの太さ", keywords: "大タブ 高さ ツールバー toolbar height", key: "BigTab.Height"),
         Entry(title: "左のアイコン列の幅", tab: "大タブ", anchor: "左のアイコン列の幅", keywords: "大タブ アイコン 幅 サイドバー sidebar width", key: "BigTab.Width"),
+        Entry(title: "ボタンの配置を元に戻す", tab: "大タブ", anchor: "ボタンの配置", keywords: "大タブ アイコン 並び 移動 リセット button layout reset"),
         Entry(title: "表示の言語", tab: "言語", anchor: "表示の言語", keywords: "English 英語 日本語 language"),
         Entry(title: "すべて初期値に戻す", tab: "", anchor: "すべて初期値に戻す", keywords: "リセット reset"),
     ]

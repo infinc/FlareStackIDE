@@ -10,7 +10,7 @@ func uiTests() {
         for name in names { try "\(name)\n".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8) }
         let url = { (name: String) in dir.appendingPathComponent(name) }
         let editor = EditorWindowController(project: Project(name: "t", path: dir.path))
-        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)
+        editor.window?.setFrame(NSRect(x: 0, y: 0, width: 2300, height: 800), display: false)
         editor.open(url("a.txt"))
         editor.open(url("b.txt"))
         check(editor.openURLs.map(\.lastPathComponent), ["a.txt", "b.txt"], "タブの順")
@@ -26,10 +26,7 @@ func uiTests() {
         check(editor.fileURL?.lastPathComponent, "a.txt", "残りのタブを選ぶ")
         editor.openInNewSplit(url("d.txt"))
         check(editor.splitPanes.count, 3, "3つ目の分割")
-        check(editor.canAddPane, false, "4つで上限")
-        editor.openInNewSplit(url("e.txt"))
-        check(editor.splitPanes.count, 3, "上限を超えない")
-        check(editor.allSplitURLs.map(\.lastPathComponent), ["c.txt", "b.txt", "d.txt"], "分割のファイル")
+        check(editor.allSplitURLs.map(\.lastPathComponent), ["b.txt", "d.txt", "c.txt"], "移したタブは元の画面の隣")
 
         editor.window?.contentView?.layoutSubtreeIfNeeded()
         editor.evenSplits(nil)
@@ -39,10 +36,9 @@ func uiTests() {
         editor.open(url("d.txt"))
         check(editor.fileURL?.lastPathComponent, "a.txt", "分割で開いているファイルは分割で選ぶ")
 
-        let first = editor.splitPanes[0]
-        _ = first.take(url("c.txt"))
+        _ = editor.splitPane?.take(url("b.txt"))
         check(editor.splitPanes.count, 2, "空になった分割を閉じる")
-        check(editor.splitPane === editor.splitPanes.first, "残りの分割を繰り上げる")
+        check(editor.splitPane?.fileURL?.lastPathComponent, "d.txt", "残りの分割を繰り上げる")
         check(editor.editorSplit.arrangedSubviews.count, 3, "分割のビュー")
 
         editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
@@ -55,7 +51,7 @@ func uiTests() {
         editor.toggleSplitOrientation(nil)
         check(editor.editorSplit.isVertical, true, "左右に戻す")
         editor.window?.close()
-        check(editor.extraPanes.isEmpty, "閉じたら分割の表を消す")
+        check(editor.panes.isEmpty, "閉じたら分割の表を消す")
     }
     suite("UI: 設定画面の検索先") {
         let view = PreferencesView()
@@ -64,6 +60,32 @@ func uiTests() {
             if !entry.tab.isEmpty { tabs.selectTabViewItem(withIdentifier: entry.tab) }
             check(SettingsIndex.find(entry.anchor, in: view) != nil, "\(entry.title) の項目がある")
         }
+    }
+    suite("UI: 行間のスライダー") {
+        let defaults = UserDefaults.standard, saved = defaults.object(forKey: "Editor.LineSpacing")
+        defer { defaults.set(saved, forKey: "Editor.LineSpacing") }
+        defaults.set(3.0, forKey: "Editor.LineSpacing")
+        let view = PreferencesView()
+        firstSubview(of: NSTabView.self, in: view)?.selectTabViewItem(withIdentifier: "フォント")
+        func find(_ root: NSView) -> NSSlider? {
+            if let slider = root as? NSSlider, slider.maxValue == Settings.lineSpacingRange.upperBound { return slider }
+            return root.subviews.lazy.compactMap(find).first
+        }
+        guard let slider = find(view) else { return check(false, "スライダーがない") }
+        check(slider.doubleValue, 3, "以前の選択式の値を引き継ぐ")
+        var changes = 0
+        let token = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: nil) { _ in changes += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+        for value in [4.4, 4.45, 4.6] {
+            slider.doubleValue = value
+            _ = slider.target?.perform(slider.action, with: slider)
+        }
+        check(Settings.editorLineSpacing, 4.5, "0.5pt 刻みで保存する")
+        check(changes, 1, "同じ値では知らせない")
+        Settings.lineSpacing = 99
+        check(Settings.editorLineSpacing, 20, "上限")
+        Settings.lineSpacing = -1
+        check(Settings.editorLineSpacing, 0, "下限")
     }
     suite("UI: 大タブの幅のスライダー") {
         let defaults = UserDefaults.standard
@@ -104,8 +126,26 @@ var capiClicks = 0
 var capiEvents: [String] = []
 
 func hostAPIUITests() {
-    suite("C の API v2 / v3 / v4") {
-        check(HostAPI.version, 4, "版")
+    suite("C の API v5（行の取得と範囲の置換）") {
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        view.isEditable = true
+        view.string = "a\nb\nc\n"
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        let json = HostAPI.selectedLines(in: view, path: "/x.py").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        check(json?["text"] as? String, "a\nb\n", "選択を含む行の範囲")
+        check(json?["rangeLength"] as? Int, 4, "改行で終わる選択は次の行を含めない")
+        check(json?["endsWithNewline"] as? Bool, true, "選択が改行で終わる")
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 4), with: "# a\n# b\n", selection: NSRange(location: 0, length: 8), undoName: "テスト"), 0, "範囲を置換")
+        check(view.string, "# a\n# b\nc\n", "置換後の本文")
+        check(view.selectedRange(), NSRange(location: 0, length: 8), "置換後の選択")
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 999), with: "x", selection: NSRange(location: 0, length: 0), undoName: nil), -1, "範囲外は断る")
+        view.isEditable = false
+        check(HostAPI.replace(in: view, range: NSRange(location: 0, length: 1), with: "x", selection: NSRange(location: 0, length: 0), undoName: nil), -1, "編集できないときは断る")
+        check(HostAPI.events.contains("toggle_comment"), "toggle_comment を購読できる")
+    }
+
+    suite("C の API v2 / v3 / v4 / v5") {
+        check(HostAPI.version, 6, "版")
         HostAPI.loading = "demo"
         let click: HostAPI.Callback = { _ in capiClicks += 1 }
         let listen: HostAPI.EventCallback = { _, json in capiEvents.append(json.map { String(cString: $0) } ?? "") }

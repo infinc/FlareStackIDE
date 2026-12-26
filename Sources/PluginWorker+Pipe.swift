@@ -10,9 +10,11 @@ enum WorkerPipes {
         let callback: Callback
         let context: UnsafeMutableRawPointer?
         let queue = DispatchQueue(label: "\(appName).worker-pipe")
+        let image: HostAPI.Image?
         var open = true
 
-        init(callback: @escaping Callback, context: UnsafeMutableRawPointer?) {
+        init(callback: @escaping Callback, context: UnsafeMutableRawPointer?, image: HostAPI.Image?) {
+            self.image = image
             self.callback = callback
             self.context = context
         }
@@ -26,6 +28,7 @@ enum WorkerPipes {
                 } else {
                     data.withUnsafeBytes { callback(context, kind, $0.bindMemory(to: UInt8.self).baseAddress, data.count) }
                 }
+                if !open, let image { HostAPI.leave(image) }
             }
         }
     }
@@ -84,8 +87,9 @@ enum WorkerPipes {
     }
 
     static func start(_ command: [String], directory: String?, environment: [String: String],
-                      callback: @escaping Callback, context: UnsafeMutableRawPointer?) -> Int {
-        let entry = Entry(callback: callback, context: context)
+                      callback: @escaping Callback, context: UnsafeMutableRawPointer?, image: HostAPI.Image? = nil) -> Int {
+        if let image, !HostAPI.enter(image) { return 0 }
+        let entry = Entry(callback: callback, context: context, image: image)
         lock.lock()
         let id = nextID
         nextID += 1
@@ -95,13 +99,20 @@ enum WorkerPipes {
             remove(id)?.deliver(failed)
         } as? PluginWorkerProtocol
         guard let proxy else {
-            remove(id)
+            if remove(id) != nil, let image { HostAPI.leave(image) }
             return 0
         }
         proxy.startPipe(id, command: command, directory: directory, environment: environment) { error in
             if error != nil { remove(id)?.deliver(failed) }
         }
         return id
+    }
+
+    static func stopAll(for image: HostAPI.Image) {
+        lock.lock()
+        let ids = entries.filter { $0.value.image === image }.map(\.key)
+        lock.unlock()
+        ids.forEach(stop)
     }
 
     static func send(_ id: Int, _ body: Data) {
@@ -123,7 +134,7 @@ func flarestackHostPipeStart(_ commandJSON: UnsafePointer<CChar>?, _ directory: 
           let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
           let command = value["command"] as? [String], !command.isEmpty else { return 0 }
     return WorkerPipes.start(command, directory: HostAPI.text(directory), environment: value["environment"] as? [String: String] ?? [:],
-                             callback: callback, context: context)
+                             callback: callback, context: context, image: HostAPI.callerImage())
 }
 
 @_cdecl("flarestack_host_pipe_send")

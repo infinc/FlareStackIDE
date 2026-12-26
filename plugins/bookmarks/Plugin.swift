@@ -66,13 +66,14 @@ final class BookmarksAddon: NSObject, TextAddon, CommandProviding {
     private weak var code: CodeEditing?
     private var starts = [0]
     private var monitor: Any?
+    private lazy var watch = StorageWatch { [weak self] in self?.edited($0) }
 
     init(code: CodeEditing) {
         self.code = code
         super.init()
         Self.live.add(self)
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(edited(_:)), name: NSTextStorage.didProcessEditingNotification, object: code.textView.textStorage)
+        watch.watch(code.textView.textStorage)
         center.addObserver(self, selector: #selector(publish), name: Self.marksRequest, object: code.textView)
         center.addObserver(self, selector: #selector(rulerClicked(_:)), name: Self.rulerClicked, object: code.textView)
         center.addObserver(self, selector: #selector(publish), name: BookmarkStore.changed, object: nil)
@@ -101,9 +102,9 @@ final class BookmarksAddon: NSObject, TextAddon, CommandProviding {
         return lo
     }
 
-    @objc private func edited(_ note: Notification) {
-        guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters) else { return }
+    private func edited(_ storage: NSTextStorage) {
         defer { reloadStarts() }
+        guard isFirst(storage) else { return }
         guard let url = code?.fileURL, let store else { return }
         let range = storage.editedRange
         let oldLength = storage.length - storage.changeInLength
@@ -130,6 +131,13 @@ final class BookmarksAddon: NSObject, TextAddon, CommandProviding {
         reloadStarts()
         store.set(Set(moved), for: url)
     }
+
+    private func isFirst(_ storage: NSTextStorage) -> Bool {
+        Self.live.allObjects.filter { $0.code?.textView.textStorage === storage && $0.watch.isWatching }
+            .min { ObjectIdentifier($0).hashValue < ObjectIdentifier($1).hashValue } === self
+    }
+
+    func storageChanged() { watch.watch(code?.textView.textStorage) }
 
     @objc private func publish() {
         guard let textView = code?.textView else { return }
@@ -197,6 +205,7 @@ final class BookmarksAddon: NSObject, TextAddon, CommandProviding {
 
     func detach() {
         Self.live.remove(self)
+        watch.stop()
         NotificationCenter.default.removeObserver(self)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil

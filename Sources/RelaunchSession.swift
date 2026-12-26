@@ -6,6 +6,7 @@ enum RelaunchSession {
         var files: [String]
         var current: String?
         var cursor: Int
+        var session: EditorSession?
     }
 
     private static let key = "Relaunch.Session"
@@ -13,7 +14,8 @@ enum RelaunchSession {
     static func capture(_ editors: [EditorWindowController]) -> [Window] {
         editors.map { editor in
             Window(project: editor.project, files: editor.openURLs.map(\.path), current: editor.fileURL?.path,
-                   cursor: editor.fileURL == nil ? 0 : editor.textView.selectedRange().location)
+                   cursor: editor.fileURL == nil ? 0 : editor.textView.selectedRange().location,
+                   session: editor.captureSession(outside: true))
         }
     }
 
@@ -30,17 +32,12 @@ enum RelaunchSession {
     }
 
     static func restore(_ windows: [Window], open: (Project) -> EditorWindowController) {
-        let tabs = !PluginStore.isInstalled("session-restore")
-        let fm = FileManager.default
-        for window in windows where fm.fileExists(atPath: window.project.path) {
+        for window in windows where FileManager.default.fileExists(atPath: window.project.path) {
             let editor = open(window.project)
-            guard tabs else { continue }
-            window.files.filter { fm.fileExists(atPath: $0) }.forEach { editor.open(URL(fileURLWithPath: $0)) }
-            guard let current = window.current, fm.fileExists(atPath: current) else { continue }
-            editor.open(URL(fileURLWithPath: current))
-            let length = (editor.textView.string as NSString).length
-            editor.textView.setSelectedRange(NSRange(location: min(window.cursor, length), length: 0))
-            editor.textView.scrollRangeToVisible(editor.textView.selectedRange())
+            guard SessionCoordinator.claim(editor, as: .relaunch) else { continue }
+            let session = window.session ?? EditorSession(legacy: LegacySession(left: window.files, leftSelected: window.current,
+                                                                                cursors: window.current.map { [$0: [window.cursor, 0]] } ?? [:]))
+            SessionCoordinator.restore(editor, from: try? JSONEncoder().encode(session))
         }
     }
 }

@@ -60,34 +60,14 @@ func isNewer(_ remote: String, than local: String) -> Bool {
     }
 }
 
-extension Process {
-    static func watchdog(_ process: Process, after seconds: TimeInterval) -> DispatchWorkItem {
-        let item = DispatchWorkItem { [weak process] in
-            guard let process, process.isRunning else { return }
-            process.terminate()
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds, execute: item)
-        return item
-    }
-}
-
 @discardableResult
 func run(_ path: String, _ args: [String]) throws -> String {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: path)
-    p.arguments = args
-    let out = Pipe()
-    p.standardOutput = out
-    p.standardError = out
-    try p.run()
-    let watchdog = Process.watchdog(p, after: 600)
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
-    watchdog.cancel()
-    let text = String(data: data, encoding: .utf8) ?? ""
-    if p.terminationReason != .exit || p.terminationStatus != 0 {
-        throw NSError(domain: appName, code: Int(p.terminationStatus),
-                      userInfo: [NSLocalizedDescriptionKey: "\(path) \(args.joined(separator: " "))\n\(text)"])
+    let result = ProcessCenter.shared.run(ProcessSpec(title: L("アップデート") + ": " + (path as NSString).lastPathComponent, path: path, arguments: args,
+                                                      errors: .merged, timeout: 600, quit: .critical))
+    let text = String(data: result.output, encoding: .utf8) ?? ""
+    guard result.end.ok else {
+        throw NSError(domain: appName, code: Int(result.end.status),
+                      userInfo: [NSLocalizedDescriptionKey: "\(path) \(args.joined(separator: " "))\n\(text.isEmpty ? result.end.title : text)"])
     }
     return text
 }

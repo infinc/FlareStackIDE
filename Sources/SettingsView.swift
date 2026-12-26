@@ -30,11 +30,11 @@ final class LayoutPreview: NSView {
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
         NSGraphicsContext.saveGraphicsState()
         outline.addClip()
-        NSColor.separatorColor.setFill()
+        Settings.borderColor.setFill()
         bounds.fill()
         for (surface, rect) in regions() {
             let color = Settings.surfaceColor(surface) ?? surface.systemColor
-            color.setFill()
+            (Settings.surfaceFill(surface) ?? color).setFill()
             rect.fill()
             let ink = (color.usingColorSpace(.sRGB).map { $0.isDark } ?? false) ? NSColor(white: 1, alpha: 0.35) : NSColor(white: 0, alpha: 0.25)
             ink.setFill()
@@ -61,6 +61,8 @@ final class LayoutPreview: NSView {
                     NSRect(x: rect.minX + 10 + CGFloat(i % 2) * 10, y: y, width: (rect.width - 30) * w, height: 3).fill()
                     y += 10
                 }
+            case .border:
+                break
             }
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -76,7 +78,7 @@ final class LayoutPreview: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let hit = regions().first(where: { $0.1.contains(point) })?.0 else { return }
+        let hit = regions().first(where: { $0.1.contains(point) })?.0 ?? .border
         selected = hit
         onSelect?(hit)
     }
@@ -91,6 +93,13 @@ final class PreferencesView: NSView {
     private let sliders = (0..<3).map { _ in NSSlider(value: 0, minValue: 0, maxValue: 255, target: nil, action: nil) }
     private let sliderValues = (0..<3).map { _ in NSTextField(labelWithString: "0") }
     private let systemButton = NSButton(title: "システム既定に戻す", target: nil, action: nil)
+    private let transparencyToggle = NSButton(checkboxWithTitle: "透明化を使う", target: nil, action: nil)
+    private let wallpaperToggle = NSButton(checkboxWithTitle: "全画面のとき壁紙を背景に表示する", target: nil, action: nil)
+    private let wallpaperChoose = NSButton(title: "画像を選ぶ…", target: nil, action: nil)
+    private let wallpaperReset = NSButton(title: "macOS の壁紙に戻す", target: nil, action: nil)
+    private let wallpaperName = NSTextField(labelWithString: "")
+    private let transparencySlider = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    private let transparencyValue = NSTextField(labelWithString: "50%")
     private let accentToggle = NSButton(checkboxWithTitle: "アクセント色を使う", target: nil, action: nil)
     private let accentWell = NSColorWell()
     private let accentHexField = NSTextField()
@@ -99,7 +108,8 @@ final class PreferencesView: NSView {
     private let sizeField = NSTextField()
     private let sizeStepper = NSStepper()
     private let foregroundPopup = NSPopUpButton()
-    private let spacingPopup = NSPopUpButton()
+    private let spacingSlider = NSSlider(value: 0, minValue: Settings.lineSpacingRange.lowerBound, maxValue: Settings.lineSpacingRange.upperBound, target: nil, action: nil)
+    private let spacingLabel = NSTextField(labelWithString: "")
     private let wrap = NSButton(checkboxWithTitle: "行を折り返す", target: nil, action: nil)
     private let durationSlider = NSSlider(value: 5, minValue: 2, maxValue: 30, target: nil, action: nil)
     private let durationLabel = NSTextField(labelWithString: "")
@@ -221,7 +231,7 @@ final class PreferencesView: NSView {
     private func colorPane() -> NSView {
         preview.translatesAutoresizingMaskIntoConstraints = false
         preview.onSelect = { [weak self] _ in self?.loadColor() }
-        surfacePopup.addItems(withTitles: Surface.allCases.map(\.title))
+        surfacePopup.addItems(withTitles: Surface.selectable.map(\.title))
         surfacePopup.target = self
         surfacePopup.action = #selector(surfaceChanged)
         surfaceDetail.font = .systemFont(ofSize: 11)
@@ -251,6 +261,36 @@ final class PreferencesView: NSView {
             sliderValues[i].widthAnchor.constraint(equalToConstant: 28).isActive = true
             rows.append([Self.label(name), NSStackView(views: [sliders[i], sliderValues[i]])])
         }
+        transparencyToggle.identifier = SettingsIndex.identifier("透明化を使う")
+        transparencyToggle.target = self
+        transparencyToggle.action = #selector(transparencyToggled)
+        transparencySlider.target = self
+        transparencySlider.action = #selector(transparencyChanged)
+        transparencySlider.isContinuous = true
+        transparencySlider.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        transparencyValue.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        transparencyValue.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        rows.append([Self.label("透明化"), transparencyToggle])
+        rows.append([Self.label("透明度"), NSStackView(views: [transparencySlider, transparencyValue])])
+        wallpaperToggle.identifier = SettingsIndex.identifier("全画面のとき壁紙を背景に表示する")
+        wallpaperToggle.toolTip = "全画面では後ろのデスクトップが映らないため、代わりに壁紙の画像を描きます。どこかの場所で透明化を使っているときに選べます。"
+        wallpaperToggle.target = self
+        wallpaperToggle.action = #selector(wallpaperToggled)
+        rows.append([Self.label("全画面"), wallpaperToggle])
+        wallpaperChoose.identifier = SettingsIndex.identifier("画像を選ぶ…")
+        wallpaperChoose.toolTip = "壁紙に「写真」アプリの画像を使っていると、macOS の標準の画像が表示されます。ここで選んだ画像はアプリの中にコピーします。"
+        for (button, action) in [(wallpaperChoose, #selector(wallpaperChooseClicked)), (wallpaperReset, #selector(wallpaperResetClicked))] {
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.target = self
+            button.action = action
+        }
+        wallpaperName.font = .systemFont(ofSize: 11)
+        wallpaperName.textColor = .secondaryLabelColor
+        wallpaperName.lineBreakMode = .byTruncatingMiddle
+        wallpaperName.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
+        rows.append([NSGridCell.emptyContentView, NSStackView(views: [wallpaperChoose, wallpaperReset])])
+        rows.append([NSGridCell.emptyContentView, wallpaperName])
         rows.append([NSGridCell.emptyContentView, systemButton])
         let grid = Self.grid(rows)
         let hint = NSTextField(wrappingLabelWithString: "プレビューの場所をクリックして選べます")
@@ -304,11 +344,15 @@ final class PreferencesView: NSView {
     private func fontPane() -> NSView {
         fontPopup.target = self
         fontPopup.action = #selector(fontChanged)
-        for entry in Settings.fontNames {
-            fontPopup.addItem(withTitle: entry.name)
-            fontPopup.lastItem?.representedObject = entry.postScript
-            fontPopup.lastItem?.attributedTitle = NSAttributedString(string: entry.name, attributes: [
-                .font: NSFont(name: entry.postScript, size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)])
+        for (index, group) in [Settings.fontNames, Settings.installedFontNames].enumerated() where !group.isEmpty {
+            if index > 0 { fontPopup.menu?.addItem(.separator()) }
+            for entry in group {
+                let item = NSMenuItem(title: entry.name, action: nil, keyEquivalent: "")
+                item.representedObject = entry.postScript
+                item.attributedTitle = NSAttributedString(string: entry.name, attributes: [
+                    .font: NSFont(name: entry.postScript, size: 13) ?? .monospacedSystemFont(ofSize: 13, weight: .regular)])
+                fontPopup.menu?.addItem(item)
+            }
         }
         sizeField.formatter = {
             let f = NumberFormatter()
@@ -331,9 +375,11 @@ final class PreferencesView: NSView {
         }
         foregroundPopup.target = self
         foregroundPopup.action = #selector(foregroundChanged)
-        spacingPopup.addItems(withTitles: Settings.lineSpacings.map(\.name))
-        spacingPopup.target = self
-        spacingPopup.action = #selector(spacingChanged)
+        spacingSlider.target = self
+        spacingSlider.action = #selector(spacingChanged)
+        spacingSlider.isContinuous = true
+        spacingSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        spacingLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         wrap.identifier = SettingsIndex.identifier("行を折り返す")
         wrap.target = self
         wrap.action = #selector(wrapChanged)
@@ -341,7 +387,7 @@ final class PreferencesView: NSView {
             [Self.label("フォント"), fontPopup],
             [Self.label("フォントサイズ"), NSStackView(views: [sizeField, sizeStepper, NSTextField(labelWithString: "pt")])],
             [Self.label("文字色"), foregroundPopup],
-            [Self.label("行間"), spacingPopup],
+            [Self.label("行間"), NSStackView(views: [spacingSlider, spacingLabel])],
             [NSGridCell.emptyContentView, wrap],
         ]))
     }
@@ -397,13 +443,14 @@ final class PreferencesView: NSView {
             slider.widthAnchor.constraint(equalToConstant: 220).isActive = true
             label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         }
-        let note = NSTextField(wrappingLabelWithString: "大タブは一番上のバー（太さ）と一番左のアイコン列（幅）です。アイコンの大きさは幅に合わせて変わります。")
+        let note = NSTextField(wrappingLabelWithString: "大タブは一番上のバー（太さ）と一番左のアイコン列（幅）です。アイコンの大きさは幅に合わせて変わります。ボタンは ⌘ を押しながらドラッグすると、左と上のどちらにも移せます。")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.preferredMaxLayoutWidth = 360
         return Self.pane(Self.grid([
             [Self.label("上のバーの太さ"), NSStackView(views: [heightSlider, heightLabel])],
             [Self.label("左のアイコン列の幅"), NSStackView(views: [widthSlider, widthLabel])],
+            [Self.label("ボタンの配置"), NSButton(title: "ボタンの配置を元に戻す", target: self, action: #selector(resetBigTabs))],
             [NSGridCell.emptyContentView, note],
         ]))
     }
@@ -431,12 +478,12 @@ final class PreferencesView: NSView {
         defer { loading = false }
         preview.needsDisplay = true
         loadColor()
-        let fonts = Settings.fontNames
-        fontPopup.selectItem(at: fonts.firstIndex { $0.postScript == Settings.fontName } ?? 0)
+        fontPopup.selectItem(at: max(fontPopup.indexOfItem(withRepresentedObject: Settings.fontName), 0))
         sizeField.integerValue = Int(Settings.fontSize)
         sizeStepper.integerValue = Int(Settings.fontSize)
         foregroundPopup.selectItem(at: Settings.foregrounds.firstIndex { $0.hex == Settings.foregroundHex } ?? 0)
-        spacingPopup.selectItem(at: Settings.lineSpacings.firstIndex { $0.value == Settings.editorLineSpacing } ?? 0)
+        spacingSlider.doubleValue = Double(Settings.editorLineSpacing)
+        spacingLabel.stringValue = String(format: "%.1f pt", Double(Settings.editorLineSpacing))
         wrap.state = Settings.wrapLines ? .on : .off
         durationSlider.doubleValue = Settings.toastDuration
         durationLabel.stringValue = "\(Int(Settings.toastDuration)) 秒"
@@ -455,7 +502,7 @@ final class PreferencesView: NSView {
         let wasLoading = loading
         loading = true
         defer { loading = wasLoading }
-        surfacePopup.selectItem(at: Surface.allCases.firstIndex(of: surface) ?? 0)
+        surfacePopup.selectItem(at: Surface.selectable.firstIndex(of: surface) ?? 0)
         surfaceDetail.stringValue = surface.detail
         let custom = Settings.surfaceColor(surface)
         var color = custom ?? surface.systemColor
@@ -468,6 +515,17 @@ final class PreferencesView: NSView {
             sliderValues[i].stringValue = "\(Int(sliders[i].doubleValue))"
         }
         systemButton.isEnabled = custom != nil
+        transparencyToggle.state = Settings.transparencyOn(surface) ? .on : .off
+        transparencySlider.integerValue = Settings.transparency(surface)
+        transparencySlider.isEnabled = Settings.transparencyOn(surface)
+        transparencyValue.stringValue = "\(Settings.transparency(surface))%"
+        wallpaperToggle.state = Settings.fullScreenWallpaper ? .on : .off
+        wallpaperToggle.isEnabled = Settings.anyTranslucent
+        let chosen = Wallpaper.chosenTitle
+        wallpaperChoose.isEnabled = Settings.anyTranslucent && Settings.fullScreenWallpaper
+        wallpaperReset.isEnabled = wallpaperChoose.isEnabled && !Settings.wallpaperImage.isEmpty
+        wallpaperName.stringValue = chosen ?? L(Settings.wallpaperImage.isEmpty ? "macOS の壁紙を使用中" : "選んだ画像がないため、macOS の壁紙を使用中")
+        wallpaperName.toolTip = chosen
         let accent = NSColor(hex: Settings.accentHex)
         accentToggle.state = Settings.accentEnabled ? .on : .off
         accentWell.color = accent ?? Settings.themeAccent
@@ -476,6 +534,39 @@ final class PreferencesView: NSView {
         [accentWell, accentHexField].forEach { $0.isEnabled = Settings.accentEnabled }
         accentThemeButton.isEnabled = Settings.accentEnabled && accent != nil
     }
+
+    @objc private func transparencyToggled() {
+        guard !loading else { return }
+        Settings.setTransparencyOn(transparencyToggle.state == .on, for: surface)
+    }
+
+    @objc private func transparencyChanged() {
+        guard !loading else { return }
+        Settings.setTransparency(transparencySlider.integerValue, for: surface)
+    }
+
+    @objc private func wallpaperToggled() {
+        guard !loading else { return }
+        Settings.fullScreenWallpaper = wallpaperToggle.state == .on
+    }
+
+    @objc private func wallpaperChooseClicked() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        let window = window
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            do {
+                try Wallpaper.choose(url, keeping: Set([self.baseline["Surface.WallpaperImage"] as? String].compactMap { $0 }))
+            } catch {
+                Toasts.post("画像を設定できませんでした", message: error.localizedDescription, in: window)
+            }
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: handle) } else { handle(panel.runModal()) }
+    }
+
+    @objc private func wallpaperResetClicked() { Settings.wallpaperImage = "" }
 
     @objc private func accentToggled() {
         guard !loading else { return }
@@ -503,7 +594,7 @@ final class PreferencesView: NSView {
     }
 
     @objc private func surfaceChanged() {
-        preview.selected = Surface.allCases[max(surfacePopup.indexOfSelectedItem, 0)]
+        preview.selected = Surface.selectable[max(surfacePopup.indexOfSelectedItem, 0)]
         loadColor()
     }
 
@@ -526,7 +617,12 @@ final class PreferencesView: NSView {
     @objc private func sizeFieldChanged() { Settings.fontSize = CGFloat(sizeField.integerValue) }
     @objc private func stepperChanged() { Settings.fontSize = CGFloat(sizeStepper.integerValue) }
     @objc private func foregroundChanged() { Settings.foregroundHex = Settings.foregrounds[max(foregroundPopup.indexOfSelectedItem, 0)].hex }
-    @objc private func spacingChanged() { Settings.lineSpacing = Settings.lineSpacings[max(spacingPopup.indexOfSelectedItem, 0)].value }
+    @objc private func spacingChanged() {
+        let value = CGFloat((spacingSlider.doubleValue * 2).rounded() / 2)
+        guard !loading, value != Settings.editorLineSpacing else { return }
+        Settings.lineSpacing = value
+    }
+
     @objc private func wrapChanged() { Settings.wrapLines = wrap.state == .on }
     @objc private func durationChanged() { Settings.toastDuration = durationSlider.doubleValue.rounded() }
     @objc private func toastSizeChanged() { Settings.toastSize = ToastSize.allCases[max(sizeControl.selectedSegment, 0)] }
@@ -541,6 +637,8 @@ final class PreferencesView: NSView {
         guard !loading else { return }
         Settings.bigTabHeight = CGFloat(heightSlider.doubleValue.rounded())
     }
+
+    @objc private func resetBigTabs() { BigTabLayout.reset() }
 
     @objc private func bigTabWidthChanged() {
         guard !loading else { return }
@@ -612,6 +710,8 @@ final class BaseSettingsView: NSView {
             stack.spacing = 8
             return stack
         }
+        let scoped = NSButton(title: "言語ごとの設定…", target: self, action: #selector(scopedClicked))
+        scoped.bezelStyle = .rounded
         let fileNote = NSTextField(wrappingLabelWithString: "外観・エディタ・プラグインの設定を1つのファイルに")
         fileNote.preferredMaxLayoutWidth = 500
         let versionLabel = NSTextField(labelWithString: "\(appName) v\(version)")
@@ -619,7 +719,7 @@ final class BaseSettingsView: NSView {
         let stack = NSStackView(views: [
             section("Git"), git, row([account, unlink]),
             section("プロジェクト"), row([NSTextField(labelWithString: "開いたファイル・フォルダを一覧に"), projectAdd]),
-            section("保存"), row([autosave, interval]), row([trim, finalNewline]),
+            section("保存"), row([autosave, interval]), row([trim, finalNewline]), scoped,
             section("言語"), row([NSTextField(labelWithString: "表示の言語（再起動後に反映）"), language]),
             section("設定ファイル"), fileNote, row([exportButton, importButton, jsonButton]),
             section("クラッシュ報告"), crashReport, crashNote,
@@ -630,11 +730,11 @@ final class BaseSettingsView: NSView {
         stack.spacing = 10
         stack.setCustomSpacing(18, after: stack.views[2])
         stack.setCustomSpacing(18, after: stack.views[4])
-        stack.setCustomSpacing(18, after: stack.views[7])
-        stack.setCustomSpacing(18, after: stack.views[9])
-        stack.setCustomSpacing(6, after: stack.views[11])
-        stack.setCustomSpacing(18, after: stack.views[12])
-        stack.setCustomSpacing(24, after: stack.views[15])
+        stack.setCustomSpacing(18, after: stack.views[8])
+        stack.setCustomSpacing(18, after: stack.views[10])
+        stack.setCustomSpacing(6, after: stack.views[12])
+        stack.setCustomSpacing(18, after: stack.views[13])
+        stack.setCustomSpacing(24, after: stack.views[16])
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -666,8 +766,12 @@ final class BaseSettingsView: NSView {
 
     @objc private func languageChanged() { L10n.language = AppLanguage.allCases[max(language.indexOfSelectedItem, 0)] }
 
+    @objc private func scopedClicked() {
+        Popups.show("scoped-settings", title: "言語ごとの設定", over: window) { ScopedSettingsView(project: nil) }
+    }
+
     private func loadAccount() {
-        let saved = GitHub.savedToken != nil
+        let saved = GitHub.hasSavedToken
         unlink.isHidden = !saved
         account.stringValue = saved ? "GitHub: トークンで連携中" : "GitHub: 確認中…"
         guard !saved else { return }
@@ -680,6 +784,10 @@ final class BaseSettingsView: NSView {
     }
 
     @objc private func changed() {
+        let everywhere = L("すべてのプロジェクト")
+        if (autosave.state == .on) != Settings.autosaveEnabled, !SettingImpact.autosave(autosave.state == .on, scope: everywhere) { return load() }
+        if (trim.state == .on && !Settings.trimTrailingWhitespace) || (finalNewline.state == .on && !Settings.insertFinalNewline),
+           !SettingImpact.format(scope: everywhere) { return load() }
         Settings.gitEnabled = git.state == .on
         Settings.projectAddMode = ProjectAddMode.allCases[max(projectAdd.indexOfSelectedItem, 0)]
         Settings.autosaveEnabled = autosave.state == .on

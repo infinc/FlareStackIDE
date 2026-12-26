@@ -57,7 +57,7 @@ extension EditorWindowController {
         if let error = saveAll() { return showError(error) }
         if let old = try? Data(contentsOf: url) { LocalHistory.record(url, data: old, merge: false) }
         do {
-            try data.write(to: url, options: .atomic)
+            try data.write(to: url.resolvingSymlinksInPath(), options: .atomic)
         } catch {
             return showError(error)
         }

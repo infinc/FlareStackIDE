@@ -27,7 +27,7 @@ final class SnippetsAddon: TextAddon {
         guard selection.length == 0 else { return false }
         let text = textView.string as NSString
         let head = text.substring(to: selection.location)
-        let candidates = SnippetStore.available(for: url.pathExtension.lowercased())
+        let candidates = SnippetStore.available(for: url.pathExtension.lowercased(), project: code?.projectDirectory)
         guard let snippet = candidates.filter({ matches($0.trigger, head) }).max(by: { $0.trigger.count < $1.trigger.count }) else { return false }
         let start = selection.location - (snippet.trigger as NSString).length
         let line = text.lineRange(for: NSRange(location: start, length: 0))

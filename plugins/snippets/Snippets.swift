@@ -1,25 +1,6 @@
 import AppKit
 @testable import FlareStackIDE
 
-struct Snippet: Codable {
-    var id = UUID().uuidString
-    var trigger = ""
-    var languages: [String] = []
-    var body = ""
-
-    private enum CodingKeys: String, CodingKey { case id, trigger, languages, body }
-
-    init() {}
-
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        trigger = try values.decode(String.self, forKey: .trigger)
-        languages = try values.decodeIfPresent([String].self, forKey: .languages) ?? []
-        body = try values.decode(String.self, forKey: .body)
-    }
-}
-
 enum SnippetStore {
     static let pluginID = "snippets"
     private static let key = "Plugin.snippets.Items"
@@ -34,10 +15,8 @@ enum SnippetStore {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 
-    static func available(for ext: String) -> [Snippet] {
-        let user = items.filter { !$0.body.isEmpty && ($0.languages.isEmpty || $0.languages.contains(ext)) }
-        let triggers = Set(user.map(\.trigger))
-        return user + builtin.filter { ($0.languages.isEmpty || $0.languages.contains(ext)) && !triggers.contains($0.trigger) }
+    static func available(for ext: String, project root: URL? = nil) -> [Snippet] {
+        SnippetMerge.merge(user: items, project: root.map(ProjectSnippets.load) ?? [], builtin: builtin, ext: ext)
     }
 }
 

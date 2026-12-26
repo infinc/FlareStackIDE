@@ -131,7 +131,7 @@ final class GitBlameAddon: NSObject, TextAddon {
         label.sizeToFit()
         let origin = textView.textContainerOrigin
         let x = origin.x + used.maxX + 24
-        if Settings.wrapLines, x + label.frame.width > textView.bounds.width { return }
+        if textView.textContainer?.widthTracksTextView == true, x + label.frame.width > textView.bounds.width { return }
         label.frame.origin = NSPoint(x: x, y: origin.y + used.minY + (Settings.lineHeight - label.frame.height) / 2)
         label.isHidden = false
     }

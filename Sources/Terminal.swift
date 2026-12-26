@@ -2,9 +2,12 @@ import AppKit
 
 final class PTY {
     private(set) var pid: pid_t = 0
+    private var entry: Int?
     private var fd: Int32 = -1
     private var source: DispatchSourceRead?
     private var pending = Data()
+    private var outgoing = Data()
+    private var writer: DispatchSourceWrite?
     var onOutput: ((String) -> Void)?
     var onExit: (() -> Void)?
 
@@ -44,7 +47,9 @@ final class PTY {
         }
 
         pid = child
+        entry = ProcessCenter.shared.track(L("ターミナル"), pid: child, command: command ?? shell, kind: .user, signal: SIGHUP)
         fd = master
+        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         let source = DispatchSource.makeReadSource(fileDescriptor: master, queue: .main)
         source.setEventHandler { [weak self] in self?.readAvailable() }
         source.resume()
@@ -55,40 +60,50 @@ final class PTY {
     private func readAvailable() {
         var buffer = [UInt8](repeating: 0, count: 65536)
         let n = read(fd, &buffer, buffer.count)
+        if n < 0, errno == EAGAIN || errno == EINTR { return }
         if n <= 0 {
             finish()
             onExit?()
             return
         }
         pending.append(contentsOf: buffer[0..<n])
-        let cut = Self.completeUTF8Length(pending)
+        let cut = UTF8Stream.boundary(pending)
         let text = String(decoding: pending.prefix(cut), as: UTF8.self)
         pending = Data(pending.dropFirst(cut))
         onOutput?(text)
     }
 
-    private static func completeUTF8Length(_ data: Data) -> Int {
-        let bytes = [UInt8](data.suffix(4))
-        for back in 1...bytes.count {
-            let byte = bytes[bytes.count - back]
-            if byte & 0xC0 == 0x80 { continue }
-            let need = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1
-            return need > back ? data.count - back : data.count
-        }
-        return data.count
-    }
-
     func write(_ text: String) {
         guard fd >= 0 else { return }
-        let bytes = Array(text.utf8)
-        bytes.withUnsafeBufferPointer { p in
-            var offset = 0
-            while offset < p.count {
-                let n = Darwin.write(fd, p.baseAddress! + offset, p.count - offset)
-                if n <= 0 { break }
-                offset += n
+        outgoing.append(contentsOf: text.utf8)
+        if writer == nil { flush() }
+    }
+
+    private func flush() {
+        while !outgoing.isEmpty {
+            let n = outgoing.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if n > 0 {
+                outgoing = outgoing.dropFirst(n)
+            } else if n < 0, errno == EINTR {
+                continue
+            } else if n < 0, errno == EAGAIN {
+                waitToWrite()
+                return
+            } else {
+                break
             }
         }
+        outgoing = Data()
+        writer?.cancel()
+        writer = nil
+    }
+
+    private func waitToWrite() {
+        guard writer == nil else { return }
+        let writer = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
+        writer.setEventHandler { [weak self] in self?.flush() }
+        writer.resume()
+        self.writer = writer
     }
 
     func resize(cols: Int, rows: Int) {
@@ -112,12 +127,16 @@ final class PTY {
     private func finish() {
         source?.cancel()
         source = nil
+        writer?.cancel()
+        writer = nil
+        outgoing = Data()
         if fd >= 0 { close(fd) }
         fd = -1
-        let child = pid
+        let child = pid, entry = entry
         DispatchQueue.global().async {
             var status: Int32 = 0
             waitpid(child, &status, 0)
+            if let entry { ProcessCenter.shared.finish(entry, status: status & 0x7f == 0 ? (status >> 8) & 0xff : nil) }
         }
     }
 }
@@ -670,8 +689,8 @@ final class TerminalView: NSView, NSTextInputClient {
     override func draw(_ dirtyRect: NSRect) {
         let defaultFg = NSColor.textColor
         let defaultBg = Settings.surfaceColor(.feed) ?? .textBackgroundColor
-        defaultBg.setFill()
-        dirtyRect.fill()
+        (Settings.isTranslucent(.feed) ? NSColor.clear : defaultBg).setFill()
+        dirtyRect.fill(using: .copy)
 
         let h = cellSize.height, w = cellSize.width
         let first = max(Int(dirtyRect.minY / h), 0)
@@ -1040,8 +1059,9 @@ final class TerminalPane: NSView {
     }
 
     @objc private func applyColors() {
-        paint(.feed)
+        paintAppearance(.feed)
         scroll.backgroundColor = Settings.surfaceColor(.feed) ?? .textBackgroundColor
+        scroll.drawsBackground = !Settings.isTranslucent(.feed)
         if window?.firstResponder === terminal { terminal.resetBlink() } else { terminal.needsDisplay = true }
     }
 
@@ -1165,6 +1185,7 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
     private let cwd: String
     private let bar: TabStrip
     private let container = NSView()
+    private let body = NSView()
     private let findBar = NSStackView()
     private let findField = NSSearchField()
     private let findStatus = NSTextField(labelWithString: "")
@@ -1205,11 +1226,20 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
         findBar.isHidden = true
         findField.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
+        body.translatesAutoresizingMaskIntoConstraints = false
+        body.wantsLayer = true
         addSubview(bar)
+        addSubview(body)
         addSubview(findBar)
         addSubview(container)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyColors), name: .settingsChanged, object: nil)
+        applyColors()
         NSLayoutConstraint.activate([
+            body.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: bottomAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -1227,6 +1257,11 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    @objc private func applyColors() {
+        paintAppearance(.feed)
+        body.layer?.backgroundColor = Settings.surfaceFill(.feed)?.cgColor
+    }
+
     private func makePane() -> TerminalPane {
         let pane = TerminalPane(cwd: cwd)
         pane.onExit = { [weak self, weak pane] in if let pane { self?.paneExited(pane) } }
@@ -1236,7 +1271,7 @@ final class TerminalFeed: NSView, NSSearchFieldDelegate {
     func addSession() {
         counter += 1
         let pane = makePane()
-        let split = NSSplitView()
+        let split = BorderSplitView()
         split.isVertical = true
         split.dividerStyle = .thin
         split.translatesAutoresizingMaskIntoConstraints = false

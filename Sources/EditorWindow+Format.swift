@@ -43,7 +43,6 @@ extension EditorWindowController {
 
     @objc private func reopenEncoding(_ sender: NSMenuItem) {
         guard let current, let encoding = TextEncoding.all.first(where: { $0.id == sender.representedObject as? String }) else { return }
-        storeCurrent()
         if current.dirty {
             let alert = NSAlert()
             alert.messageText = "未保存の変更を破棄して開き直しますか？"
@@ -53,13 +52,11 @@ extension EditorWindowController {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         do { try current.reopen(as: encoding) } catch { return showError(error) }
-        textView.string = current.text
-        open(current.url)
+        updateTitle()
     }
 
     private func changeFormat(_ change: (inout TextFormat) -> Void) {
         guard let current, current.editable else { return }
-        storeCurrent()
         let old = current.format
         change(&current.format)
         do {
@@ -98,6 +95,7 @@ extension EditorWindowController {
     func tabMenu(_ url: URL) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(menuItem("右に開く", #selector(openRightTab(_:)), url))
+        if url.isFileURL { menu.addItem(menuItem("同じファイルを並べて開く", #selector(openBesideItem(_:)), url)) }
         if canAddPane { menu.addItem(menuItem("新しい分割で開く", #selector(openNewSplitTab(_:)), url)) }
         if LocalHistory.isTracked(url) { menu.addItem(menuItem("ローカル履歴…", #selector(historyItem(_:)), url)) }
         if let tab = tabs[url], let pin = tab.onPin {
@@ -124,60 +122,14 @@ extension EditorWindowController {
     var splitFileURL: URL? { splitPane?.fileURL }
 
     func openRight(_ url: URL) {
-        let pane = splitPane ?? makeSplitPane()
+        guard let pane = splitPane else { return openInNewSplit(url, beside: EditorLayout.main) }
         if pane.contains(url) { return pane.select(url) }
-        let buffer: Buffer
-        if let existing = buffers[url] {
-            if selectedURL == url { storeCurrent() }
-            buffer = existing
-            detachTab(url)
-        } else {
-            buffer = Buffer(url: url)
-        }
+        let buffer = documents.buffer(for: url)
+        if selectedURL == url { keepView() }
         pane.open(buffer)
+        if buffers[url] != nil { detachTab(url) }
+        window?.makeFirstResponder(pane.textView)
         updateCloud()
-    }
-
-    private func makeSplitPane() -> SplitPane { makePane(first: true) }
-
-    func makePane(first: Bool) -> SplitPane {
-        let pane = SplitPane()
-        pane.onChange = { [weak self] in self?.updateCloud() }
-        pane.onEmpty = { [weak self, weak pane] in if let pane { self?.closePane(pane) } }
-        pane.baseDirectory = { [weak self] in self?.projectDirectory }
-        pane.tabColor = { [weak self] in self?.gitState($0)?.color }
-        pane.onMoveLeft = { [weak self, weak pane] url in
-            guard let self, let buffer = pane?.take(url) else { return }
-            self.storeCurrent()
-            self.buffers[url] = buffer
-            self.open(url)
-        }
-        if first { splitPane = pane } else { extraPanes.append(pane) }
-        editorSplit.isVertical = !UserDefaults.standard.bool(forKey: "Editor.SplitStacked")
-        editorSplit.addArrangedSubview(pane)
-        evenSplits(nil)
-        return pane
-    }
-
-    @objc func toggleSplitOrientation(_ sender: Any?) {
-        let stacked = !UserDefaults.standard.bool(forKey: "Editor.SplitStacked")
-        UserDefaults.standard.set(stacked, forKey: "Editor.SplitStacked")
-        editorSplit.isVertical = !stacked
-        evenSplits(nil)
-    }
-
-    func closePane(_ pane: SplitPane) {
-        if pane === splitPane {
-            splitPane = extraPanes.first
-            if !extraPanes.isEmpty { extraPanes.removeFirst() }
-        } else {
-            extraPanes.removeAll { $0 === pane }
-        }
-        pane.detachAddons()
-        pane.removeFromSuperview()
-        evenSplits(nil)
-        updateCloud()
-        window?.makeFirstResponder(textView)
     }
 
     func detachTab(_ url: URL) {
@@ -199,16 +151,9 @@ extension EditorWindowController {
     @objc func closeAllTabs() { closeTabs(keeping: []) }
 
     func closeTabs(keeping kept: Set<URL>) {
-        storeCurrent()
+        keepView()
         let closing = tabs.keys.filter { !kept.contains($0) }
-        for url in closing {
-            guard let buffer = buffers[url], buffer.dirty, buffer.editable else { continue }
-            do {
-                try buffer.save()
-            } catch {
-                return showError(error)
-            }
-        }
+        if let error = saveBeforeClosing(closing) { return showError(error) }
         for url in closing {
             tabs[url]?.removeFromSuperview()
             tabs[url] = nil

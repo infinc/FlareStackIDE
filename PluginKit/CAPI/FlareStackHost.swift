@@ -109,6 +109,37 @@ enum Host {
         return id.withCString { call($0, active ? 1 : 0) } == 0
     }
 
+    static func postEvent(_ name: String, _ json: String = "{}") {
+        guard let call = function("post_event", as: (@convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void).self) else { return }
+        name.withCString { name in json.withCString { call(name, $0) } }
+    }
+
+    struct SelectedLines {
+        let location: Int, length: Int, rangeLocation: Int, rangeLength: Int
+        let text: String
+        let endsWithNewline: Bool
+    }
+
+    static var selectedLines: SelectedLines? {
+        guard let call = function("selected_lines", as: (@convention(c) () -> UnsafeMutablePointer<CChar>?).self),
+              let json = take(call()),
+              let value = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+              let location = value["location"] as? Int, let length = value["length"] as? Int,
+              let rangeLocation = value["rangeLocation"] as? Int, let rangeLength = value["rangeLength"] as? Int,
+              let text = value["text"] as? String else { return nil }
+        return SelectedLines(location: location, length: length, rangeLocation: rangeLocation, rangeLength: rangeLength,
+                             text: text, endsWithNewline: value["endsWithNewline"] as? Bool ?? false)
+    }
+
+    @discardableResult
+    static func replaceRange(location: Int, length: Int, with text: String, selectLocation: Int, selectLength: Int, undoName: String) -> Bool {
+        typealias Replace = @convention(c) (Int32, Int32, UnsafePointer<CChar>?, Int32, Int32, UnsafePointer<CChar>?) -> Int32
+        guard let call = function("replace_range", as: Replace.self) else { return false }
+        return text.withCString { text in
+            undoName.withCString { call(Int32(clamping: location), Int32(clamping: length), text, Int32(clamping: selectLocation), Int32(clamping: selectLength), $0) }
+        } == 0
+    }
+
     static func workerCall(_ plugin: String, _ json: String, context: UnsafeMutableRawPointer?, _ reply: WorkerReply) {
         typealias Call = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, WorkerReply?, UnsafeMutableRawPointer?) -> Void
         guard let call = function("worker_call", as: Call.self) else { return }

@@ -1,7 +1,7 @@
 {
   "id": "indent-guides",
   "name": "Indent Guides",
-  "version": "1.4",
+  "version": "1.5",
   "author": "FlareStackIDE",
   "symbol": "text.alignleft",
   "summary": "インデントの深さごとに縦の線を引く",
@@ -14,9 +14,9 @@
     { "key": "highlightActive", "title": "カーソルのあるブロックの線を強調", "type": "bool", "default": "true" },
     { "key": "activeColor", "title": "強調した線の色", "type": "color" }
   ],
-  "apiVersion": 7,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "ba03c66e7c3269575c35a5f849107c12004fe7abfbcd5f632a5dce6d390d0536",
-    "plugin.dylib": "4b1fd46e2e2edea2087ed7d4bc33413ef0313754745b02eadf2ef67846b17b9a"
+    "README.md": "35f37c442bb8c22ffba7fcfe079d25c1df527bdc66269fbc5a50fe6aaf6f1063",
+    "plugin.dylib": "76cb000cbca5fcd32d95171512f87db5a06409f0a415f2b1aabfa5b0687a8ec9"
   }
 }

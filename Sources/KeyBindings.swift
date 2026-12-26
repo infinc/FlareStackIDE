@@ -22,7 +22,7 @@ struct KeyBinding: Codable, Equatable {
 }
 
 enum KeyBindingAction: String, CaseIterable {
-    case run, theme, close, palette, zoomIn, zoomOut, zoomReset, comment
+    case run, theme, close, palette, zoomIn, zoomOut, zoomReset, comment, expandSelection, shrinkSelection
 
     var title: String {
         switch self {
@@ -34,6 +34,8 @@ enum KeyBindingAction: String, CaseIterable {
         case .zoomOut: return "縮小"
         case .zoomReset: return "実際のサイズ"
         case .comment: return "コメントの切り替え（Comment Toggle が必要）"
+        case .expandSelection: return "選択範囲を広げる"
+        case .shrinkSelection: return "選択範囲を狭める"
         }
     }
 
@@ -53,6 +55,7 @@ enum KeyBindings {
     private static let storeKey = "Plugin.shortcut.Items"
     private static let paletteSeededKey = "Plugin.shortcut.PaletteSeeded"
     private static let commentSeededKey = "Plugin.shortcut.CommentSeeded"
+    private static let selectionSeededKey = "Plugin.shortcut.SelectionSeeded"
     private static let toggleComment = Notification.Name("FlareStackIDE.toggleComment")
     private static let commentKey = Notification.Name("FlareStackIDE.commentKey")
     private static let commentKeyRequest = Notification.Name("FlareStackIDE.commentKeyRequest")
@@ -77,6 +80,7 @@ enum KeyBindings {
         guard monitor == nil else { return }
         seedPalette()
         seedComment()
+        seedSelection()
         applyKeys()
         let center = NotificationCenter.default
         center.addObserver(forName: commentKeyRequest, object: nil, queue: .main) { _ in
@@ -129,6 +133,10 @@ enum KeyBindings {
             } else {
                 NotificationCenter.default.post(name: toggleComment, object: editor.window)
             }
+        case .expandSelection:
+            (editor.window?.firstResponder as? NSTextView)?.expandSelection()
+        case .shrinkSelection:
+            (editor.window?.firstResponder as? NSTextView)?.shrinkSelection()
         }
     }
 
@@ -162,5 +170,17 @@ enum KeyBindings {
         guard !current.contains(where: { $0.action == KeyBindingAction.comment.rawValue }),
               !current.contains(where: { $0.keyCode == 44 && $0.modifiers == command }) else { return }
         items.append(KeyBinding(keyCode: 44, modifiers: command, key: "/", action: KeyBindingAction.comment.rawValue))
+    }
+
+    private static func seedSelection() {
+        guard !UserDefaults.standard.bool(forKey: selectionSeededKey) else { return }
+        UserDefaults.standard.set(true, forKey: selectionSeededKey)
+        let modifiers = NSEvent.ModifierFlags([.control, .shift]).rawValue
+        var current = items
+        for (action, keyCode, key) in [(KeyBindingAction.expandSelection, UInt16(124), "→"), (.shrinkSelection, 123, "←")]
+        where !current.contains(where: { $0.action == action.rawValue || ($0.keyCode == keyCode && $0.modifiers == modifiers) }) {
+            current.append(KeyBinding(keyCode: keyCode, modifiers: modifiers, key: key, action: action.rawValue))
+        }
+        items = current
     }
 }

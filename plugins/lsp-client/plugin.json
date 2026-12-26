@@ -1,14 +1,14 @@
 {
   "id": "lsp-client",
   "name": "LSP Client",
-  "version": "1.10",
+  "version": "1.13",
   "author": "FlareStackIDE",
   "symbol": "brain",
   "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
   "fileExtensions": [],
   "category": "言語・補完",
-  "permissions": ["process", "files"],
-  "files": ["plugin.dylib", "README.md"],
+  "permissions": ["process", "files", "network"],
+  "files": ["plugin.dylib", "README.md", "toolchains.json", "npm/pyright/package.json", "npm/pyright/package-lock.json", "npm/typescript/package.json", "npm/typescript/package-lock.json"],
   "settings": [
     { "key": "command", "title": "Python のコマンド（空なら自動）", "type": "string" },
     { "key": "commandTypeScript", "title": "TypeScript / JavaScript のコマンド（空なら自動）", "type": "string" },
@@ -22,9 +22,14 @@
     { "key": "commandLua", "title": "Lua のコマンド（空なら自動）", "type": "string" },
     { "key": "inlayHints", "title": "インレイヒント（型・引数名）を行末に表示", "type": "bool", "default": "false" }
   ],
-  "apiVersion": 7,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "4656b8f506f635e52806167adb7d610268b9b04991d3a657854b5deb4ad6c37d",
-    "plugin.dylib": "fb747e95e16aabbfc1e7e3979cf58686bec7b853d15c7006369f06ebdb56ae45"
+    "README.md": "98f0efa115c30e1bd2e07e8244c5f00e223cf359cc6a54cb750ff0d9e839822b",
+    "npm/pyright/package-lock.json": "c439d533a517a333341d440e2d25a562607dd3df71017e43faf51ac31bea9764",
+    "npm/pyright/package.json": "97e51b996589c46bb05bdde82a4f9a3a8a15f512f8feb476ee38f834c609e57d",
+    "npm/typescript/package-lock.json": "f20fc6e64a799bbbf4fd4de0e862a052ae857473fa399196216dd23f31cfb9be",
+    "npm/typescript/package.json": "a6959cbef66c11fb5dc5388826a7dee6c43e7c926cb211784473333f7477feb0",
+    "plugin.dylib": "fc098e1ee923b904f76da754e138a5070054c58f3f7ec2c6d765ae92f5b114ec",
+    "toolchains.json": "1657aa4711a61f39c03c427d00fc9ce27e63c3a5410580f1aae2f7b993f8da4b"
   }
 }

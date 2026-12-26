@@ -98,18 +98,68 @@ extension NSColor {
     }
 }
 
+final class HairlineView: NSView {
+    private let vertical: Bool
+
+    init(vertical: Bool = false) {
+        self.vertical = vertical
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.required, for: vertical ? .horizontal : .vertical)
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .settingsChanged, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: NSSize {
+        vertical ? NSSize(width: 1, height: NSView.noIntrinsicMetric) : NSSize(width: NSView.noIntrinsicMetric, height: 1)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    @objc private func refresh() { needsDisplay = true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Settings.borderColor.setFill()
+        bounds.fill(using: .copy)
+    }
+}
+
+class BorderSplitView: NSSplitView {
+    override var dividerColor: NSColor { Settings.borderColor }
+
+    override func drawDivider(in rect: NSRect) {
+        Settings.borderColor.setFill()
+        rect.fill(using: .copy)
+    }
+}
+
 extension NSView {
+    func paintAppearance(_ surface: Surface) {
+        appearance = Settings.surfaceColor(surface).map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
+    }
+
     func paint(_ surface: Surface) {
         wantsLayer = true
         let color = Settings.surfaceColor(surface)
-        layer?.backgroundColor = color?.cgColor
+        layer?.backgroundColor = Settings.surfaceFill(surface)?.cgColor
         appearance = color.map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
     }
 }
 
 extension NSWindow {
+    func paintTranslucency() {
+        let clear = Settings.anyTranslucent
+        isOpaque = !clear
+        backgroundColor = clear ? .clear : .windowBackgroundColor
+        appearance = Settings.surfaceColor(.bigTab).map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
+        invalidateShadow()
+        updateWallpaper()
+    }
+
     func paint(_ surface: Surface) {
         let color = Settings.surfaceColor(surface)
+        isOpaque = true
         backgroundColor = color ?? .windowBackgroundColor
         appearance = color.map { NSAppearance(named: $0.isDark ? .darkAqua : .aqua)! }
     }
@@ -259,6 +309,7 @@ final class EditorSettingsMenu: NSObject {
 
     @objc private func autosaveClicked(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? Double else { return }
+        if (value >= 0) != Settings.autosaveEnabled, !SettingImpact.autosave(value >= 0, scope: L("すべてのプロジェクト")) { return }
         if value < 0 {
             Settings.autosaveEnabled = false
         } else {

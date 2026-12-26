@@ -11,7 +11,7 @@ extension EditorWindowController {
     var focusMode: Bool { Self.focusStates[ObjectIdentifier(self)] != nil }
 
     private var verticalSeparators: [NSView] {
-        window?.contentView?.subviews.filter { ($0 as? NSBox)?.boxType == .separator && $0.frame.height > $0.frame.width } ?? []
+        window?.contentView?.subviews.filter { $0 is HairlineView && $0.frame.height > $0.frame.width } ?? []
     }
 
     private var tabsHeight: NSLayoutConstraint? { fileTabs.constraints.first { $0.firstAttribute == .height && $0.secondItem == nil } }

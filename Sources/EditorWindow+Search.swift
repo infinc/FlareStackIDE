@@ -28,7 +28,7 @@ extension EditorWindowController {
         }
     }
 
-    private func diffView(_ lines: [ProjectSearch.DiffLine]) -> NSView {
+    func diffView(_ lines: [ProjectSearch.DiffLine]) -> NSView {
         let text = NSMutableAttributedString()
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         for line in lines {
@@ -53,36 +53,11 @@ extension EditorWindowController {
         return scroll
     }
 
-    private func applyReplacements(_ plan: [ProjectSearch.Replacement], count: Int) {
-        let paths = Set(plan.map { $0.url.standardizedFileURL.path })
-        if let error = saveAll() { return showError(error) }
+    private func applyReplacements(_ replacements: [ProjectSearch.Replacement], count: Int) {
         do {
-            let applied = try ProjectSearch.apply(plan)
-            reloadExternal(paths)
-            let done = plan.filter { applied.written[$0.url] != nil }.reduce(0) { $0 + $1.count }
-            var message = "\(applied.written.count) ファイル"
-            if !applied.skipped.isEmpty { message += "\n" + skippedMessage("検索の後に変更されたため置換しなかったファイル", applied.skipped) }
-            guard !applied.written.isEmpty else {
-                Toasts.post("置換しませんでした", message: skippedMessage("検索の後に変更されたため置換しなかったファイル", applied.skipped), in: window)
-                return
-            }
-            Toasts.post("\(done) 件を置換しました", message: message, actions: [("元に戻す", { [weak self] in
-                guard let self else { return }
-                if let error = self.saveAll() { return self.showError(error) }
-                do {
-                    let skipped = try ProjectSearch.restore(applied)
-                    if !skipped.isEmpty { Toasts.post("一部を元に戻しませんでした", message: self.skippedMessage("置換の後に変更されたため戻さなかったファイル", skipped), in: self.window) }
-                } catch { self.showError(error) }
-                self.reloadExternal(paths)
-            })], in: window)
-        } catch {
-            reloadExternal(paths)
-            showError(error)
-        }
-    }
-
-    private func skippedMessage(_ title: String, _ urls: [URL]) -> String {
-        title + ": " + urls.prefix(5).map { relativePath($0) }.joined(separator: "、")
-            + (urls.count > 5 ? "、ほか \(urls.count - 5) 件" : "")
+            var plan = EditPlan(title: "置換")
+            for item in replacements { try plan.add(item.url, original: item.original, text: item.text, format: item.format, count: item.count) }
+            perform(plan, done: "\(count) 件を置換しました")
+        } catch { showError(error) }
     }
 }

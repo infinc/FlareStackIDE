@@ -37,38 +37,29 @@ struct GitSnapshot {
 }
 
 enum Git {
+    private static func spec(_ args: [String], in dir: URL) -> ProcessSpec {
+        ProcessSpec(title: "git " + (args.first ?? ""), path: "/usr/bin/git", arguments: ["--no-optional-locks", "-c", "core.quotePath=false"] + args, directory: dir)
+    }
+
+    private static func text(_ data: Data) -> String { String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self) }
+
     static func run(_ args: [String], in dir: URL) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["--no-optional-locks", "-c", "core.quotePath=false"] + args
-        process.currentDirectoryURL = dir
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let watchdog = Process.watchdog(process, after: 30)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        watchdog.cancel()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+        var spec = spec(args, in: dir)
+        spec.errors = .discarded
+        spec.logsOutput = false
+        spec.timeout = 30
+        let result = ProcessCenter.shared.run(spec)
+        return result.end.ok ? text(result.output) : nil
     }
 
     static func execute(_ args: [String], in dir: URL) -> (ok: Bool, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["--no-optional-locks", "-c", "core.quotePath=false"] + args
-        process.currentDirectoryURL = dir
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return (false, error.localizedDescription) }
-        let watchdog = Process.watchdog(process, after: 60)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        watchdog.cancel()
-        let text = (String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return (process.terminationReason == .exit && process.terminationStatus == 0, text)
+        var spec = spec(args, in: dir)
+        spec.errors = .merged
+        spec.timeout = 60
+        spec.quit = .wait
+        let result = ProcessCenter.shared.run(spec)
+        if case .failed(let reason) = result.end { return (false, reason) }
+        return (result.end.ok, text(result.output).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     struct Stash: Equatable {

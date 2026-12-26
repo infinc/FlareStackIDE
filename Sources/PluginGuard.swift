@@ -59,6 +59,12 @@ enum PluginGuard {
         NotificationCenter.default.post(name: .pluginsChanged, object: nil)
     }
 
+    static func clear(_ id: String) {
+        disabled.remove(id)
+        UserDefaults.standard.removeObject(forKey: countKey(id))
+        notified.remove(id)
+    }
+
     static func install() {
         beginLaunch()
         let previous = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""

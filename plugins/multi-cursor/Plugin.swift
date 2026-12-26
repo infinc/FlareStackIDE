@@ -207,39 +207,22 @@ final class MultiCursorAddon: NSObject, WindowAddon {
         guard let editor, !hits.isEmpty else { return }
         let query = view.searchField.stringValue, replacement = view.replaceField.stringValue
         guard query != replacement else { return }
-        if let error = editor.saveAll() { return editor.showError(error) }
-        var originals: [URL: String] = [:]
-        for url in Set(hits.map(\.url)) {
-            guard let text = RefactorSearch.text(of: url) else { continue }
-            do {
-                try text.replacingOccurrences(of: query, with: replacement, options: .literal).write(to: url, atomically: false, encoding: .utf8)
-                originals[url] = text
-            } catch {
-                editor.showError(error)
-                break
-            }
+        let changes = { (text: String) in RefactorSearch.ranges(of: query, in: text as NSString).map { WorkspaceEdit.Change(range: $0, text: replacement) } }
+        let targets = Set(hits.map(\.url)).sorted { $0.path < $1.path }
+        if targets.count == 1, let buffer = editor.documents.existing(targets[0]), buffer.editable {
+            let edits = changes(buffer.text)
+            guard buffer.edit(edits.map { ($0.range, $0.text) }, name: "変換") else { return }
+            buffer.touch(origin: nil)
+            Toasts.post("\(edits.count) 件を変換しました", message: "⌘Z で元に戻せます", in: editor.window)
+            return search()
         }
-        let count = hits.filter { originals[$0.url] != nil }.count
-        reload(Array(originals.keys))
-        Toasts.post("\(count) 件を変換しました", message: "\(originals.count) ファイル", actions: [("元に戻す", { [weak self] in self?.restore(originals) })], in: editor.window)
-    }
-
-    private func restore(_ originals: [URL: String]) {
-        guard let editor else { return }
         if let error = editor.saveAll() { return editor.showError(error) }
-        for (url, text) in originals {
-            do {
-                try text.write(to: url, atomically: false, encoding: .utf8)
-            } catch {
-                editor.showError(error)
-            }
+        var edit = WorkspaceEdit(title: "変換")
+        for url in targets {
+            guard let text = TextFile.read(url, encoding: editor.documents.existing(url)?.format.encoding)?.text else { continue }
+            edit.add(changes(text), to: url)
         }
-        reload(Array(originals.keys))
-    }
-
-    private func reload(_ urls: [URL]) {
-        guard let editor else { return }
-        editor.reloadExternal(Set(urls.map(\.standardizedFileURL.path)))
+        editor.perform(edit, done: "\(edit.count) 件を変換しました")
         search()
     }
 

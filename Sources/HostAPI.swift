@@ -1,7 +1,7 @@
 import AppKit
 
 enum HostAPI {
-    static let version: Int32 = 4
+    static let version: Int32 = 6
     typealias Callback = @convention(c) (UnsafeMutableRawPointer?) -> Void
     typealias WorkerReply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Load = @convention(c) (Int32) -> Int32
@@ -30,16 +30,20 @@ enum HostAPI {
             Toasts.post("\(name) を読み込めませんでした", message: "flarestack_plugin_load_c がありません")
             return false
         }
+        let image = addImage(id, entry: symbol, handle: handle)
         loading = id
         defer { loading = nil }
         let status = unsafeBitCast(symbol, to: Load.self)(version)
         guard status == 0 else {
+            setState(image, .unloaded)
+            unregister(id)
             Toasts.post("\(name) を読み込めませんでした", message: "プラグインが初期化に失敗しました（\(status)）")
-            commands.removeAll { $0.plugin == id }
             return false
         }
         return true
     }
+
+    static func removeCommands(of id: String) { commands.removeAll { $0.plugin == id } }
 
     static func selfTestLoad(_ symbol: UnsafeMutableRawPointer, id: String) -> Int32 {
         loading = id
@@ -68,7 +72,7 @@ enum HostAPI {
             guard let pointer = UnsafeRawPointer(bitPattern: address.uintValue), dladdr(pointer, &info) != 0, let name = info.dli_fname else { continue }
             let parts = String(cString: name).split(separator: "/")
             if parts.count >= 3, parts[parts.count - 1] == NativePlugins.binary, parts[parts.count - 3] == "Plugins" {
-                return String(parts[parts.count - 2])
+                return callerRetired ? nil : String(parts[parts.count - 2])
             }
         }
         return nil
@@ -77,7 +81,7 @@ enum HostAPI {
     fileprivate static func allows(_ plugin: String) -> Bool { caller() == plugin }
 
     fileprivate static func register(_ id: String, _ title: String, _ callback: Callback, _ context: UnsafeMutableRawPointer?) -> Int32 {
-        guard let plugin = loading else { return -1 }
+        guard let plugin = loading, !callerRetired else { return -1 }
         commands.removeAll { $0.plugin == plugin && $0.id == id }
         commands.append(Command(plugin: plugin, id: id, title: title, callback: callback, context: context))
         return 0
@@ -98,7 +102,7 @@ func flarestackHostFree(_ pointer: UnsafeMutableRawPointer?) { free(pointer) }
 
 @_cdecl("flarestack_host_toast")
 func flarestackHostToast(_ title: UnsafePointer<CChar>?, _ message: UnsafePointer<CChar>?) {
-    guard let title = HostAPI.text(title) else { return }
+    guard let title = HostAPI.text(title), !HostAPI.callerRetired else { return }
     Toasts.post(title, message: HostAPI.text(message), in: HostAPI.editor?.window)
 }
 
@@ -126,7 +130,7 @@ func flarestackHostSelectedText() -> UnsafeMutablePointer<CChar>? {
 
 @_cdecl("flarestack_host_replace_selection")
 func flarestackHostReplaceSelection(_ text: UnsafePointer<CChar>?) -> Int32 {
-    guard let text = HostAPI.text(text), let editor = HostAPI.editor, editor.fileURL != nil else { return -1 }
+    guard !HostAPI.callerRetired, let text = HostAPI.text(text), let editor = HostAPI.editor, editor.fileURL != nil else { return -1 }
     let textView = editor.textView
     let range = textView.selectedRange()
     guard textView.isEditable, textView.shouldChangeText(in: range, replacementString: text) else { return -1 }
@@ -137,7 +141,7 @@ func flarestackHostReplaceSelection(_ text: UnsafePointer<CChar>?) -> Int32 {
 
 @_cdecl("flarestack_host_open_location")
 func flarestackHostOpenLocation(_ path: UnsafePointer<CChar>?, _ line: Int32, _ column: Int32) {
-    guard let path = HostAPI.text(path) else { return }
+    guard let path = HostAPI.text(path), !HostAPI.callerRetired else { return }
     HostAPI.editor?.openLocation(URL(fileURLWithPath: path), line: Int(max(line, 1)), column: column > 0 ? Int(column) : nil)
 }
 
@@ -149,7 +153,7 @@ func flarestackHostSetting(_ plugin: UnsafePointer<CChar>?, _ key: UnsafePointer
 
 @_cdecl("flarestack_host_post_event")
 func flarestackHostPostEvent(_ name: UnsafePointer<CChar>?, _ json: UnsafePointer<CChar>?) {
-    guard let name = HostAPI.text(name), name.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { return }
+    guard !HostAPI.callerRetired, let name = HostAPI.text(name), name.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { return }
     let info = HostAPI.text(json).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     NotificationCenter.default.post(name: Notification.Name("FlareStackIDE." + name), object: nil, userInfo: info)
 }
@@ -161,8 +165,11 @@ func flarestackHostWorkerCall(_ plugin: UnsafePointer<CChar>?, _ json: UnsafePoi
     guard HostAPI.allows(plugin) else {
         return "\(plugin) のワーカーは呼び出せません".withCString { reply(context, nil, $0) }
     }
+    let image = HostAPI.callerImage()
+    if let image, !HostAPI.enter(image) { return "\(plugin) は入れ替え中です".withCString { reply(context, nil, $0) } }
     let request = HostAPI.text(json).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
     PluginWorker.call(plugin, request) { result in
+        defer { if let image { HostAPI.leave(image) } }
         switch result {
         case .success(let value):
             let data = (try? JSONSerialization.data(withJSONObject: value)) ?? Data("{}".utf8)

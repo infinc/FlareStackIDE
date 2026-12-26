@@ -117,7 +117,7 @@ final class LightEditorWindowController: NSWindowController, NSWindowDelegate, N
     @objc func save() {
         guard dirty, textView.isEditable else { return }
         do {
-            try textView.string.write(to: url, atomically: true, encoding: .utf8)
+            try textView.string.write(to: url.resolvingSymlinksInPath(), atomically: true, encoding: .utf8)
             dirty = false
         } catch {
             if let window, window.attachedSheet == nil { NSAlert(error: error).beginSheetModal(for: window) }

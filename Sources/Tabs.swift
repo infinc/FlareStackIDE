@@ -72,6 +72,8 @@ final class DragLift {
         CATransaction.commit()
     }
 
+    func cancel() { overlay.removeFromSuperview() }
+
     func land(on view: NSView, rect: NSRect? = nil, absorb: Bool = false, done: @escaping () -> Void) {
         let frame = view.convert(rect ?? view.bounds, to: overlay)
         let target = CGPoint(x: frame.midX, y: frame.midY)
@@ -101,25 +103,26 @@ final class DragReorder {
     private let view: NSView
     private var stack: NSStackView
     private let peers: [NSStackView]
+    private let zone: ((NSStackView) -> NSRect)?
     private let movable: (NSView) -> Bool
-    private let vertical: Bool
     private let lift: DragLift
+    var onTransfer: ((NSStackView) -> Void)?
     private(set) var moved = false
 
-    init?(view: NSView, event: NSEvent, peers: [NSStackView] = [], movable: @escaping (NSView) -> Bool = { _ in true }) {
+    init?(view: NSView, event: NSEvent, peers: [NSStackView] = [], zone: ((NSStackView) -> NSRect)? = nil, movable: @escaping (NSView) -> Bool = { _ in true }) {
         guard let stack = view.superview as? NSStackView else { return nil }
-        vertical = stack.orientation == .vertical
-        guard let lift = DragLift(view: view, event: event, axis: vertical ? .vertical : .horizontal) else { return nil }
+        guard let lift = DragLift(view: view, event: event, axis: zone != nil ? .free : stack.orientation == .vertical ? .vertical : .horizontal) else { return nil }
         self.view = view
         self.stack = stack
         self.peers = peers
+        self.zone = zone
         self.movable = movable
         self.lift = lift
         ([stack] + peers).forEach { $0.wantsLayer = true }
         view.alphaValue = 0
     }
 
-    private func axis(_ p: NSPoint) -> CGFloat { vertical ? p.y : p.x }
+    private func axis(_ p: NSPoint) -> CGFloat { stack.orientation == .vertical ? p.y : p.x }
 
     func drag(_ event: NSEvent) {
         moved = true
@@ -129,20 +132,31 @@ final class DragReorder {
     }
 
     private func distance(_ other: NSStackView, _ point: NSPoint) -> CGFloat {
-        let frame = other.convert(other.bounds, to: nil)
-        return max(frame.minY - point.y, point.y - frame.maxY, 0)
+        let frame = zone?(other) ?? other.convert(other.bounds, to: nil)
+        return hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
     }
 
     private func transfer(to point: NSPoint) {
         guard let target = peers.min(by: { distance($0, point) < distance($1, point) }), target !== stack,
               distance(target, point) < distance(stack, point) else { return }
-        let above = target.convert(target.bounds, to: nil).midY > stack.convert(stack.bounds, to: nil).midY
         stack.removeArrangedSubview(view)
         view.removeFromSuperview()
-        target.insertArrangedSubview(view, at: above ? target.arrangedSubviews.count : 0)
+        let vertical = target.orientation == .vertical
+        let index = target.arrangedSubviews.firstIndex { other in
+            guard !other.isHidden else { return false }
+            let frame = other.convert(other.bounds, to: nil)
+            return vertical ? frame.midY < point.y : frame.midX > point.x
+        } ?? target.arrangedSubviews.count
+        target.insertArrangedSubview(view, at: index)
+        onTransfer?(target)
         stack.layoutSubtreeIfNeeded()
         stack = target
-        target.layoutSubtreeIfNeeded()
+        view.window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func cancel() {
+        lift.cancel()
+        view.alphaValue = 1
     }
 
     private func reorder(at point: NSPoint) {
@@ -176,6 +190,7 @@ final class DragReorder {
 
 private final class DropCue: NSView {
     private let label = NSTextField(labelWithString: "")
+    var text: String { label.stringValue }
 
     init(_ text: String) {
         super.init(frame: .zero)
@@ -202,6 +217,7 @@ private final class DropCue: NSView {
 
 final class TabItemView: NSView, NSTextFieldDelegate {
     static var droppedOutside: ((TabItemView, NSPoint) -> Void)?
+    static var dropTarget: ((TabItemView, NSPoint) -> PaneDrop?)?
 
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
@@ -311,26 +327,23 @@ final class TabItemView: NSView, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard draggable, !pressed, let start = dragStart else { return }
         if reorder == nil {
-            guard abs(event.locationInWindow.x - start.locationInWindow.x) > 4 else { return }
+            guard abs(event.locationInWindow.x - start.locationInWindow.x) > 4 || abs(event.locationInWindow.y - start.locationInWindow.y) > 10 else { return }
             pressTimer?.invalidate()
-            reorder = DragReorder(view: self, event: start) { $0 is TabItemView }
+            reorder = DragReorder(view: self, event: start, movable: { $0 is TabItemView })
         }
         reorder?.drag(event)
         updateCue(event)
     }
 
     private func updateCue(_ event: NSEvent) {
-        guard let content = window?.contentView else { return }
-        let frame = convert(bounds, to: nil)
-        let split = event.locationInWindow.y < frame.minY - 80 && content.bounds.contains(content.convert(event.locationInWindow, from: nil))
-        guard split else { return hideCue() }
-        let area = content.convert(NSRect(x: 0, y: 0, width: content.bounds.width, height: max(frame.minY - 80, 0)), from: nil).insetBy(dx: 8, dy: 8)
-        if cue == nil {
-            let view = DropCue("ここで離すと分割で開く")
+        guard let content = window?.contentView, let target = Self.dropTarget?(self, event.locationInWindow) else { return hideCue() }
+        if cue?.frame != target.rect || cue?.text != target.title {
+            hideCue()
+            let view = DropCue(target.title)
+            view.frame = target.rect
             content.addSubview(view, positioned: .above, relativeTo: nil)
             cue = view
         }
-        cue?.frame = area
     }
 
     private func hideCue() {
@@ -344,12 +357,12 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         pressed = false
         if let reorder {
             let point = event.locationInWindow
-            let frame = convert(bounds, to: nil)
-            let outside = point.y < frame.minY - 80 || window.map { !$0.contentLayoutRect.contains(point) } == true
+            let target = Self.dropTarget?(self, point)
+            let outside = window.map { !$0.contentLayoutRect.contains(point) } == true
             hideCue()
             reorder.end()
             onMove?()
-            if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
+            if let target { target.perform() } else if outside, let window { TabItemView.droppedOutside?(self, window.convertPoint(toScreen: point)) }
         }
         reorder = nil
         dragStart = nil
@@ -434,9 +447,7 @@ final class TabStrip: NSView {
         scroll.verticalScrollElasticity = .none
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
-        let line = NSBox()
-        line.boxType = .separator
-        line.translatesAutoresizingMaskIntoConstraints = false
+        let line = HairlineView()
         addSubview(line)
 
         var constraints = [
@@ -484,6 +495,7 @@ final class TabStrip: NSView {
 final class FeedView: NSView {
     var onRemove: (() -> Void)?
     let content: NSView
+    private let body = NSView()
     private var tab: TabItemView!
     var title: String {
         get { tab.title }
@@ -525,9 +537,16 @@ final class FeedView: NSView {
         minus.action = #selector(minusClicked)
 
         content.translatesAutoresizingMaskIntoConstraints = false
+        body.translatesAutoresizingMaskIntoConstraints = false
+        body.wantsLayer = true
         addSubview(bar)
+        addSubview(body)
         addSubview(content)
         NSLayoutConstraint.activate([
+            body.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: bottomAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -540,7 +559,10 @@ final class FeedView: NSView {
         applyColors()
     }
 
-    @objc private func applyColors() { paint(.feed) }
+    @objc private func applyColors() {
+        paintAppearance(.feed)
+        body.layer?.backgroundColor = Settings.surfaceFill(.feed)?.cgColor
+    }
 
     required init?(coder: NSCoder) { fatalError() }
 

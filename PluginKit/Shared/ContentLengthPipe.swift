@@ -57,6 +57,7 @@ final class ContentLengthPipe {
     private var buffer = Data()
 
     var isRunning: Bool { process.isRunning }
+    var processID: Int32 { process.processIdentifier }
 
     static func frame(_ message: [String: Any]) -> Data? {
         guard let body = try? JSONSerialization.data(withJSONObject: message) else { return nil }

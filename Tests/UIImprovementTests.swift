@@ -159,7 +159,7 @@ func uiImprovementTests() {
         check(marks?.map(\.range), [NSRange(location: 0, length: 3), NSRange(location: 8, length: 3)], "範囲の外は捨てる")
         check(HostAPI.rangeMarks("not json", in: view) == nil, "壊れた JSON は拒否")
         check(HostAPI.lines(of: [NSRange(location: 0, length: 3), NSRange(location: 8, length: 3), NSRange(location: 16, length: 3)], in: view), [1, 2, 3], "行は1から数える")
-        check(HostAPI.version, 4, "hostAPI は 4")
+        check(HostAPI.version, 6, "hostAPI は 5")
     }
 
     suite("シンボル検索") {

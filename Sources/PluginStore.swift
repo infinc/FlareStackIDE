@@ -152,7 +152,7 @@ enum PluginStore {
         return URL(string: text)!
     }
 
-    static var directoryOverride: URL? { didSet { invalidate() } }
+    static var directoryOverride: URL? { didSet { PluginDev.reset(); invalidate() } }
 
     static var directory: URL {
         directoryOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -161,16 +161,28 @@ enum PluginStore {
 
     private static var cacheURL: URL { directory.appendingPathComponent("index.json") }
 
-    static func folder(_ id: String) -> URL { directory.appendingPathComponent(id) }
+    static func publishedFolder(_ id: String) -> URL { directory.appendingPathComponent(id) }
+
+    static func folder(_ id: String) -> URL { PluginDev.folder(id) ?? publishedFolder(id) }
+
+    static func revision(_ id: String) -> String { PluginDev.record(id)?.revision ?? installed(id)?.version ?? "" }
+
+    static func developmentChanged() {
+        invalidate()
+        highlighters = [:]
+        detailsCache = [:]
+        NotificationCenter.default.post(name: .pluginsChanged, object: nil)
+        NotificationCenter.default.post(name: .pluginDevChanged, object: nil)
+    }
 
     private static func manifest(_ id: String) -> URL { folder(id).appendingPathComponent("plugin.json") }
 
-    private static func isSafe(_ path: String) -> Bool {
+    static func isSafe(_ path: String) -> Bool {
         !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
             && path.range(of: #"^[A-Za-z0-9._/-]+$"#, options: .regularExpression) != nil
     }
 
-    private static func isValidID(_ id: String) -> Bool { id.range(of: #"^[a-z0-9][a-z0-9_-]*$"#, options: .regularExpression) != nil }
+    static func isValidID(_ id: String) -> Bool { id.range(of: #"^[a-z0-9][a-z0-9_-]*$"#, options: .regularExpression) != nil }
 
     private static var remoteRaw: [String: [String: Any]] = rawCatalog((try? Data(contentsOf: cacheURL)) ?? Data())
 
@@ -202,7 +214,7 @@ enum PluginStore {
     }
 
     static func retireBuiltIn() {
-        let found = builtIn.filter { FileManager.default.fileExists(atPath: folder($0).path) }
+        let found = builtIn.filter { FileManager.default.fileExists(atPath: publishedFolder($0).path) }
         guard !found.isEmpty else { return }
         for id in found { try? uninstall(id) }
         invalidate()
@@ -340,9 +352,9 @@ enum PluginStore {
             }
             let staging = directory.appendingPathComponent(".\(id)-bundled-\(UUID().uuidString)")
             guard (try? fm.copyItem(at: source, to: staging)) != nil else { continue }
-            if fm.fileExists(atPath: folder(id).path) {
-                if (try? fm.replaceItemAt(folder(id), withItemAt: staging)) == nil { try? fm.removeItem(at: staging) }
-            } else if (try? fm.moveItem(at: staging, to: folder(id))) == nil {
+            if fm.fileExists(atPath: publishedFolder(id).path) {
+                if (try? fm.replaceItemAt(publishedFolder(id), withItemAt: staging)) == nil { try? fm.removeItem(at: staging) }
+            } else if (try? fm.moveItem(at: staging, to: publishedFolder(id))) == nil {
                 try? fm.removeItem(at: staging)
             }
         }
@@ -407,7 +419,7 @@ enum PluginStore {
     static var installedIDs: [String] {
         if let installedIDsCache { return installedIDsCache }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let ids = names.filter { isValidID($0) && !builtIn.contains($0) && isInstalled($0) }.sorted()
+        let ids = Set(names).union(PluginDev.ids).filter { isValidID($0) && !builtIn.contains($0) && isInstalled($0) }.sorted()
         installedIDsCache = ids
         return ids
     }
@@ -420,42 +432,46 @@ enum PluginStore {
     static func info(_ id: String) -> PluginInfo? { installed(id) ?? remote.first { $0.id == id } }
 
     static func hasUpdate(_ id: String) -> Bool {
-        guard let local = installed(id), let latest = remote.first(where: { $0.id == id }) else { return false }
+        guard !PluginDev.isActive(id), let local = installed(id), let latest = remote.first(where: { $0.id == id }) else { return false }
         return isNewer(latest.version, than: local.version) && remoteCompatibility(latest) == nil
             && UserDefaults.standard.string(forKey: skipKey(id)) != latest.version
     }
 
     private static var refreshedAt: Date?
 
-    static func refreshCatalog(maxAge: TimeInterval = 0) {
-        guard !loading, NativePlugins.enabled else { return }
-        if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return }
+    static func refreshCatalog(maxAge: TimeInterval = 0, then done: @escaping () -> Void = {}) {
+        guard !loading, NativePlugins.enabled else { return done() }
+        if maxAge > 0, let refreshedAt, Date().timeIntervalSince(refreshedAt) < maxAge { return done() }
         loading = true
         changed(catalogOnly: true)
+        func finish() {
+            changed(catalogOnly: true)
+            done()
+        }
         fetchCatalog { result, etag in
             if case .success(nil) = result {
                 loading = false
                 catalogError = nil
                 refreshedAt = Date()
                 DispatchQueue.main.async(execute: notifyUpdates)
-                return changed(catalogOnly: true)
+                return finish()
             }
             guard case .success(let fetched) = result, let data = fetched else {
                 loading = false
                 if case .failure(let error) = result { catalogError = error }
-                return changed(catalogOnly: true)
+                return finish()
             }
             fetch("index.sig") { signature in
                 guard PluginTrust.isSigned(data, signature: try? signature.get()) || PluginTrust.allowUnsigned else {
                     loading = false
                     catalogError = failure("プラグイン一覧の署名を確認できませんでした")
-                    return changed(catalogOnly: true)
+                    return finish()
                 }
                 fetchFreshness(for: data) { freshnessError, sequence in
                 loading = false
                 if let freshnessError {
                     catalogError = failure(freshnessError)
-                    return changed(catalogOnly: true)
+                    return finish()
                 }
                 if let sequence { storeSequence(sequence) }
                 if let list = try? JSONDecoder().decode([PluginInfo].self, from: data) {
@@ -470,7 +486,7 @@ enum PluginStore {
                 } else {
                     catalogError = failure("プラグイン一覧の形式が正しくありません")
                 }
-                changed(catalogOnly: true)
+                finish()
                 }
             }
         }
@@ -529,7 +545,9 @@ enum PluginStore {
 
     static var updatableIDs: [String] { installedIDs.filter { hasUpdate($0) && !isBusy($0) } }
 
-    static func updateAll(_ ids: [String]? = nil) {
+    static func updateAll(_ ids: [String]? = nil) { updateAll(ids, showsProgress: true) }
+
+    static func updateAll(_ ids: [String]?, showsProgress: Bool) {
         let targets = (ids ?? updatableIDs).filter { hasUpdate($0) && !isBusy($0) }
         guard !targets.isEmpty else { return }
         if targets.count == 1 { return update(targets[0]) }
@@ -537,16 +555,19 @@ enum PluginStore {
         var done: [String] = []
         var failed: [(String, Error)] = []
         var outcomes: [String: Bool] = [:]
+        let progress = showsProgress ? Toasts.progress("\(targets.count) 個のプラグインを更新中…") : nil
         for id in targets {
             group.enter()
             install(id) { error in
                 let name = info(id)?.name ?? id
                 outcomes[id] = error == nil
+                progress?.update("\(outcomes.count) / \(targets.count)", Double(outcomes.count) / Double(targets.count))
                 if let error { failed.append((name, error)) } else { done.append("\(name) v\(installed(id)?.version ?? "")") }
                 group.leave()
             }
         }
         group.notify(queue: .main) {
+            progress?.finish(failed.isEmpty ? "更新が終わりました" : "更新が終わりました（\(failed.count) 個は失敗）", failed: !failed.isEmpty)
             let undone = revertBrokenGroups(outcomes)
             if !undone.isEmpty {
                 let names = Set(undone.map { info($0)?.name ?? $0 })
@@ -611,7 +632,7 @@ enum PluginStore {
                 manual.append(id)
             }
         }
-        updateAll(automatic)
+        updateAll(automatic, showsProgress: false)
         guard !manual.isEmpty else { return }
         let lines = manual.compactMap { id in installed(id).map { "\($0.name)　v\($0.version) → v\(latestVersion(id) ?? "")" } }
         if manual.count == 1, let local = installed(manual[0]) {
@@ -624,7 +645,7 @@ enum PluginStore {
     }
 
     static func reinstallNeeded(_ id: String) -> Bool {
-        guard !hasUpdate(id), let current = installed(id), compatibility(current) != nil,
+        guard !PluginDev.isActive(id), !hasUpdate(id), let current = installed(id), compatibility(current) != nil,
               let latest = remote.first(where: { $0.id == id }) else { return false }
         return remoteCompatibility(latest) == nil
     }
@@ -657,6 +678,7 @@ enum PluginStore {
     private static func install(_ id: String, visiting: Set<String>, completion: @escaping (Error?) -> Void) {
         guard !visiting.contains(id) else { return completion(failure("プラグインの依存関係が循環しています（\(id)）")) }
         guard isValidID(id) else { return completion(failure("プラグインの ID が正しくありません（\(id)）")) }
+        guard !PluginDev.isActive(id) else { return completion(failure("\(id) は開発版を使っています。開発版を外してからインストールしてください")) }
         if installWaiters[id] != nil {
             installWaiters[id]?.append(completion)
             return
@@ -743,11 +765,11 @@ enum PluginStore {
             if outcome == nil {
                 do {
                     try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-                    if fm.fileExists(atPath: folder(id).path) {
+                    if fm.fileExists(atPath: publishedFolder(id).path) {
                         keepPrevious(id)
-                        _ = try fm.replaceItemAt(folder(id), withItemAt: staging)
+                        _ = try fm.replaceItemAt(publishedFolder(id), withItemAt: staging)
                     } else {
-                        try fm.moveItem(at: staging, to: folder(id))
+                        try fm.moveItem(at: staging, to: publishedFolder(id))
                     }
                 } catch {
                     outcome = error
@@ -770,11 +792,11 @@ enum PluginStore {
         let target = previousFolder(id)
         try? fm.removeItem(at: target)
         try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? fm.copyItem(at: folder(id), to: target)
+        try? fm.copyItem(at: publishedFolder(id), to: target)
     }
 
     static func previousVersion(_ id: String) -> PluginInfo? {
-        guard isValidID(id), let data = try? Data(contentsOf: previousFolder(id).appendingPathComponent("plugin.json")),
+        guard isValidID(id), !PluginDev.isActive(id), let data = try? Data(contentsOf: previousFolder(id).appendingPathComponent("plugin.json")),
               let info = try? JSONDecoder().decode(PluginInfo.self, from: data), info.version != installed(id)?.version,
               compatibility(info, raw: manifestObject(data)) == nil else { return nil }
         return info
@@ -791,7 +813,7 @@ enum PluginStore {
         let staging = directory.appendingPathComponent(".\(id)-rollback-\(UUID().uuidString)")
         try fm.moveItem(at: previousFolder(id), to: staging)
         do {
-            _ = try fm.replaceItemAt(folder(id), withItemAt: staging)
+            _ = try fm.replaceItemAt(publishedFolder(id), withItemAt: staging)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
@@ -802,41 +824,30 @@ enum PluginStore {
         changed()
     }
 
-    static var rollbackableIDs: [String] { installedIDs.filter { !isBusy($0) && previousVersion($0) != nil } }
-
-    @discardableResult
-    static func rollbackAll(_ ids: [String]? = nil) -> (done: [String], failed: [(String, Error)]) {
-        var done: [String] = []
-        var failed: [(String, Error)] = []
-        for id in ids ?? rollbackableIDs {
-            let name = info(id)?.name ?? id
-            do {
-                let version = previousVersion(id)?.version ?? ""
-                try rollback(id)
-                done.append("\(name) v\(version)")
-            } catch {
-                failed.append((name, error))
-            }
-        }
-        return (done, failed)
-    }
-
     static func uninstall(_ id: String) throws {
         guard isValidID(id) else { return }
+        if PluginDev.isActive(id) {
+            return PluginDev.detach(id) { outcome in
+                switch outcome {
+                case .failed(let message), .restartNeeded(let message): Toasts.post("開発版の \(id)", message: message)
+                default: break
+                }
+            }
+        }
         try? FileManager.default.removeItem(at: previousFolder(id))
         UserDefaults.standard.removeObject(forKey: skipKey(id))
-        try FileManager.default.removeItem(at: folder(id))
+        try FileManager.default.removeItem(at: publishedFolder(id))
         detailsCache[id] = nil
         PluginPermission.revoke(id)
         changed()
     }
 
     static func uninstall(_ ids: [String], completion: @escaping (_ failed: [String]) -> Void) {
-        let targets = ids.filter { isValidID($0) && !busy.contains($0) }
+        let targets = ids.filter { isValidID($0) && !busy.contains($0) && !PluginDev.isActive($0) }
         guard !targets.isEmpty else { return completion([]) }
         busy.formUnion(targets)
         changed()
-        let folders = targets.map(folder)
+        let folders = targets.map(publishedFolder)
         let lock = NSLock()
         var failed: Set<String> = []
         fileQueue.async {
@@ -951,6 +962,7 @@ enum PluginStore {
         if isBusy(id) { return "取得中…" }
         if hasUpdate(id) { return "更新" }
         if reinstallNeeded(id) { return "再インストール" }
+        if PluginDev.isActive(id) { return "開発版を外す" }
         if isInstalled(id) { return long ? "アンインストール" : "削除" }
         if let info = remote.first(where: { $0.id == id }), remoteCompatibility(info) != nil { return "非対応" }
         return "インストール"

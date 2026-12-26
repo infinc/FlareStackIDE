@@ -1,7 +1,7 @@
 {
   "id": "lines",
   "name": "Lines",
-  "version": "1.15",
+  "version": "1.16",
   "author": "FlareStackIDE",
   "symbol": "list.number",
   "summary": "ファイル編集画面の左側に行数を表示",
@@ -11,12 +11,14 @@
   "settings": [
     { "key": "textColor", "title": "行数の文字色", "type": "color" },
     { "key": "background", "title": "背景色", "type": "color" },
+    { "key": "backgroundTransparent", "title": "背景を透明にする", "type": "bool", "default": "false" },
+    { "key": "backgroundTransparency", "title": "背景の透明度", "type": "number", "min": 0, "max": 100, "default": "50" },
     { "key": "width", "title": "列の幅", "type": "number", "min": 24, "max": 120 },
     { "key": "lineSpacing", "title": "行間", "type": "number", "min": 0, "max": 20 }
   ],
-  "apiVersion": 7,
+  "apiVersion": 12,
   "hashes": {
-    "README.md": "a7a198b2addf88cf488f6bd4b32c82963ce64eb1343b18539f2c2add0fa12933",
-    "plugin.dylib": "d44ae16c584af859009e6a47019f1ca27a2787fea563bb6e7b587363535d8e27"
+    "README.md": "5ea82d945dd3b4aa8c912c01e5c2103136b8cc86cd4d204b9835fe3027374d40",
+    "plugin.dylib": "52b79ec73ddb10d55f55f72c084f51ba60829d72526f9791264da6cfc8fe6500"
   }
 }

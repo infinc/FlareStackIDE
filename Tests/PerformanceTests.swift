@@ -39,7 +39,7 @@ func performanceTests() {
         let url = folder.appendingPathComponent("a.txt")
         try "one".write(to: url, atomically: true, encoding: .utf8)
         let buffer = Buffer(url: url)
-        check(buffer.changedOnDisk, "保存前は判定しない")
+        check(!buffer.changedOnDisk, "読み込んだ直後")
         buffer.text = "two"
         try buffer.save()
         check(!buffer.changedOnDisk, "自分の保存")

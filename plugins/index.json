@@ -22,54 +22,66 @@
   {
     "id": "runner",
     "name": "Runner",
-    "version": "1.13",
+    "version": "1.14",
     "author": "FlareStackIDE",
     "symbol": "play.circle",
     "summary": "起動構成を作ってプログラムを実行",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 12
+  },
+  {
+    "id": "ai-agent",
+    "name": "AI Agent",
+    "version": "1.3",
+    "author": "FlareStackIDE",
+    "symbol": "sparkles",
+    "summary": "AI がプロジェクトを調べて編集案を作り、差分の承認後に反映（Claude API・Ollama・LM Studio）",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["network", "files", "process"],
+    "apiVersion": 12
   },
   {
     "id": "test-runner",
     "name": "Test Runner",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "checkmark.diamond",
     "summary": "pytest・go test・swift test・cargo test・npm test を実行して、失敗した行へ移動",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "code-scanner",
     "name": "Code Scanner",
-    "version": "1.16",
+    "version": "1.18",
     "author": "FlareStackIDE",
     "symbol": "exclamationmark.triangle",
     "summary": "コードのエラーと警告を編集の1.5秒後に表示",
     "fileExtensions": [],
     "category": "言語・補完",
     "permissions": ["process", "files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "lines",
     "name": "Lines",
-    "version": "1.15",
+    "version": "1.16",
     "author": "FlareStackIDE",
     "symbol": "list.number",
     "summary": "ファイル編集画面の左側に行数を表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "light-editor",
     "name": "Light Editor",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "doc.text",
     "summary": "ファイルだけを開く軽量エディタ",
@@ -77,63 +89,63 @@
     "requires": ["lines"],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "web-feed",
     "name": "Web Feed",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "globe",
     "summary": "下のフィードで Google などの Web ページを開く",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "interpolate-code",
     "name": "Interpolate Code",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "interpolate-variable",
     "name": "Interpolate Variable",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "text.badge.plus",
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
     "fileExtensions": [],
     "category": "言語・補完",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "file-tab-cleaner",
     "name": "File Tab Cleaner",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "xmark.circle",
     "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "shortcut",
     "name": "Shortcut",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "command",
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
     "fileExtensions": [],
     "category": "実行・ツール",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "terminal-copy",
@@ -151,84 +163,84 @@
   {
     "id": "copy-manager",
     "name": "Copy Manager",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "paperclip",
     "summary": "コピーした履歴を保存して、選んでもう一度コピー",
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["clipboard"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "scroll-assistant",
     "name": "Scroll Assistant",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "sidebar.right",
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "snippets",
     "name": "Snippets",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "text.insert",
     "summary": "トリガーの単語と Tab で定型文を展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "code-folding",
     "name": "Code Folding",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "chevron.down.square",
     "summary": "関数やブロックを折りたたんで隠す",
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "bookmarks",
     "name": "Bookmarks",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "bookmark",
     "summary": "行に印を付けて、一覧やキーで移動",
     "fileExtensions": [],
     "requires": ["lines"],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "git-actions",
     "name": "Git Actions",
-    "version": "1.12",
+    "version": "1.13",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.pull",
     "summary": "ステージ・コミット・push・pull・ブランチ切り替えを GUI で",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "git-blame",
     "name": "Git Blame",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "person.text.rectangle",
     "summary": "カーソル行の作者・日付・コミットを行末に表示",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "picture-video-viewer",
@@ -239,7 +251,7 @@
     "summary": "写真と動画をファイル編集画面で表示",
     "fileExtensions": ["jpg", "jpeg", "png", "gif", "svg", "webp", "bmp", "tif", "tiff", "heic", "ico", "mp4", "m4v", "mov", "avi"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "pdf-viewer",
@@ -250,19 +262,19 @@
     "summary": "PDF をファイル編集画面で表示",
     "fileExtensions": ["pdf"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "multi-cursor",
     "name": "Multi Cursor",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "character.cursor.ibeam",
     "summary": "同じ文字列を検索して、開いているファイルや全てのファイルをまとめて変換",
     "fileExtensions": [],
     "category": "編集",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "help-me",
@@ -279,47 +291,47 @@
   {
     "id": "sticky-scroll",
     "name": "Sticky Scroll",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "pin",
     "summary": "今いる関数やクラスの行を上端に固定",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "color-preview",
     "name": "Color Preview",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "paintbrush.pointed",
     "summary": "色の図・RGB・16進数で色を作り、値をコピー",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "csv-viewer",
     "name": "CSV Viewer",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "tablecells",
     "summary": "CSV と TSV を表で表示して編集",
     "fileExtensions": ["csv", "tsv"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "emmet",
     "name": "Emmet",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "chevron.left.forwardslash.chevron.right",
     "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "word-highlight",
@@ -336,83 +348,95 @@
   {
     "id": "bracket-colorizer",
     "name": "Bracket Colorizer",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "session-restore",
     "name": "Session Restore",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "clock.arrow.circlepath",
     "summary": "終了時に開いていたタブとカーソル位置を次回の起動時に復元",
     "fileExtensions": [],
     "category": "ウィンドウ・タブ",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "scratch-pad",
     "name": "Scratch Pad",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "note.text",
     "summary": "左の大タブのメモボタンから保存しない一時的なメモを開く",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "merge-resolver",
     "name": "Merge Resolver",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.merge",
     "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process", "files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "diff-viewer",
     "name": "Diff Viewer",
-    "version": "1.1",
+    "version": "1.2",
     "author": "FlareStackIDE",
     "symbol": "plus.forwardslash.minus",
     "summary": "今のファイルを HEAD・ステージ・過去のコミットと左右 / インラインで比較",
     "fileExtensions": [],
     "category": "Git",
     "permissions": ["process"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "http-client",
     "name": "HTTP Client",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": ".http ファイルに書いたリクエストを送信して応答を表示",
     "fileExtensions": ["http", "rest"],
     "category": "実行・ツール",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 12
+  },
+  {
+    "id": "database-client",
+    "name": "Database Client",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "server.rack",
+    "summary": "PostgreSQL と MySQL に接続して、表の閲覧・編集と SQL の実行",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["files", "network"],
+    "apiVersion": 12
   },
   {
     "id": "lsp-client",
     "name": "LSP Client",
-    "version": "1.10",
+    "version": "1.13",
     "author": "FlareStackIDE",
     "symbol": "brain",
     "summary": "言語サーバーで診断・ホバー・定義へ移動・名前の変更・補完（Python・TypeScript・Swift・Rust・Go・C/C++ など）",
     "fileExtensions": [],
     "category": "言語・補完",
-    "permissions": ["process", "files"],
-    "apiVersion": 7
+    "permissions": ["process", "files", "network"],
+    "apiVersion": 12
   },
   {
     "id": "hex-viewer",
@@ -423,7 +447,7 @@
     "summary": "テキストとして開けないファイルを16進数で表示",
     "fileExtensions": [],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "zen-mode",
@@ -440,13 +464,13 @@
   {
     "id": "indent-guides",
     "name": "Indent Guides",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "text.alignleft",
     "summary": "インデントの深さごとに縦の線を引く",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "sqlite-viewer",
@@ -458,7 +482,19 @@
     "fileExtensions": ["sqlite", "sqlite3", "db", "db3", "s3db", "sl3"],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 12
+  },
+  {
+    "id": "notebook",
+    "name": "Notebook",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "book.pages",
+    "summary": "Jupyter ノートブック（.ipynb）をセル単位で編集・実行",
+    "fileExtensions": ["ipynb"],
+    "category": "ビューア",
+    "permissions": ["files", "process", "network"],
+    "apiVersion": 12
   },
   {
     "id": "font-preview",
@@ -469,40 +505,53 @@
     "summary": "フォントファイルの見本・文字・グリフを表示",
     "fileExtensions": ["ttf", "otf", "ttc", "otc", "dfont", "woff", "woff2"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "comment-toggle",
     "name": "Comment Toggle",
-    "version": "1.3",
+    "version": "1.4",
     "author": "FlareStackIDE",
     "symbol": "text.bubble",
     "summary": "⌘/ で選んだ行のコメントを付け外し",
     "fileExtensions": [],
     "category": "編集",
-    "apiVersion": 7
+    "abi": "c",
+    "hostAPI": 5
+  },
+  {
+    "id": "project-mapping",
+    "name": "Project Mapping",
+    "version": "1.2",
+    "author": "FlareStackIDE",
+    "symbol": "point.3.connected.trianglepath.dotted",
+    "summary": "ファイルの依存関係と変更の影響範囲を図で調べ、名前の変更・移動・削除と、画像・Mermaid・レポートの書き出しをする",
+    "fileExtensions": [],
+    "category": "表示",
+    "permissions": ["files", "clipboard"],
+    "apiVersion": 12
   },
   {
     "id": "outline",
     "name": "Outline",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "list.bullet.indent",
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
     "fileExtensions": [],
     "category": "表示",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "diagram-preview",
     "name": "Diagram Preview",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "point.3.connected.trianglepath.dotted",
     "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",
     "fileExtensions": ["mmd", "mermaid"],
     "category": "ビューア",
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "html-preview",
@@ -514,24 +563,24 @@
     "fileExtensions": ["html", "htm", "xhtml"],
     "category": "ビューア",
     "permissions": ["network"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "env-editor",
     "name": "Env Editor",
-    "version": "1.3",
+    "version": "1.4",
     "author": "FlareStackIDE",
     "symbol": "key.horizontal",
     "summary": ".env ファイルを表で表示して編集。値は伏せ字で表示",
     "fileExtensions": [],
     "category": "ビューア",
     "permissions": ["files"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "debugger",
     "name": "Debugger",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "ladybug",
     "summary": "ブレークポイント（条件・ログポイント）・ステップ実行・変数の表示でデバッグ（Python は debugpy、Go は Delve、JavaScript / TypeScript は js-debug、Swift / C / Rust などは lldb-dap）",
@@ -539,19 +588,19 @@
     "requires": ["lines"],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "remote-ssh",
     "name": "Remote SSH",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": "SSH で接続したリモートのフォルダを手元に取得して編集し、保存すると送り返す",
     "fileExtensions": [],
     "category": "実行・ツール",
     "permissions": ["process", "files", "network"],
-    "apiVersion": 7
+    "apiVersion": 12
   },
   {
     "id": "word-count",
@@ -564,5 +613,17 @@
     "category": "編集",
     "abi": "c",
     "hostAPI": 1
+  },
+  {
+    "id": "plugin-dev",
+    "name": "Plugin Dev",
+    "version": "1.0",
+    "author": "FlareStackIDE",
+    "symbol": "wrench.and.screwdriver",
+    "summary": "プラグインを作り、保存してすぐ試し、検証して GitHub で申請",
+    "fileExtensions": [],
+    "category": "実行・ツール",
+    "permissions": ["files", "process", "network", "clipboard"],
+    "apiVersion": 12
   }
 ]

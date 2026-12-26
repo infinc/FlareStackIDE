@@ -26,6 +26,7 @@ final class CodeScannerAddon: WindowAddon {
     private var applyPending = false
     private var applyToken = 0
     private var redMarks: [NSRange]?
+    private lazy var watch = StorageWatch { [weak self] in self?.textEdited($0) }
     private lazy var hover = DiagnosticHover(editor: editor)
     private static let all = NSHashTable<CodeScannerAddon>.weakObjects()
     static let mergeQueue = DispatchQueue(label: "\(appName).code-scanner.merge", qos: .userInitiated, attributes: .concurrent)
@@ -48,7 +49,7 @@ final class CodeScannerAddon: WindowAddon {
             editor?.reveal(item.url, range: item.range)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(marksRequested), name: CodeScanner.marksRequest, object: editor.textView)
-        NotificationCenter.default.addObserver(self, selector: #selector(textEdited(_:)), name: NSTextStorage.didProcessEditingNotification, object: editor.textView.textStorage)
+        watch.watch(editor.textView.textStorage)
         NotificationCenter.default.addObserver(self, selector: #selector(externalChanged), name: ExternalDiagnostics.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(lspFilesChanged), name: ExternalDiagnostics.filesChanged, object: nil)
         ExternalDiagnostics.install()
@@ -79,9 +80,13 @@ final class CodeScannerAddon: WindowAddon {
 
     @objc private func marksRequested() { postMarks() }
 
-    @objc private func textEdited(_ note: Notification) {
-        guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
-              let layout = editor?.textView.layoutManager as? DiagnosticLayoutManager else { return }
+    func storageChanged() {
+        ((editor?.textView.layoutManager) as? DiagnosticLayoutManager)?.marks = []
+        watch.watch(editor?.textView.textStorage)
+    }
+
+    private func textEdited(_ storage: NSTextStorage) {
+        guard let layout = editor?.textView.layoutManager as? DiagnosticLayoutManager else { return }
         layout.shiftMarks(edited: storage.editedRange, delta: storage.changeInLength)
     }
 
@@ -215,6 +220,7 @@ final class CodeScannerAddon: WindowAddon {
         Self.all.remove(self)
         work?.cancel()
         hover.stop()
+        watch.stop()
         NotificationCenter.default.removeObserver(self)
         if let textView = editor?.textView {
             NotificationCenter.default.post(name: CodeScanner.marksChanged, object: textView, userInfo: ["errors": Set<Int>(), "warnings": Set<Int>()])
@@ -237,6 +243,7 @@ final class SplitScannerAddon: TextAddon {
     private(set) var shown: [Diagnostic] = []
     private var applyPending = false
     private var applyToken = 0
+    private lazy var watch = StorageWatch { [weak self] in self?.textEdited($0) }
     private lazy var hover = DiagnosticHover(editor: pane)
 
     init(pane: SplitPane, scanner: CodeScanner) {
@@ -247,7 +254,7 @@ final class SplitScannerAddon: TextAddon {
         badge.onClick = { [weak self] in self?.owner?.toggleProblems() }
         pane.addOverlay(badge)
         NotificationCenter.default.addObserver(self, selector: #selector(marksRequested), name: CodeScanner.marksRequest, object: pane.textView)
-        NotificationCenter.default.addObserver(self, selector: #selector(textEdited(_:)), name: NSTextStorage.didProcessEditingNotification, object: pane.textView.textStorage)
+        watch.watch(pane.textView.textStorage)
         NotificationCenter.default.addObserver(self, selector: #selector(externalChanged), name: ExternalDiagnostics.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(lspFilesChanged), name: ExternalDiagnostics.filesChanged, object: nil)
         ExternalDiagnostics.install()
@@ -282,9 +289,13 @@ final class SplitScannerAddon: TextAddon {
 
     @objc private func marksRequested() { postMarks() }
 
-    @objc private func textEdited(_ note: Notification) {
-        guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
-              let layout = pane?.textView.layoutManager as? DiagnosticLayoutManager else { return }
+    func storageChanged() {
+        ((pane?.textView.layoutManager) as? DiagnosticLayoutManager)?.marks = []
+        watch.watch(pane?.textView.textStorage)
+    }
+
+    private func textEdited(_ storage: NSTextStorage) {
+        guard let layout = pane?.textView.layoutManager as? DiagnosticLayoutManager else { return }
         layout.shiftMarks(edited: storage.editedRange, delta: storage.changeInLength)
     }
 
@@ -376,6 +387,7 @@ final class SplitScannerAddon: TextAddon {
     func detach() {
         work?.cancel()
         hover.stop()
+        watch.stop()
         NotificationCenter.default.removeObserver(self)
         items = []
         shown = []

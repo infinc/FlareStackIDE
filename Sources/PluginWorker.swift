@@ -42,13 +42,17 @@ enum PluginWorker {
     static func hasWorker(_ id: String) -> Bool { PluginStore.installed(id)?.files?.contains(workerBinary) == true }
 
     private static func library(_ id: String, info: PluginInfo) -> String? {
-        let folder = PluginStore.folder(id)
-        guard info.files?.contains(workerBinary) == true else { return folder.appendingPathComponent(NativePlugins.binary).path }
-        if verifiedWorkers[id] != info.version {
-            guard PluginTrust.verifyInstalled(folder, info: info, files: [workerBinary]) == nil else { return nil }
-            verifiedWorkers[id] = info.version
+        let folder = HostAPI.image(id).map { URL(fileURLWithPath: $0.path).deletingLastPathComponent() } ?? PluginStore.folder(id)
+        let separate = info.files?.contains(workerBinary) == true
+        let path = folder.appendingPathComponent(separate ? workerBinary : NativePlugins.binary).path
+        guard separate || PluginDev.isDevelopment(folder) else { return path }
+        let revision = PluginStore.revision(id)
+        if verifiedWorkers[path] != revision {
+            guard PluginDev.isDevelopment(folder) && PluginDev.folder(id)?.path != folder.path
+                    || PluginDev.trustIssue(id, info: info, files: [workerBinary]) == nil else { return nil }
+            verifiedWorkers[path] = revision
         }
-        return folder.appendingPathComponent(workerBinary).path
+        return path
     }
 
     static func call(_ id: String, _ request: [String: Any], completion: @escaping (Result<[String: Any], Error>) -> Void) {

@@ -1,0 +1,1 @@
+../../PluginKit/Shared/PluginLint.swift

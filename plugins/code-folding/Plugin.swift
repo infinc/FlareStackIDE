@@ -64,13 +64,14 @@ final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
     private var chips: [FoldChip] = []
     private var work: DispatchWorkItem?
     private var monitor: Any?
+    private lazy var watch = StorageWatch { [weak self] in self?.edited($0) }
 
     init(code: CodeEditing, finder: FoldRegions) {
         self.code = code
         self.finder = finder
         super.init()
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(edited(_:)), name: NSTextStorage.didProcessEditingNotification, object: code.textView.textStorage)
+        watch.watch(code.textView.textStorage)
         center.addObserver(self, selector: #selector(postMarks), name: Self.marksRequest, object: code.textView)
         center.addObserver(self, selector: #selector(rulerClicked(_:)), name: Self.rulerClicked, object: code.textView)
         center.addObserver(self, selector: #selector(placeChips), name: NSView.frameDidChangeNotification, object: code.textView)
@@ -228,15 +229,20 @@ final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
         return nil
     }
 
-    @objc private func edited(_ note: Notification) {
-        guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
-              let textView = code?.textView else { return }
+    func storageChanged() {
+        if let currentURL { saved[currentURL] = folds }
+        currentURL = nil
+        folds = []
+        watch.watch(code?.textView.textStorage)
+    }
+
+    private func edited(_ storage: NSTextStorage) {
+        guard let textView = code?.textView else { return }
         let range = storage.editedRange
         let delta = storage.changeInLength
         let oldCount = range.length - delta
         let oldEnd = range.location + oldCount
         if range.location == 0, oldCount >= storage.length - delta {
-            if let currentURL { saved[currentURL] = folds }
             folds = []
             CodeView.lineHeights.setHidden([], for: textView, invalidating: false)
             return
@@ -288,6 +294,7 @@ final class CodeFoldingAddon: NSObject, TextAddon, CommandProviding {
 
     func detach() {
         work?.cancel()
+        watch.stop()
         NotificationCenter.default.removeObserver(self)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil

@@ -1,0 +1,21 @@
+{
+  "id": "database-client",
+  "name": "Database Client",
+  "version": "1.0",
+  "author": "FlareStackIDE",
+  "symbol": "server.rack",
+  "summary": "PostgreSQL と MySQL に接続して、表の閲覧・編集と SQL の実行",
+  "fileExtensions": [],
+  "category": "実行・ツール",
+  "permissions": ["files", "network"],
+  "files": ["plugin.dylib", "README.md"],
+  "settings": [
+    { "key": "limit", "title": "1回に読み込む行数", "type": "number", "min": 50, "max": 10000, "default": "500" },
+    { "key": "timeout", "title": "SQL の時間切れ（秒）", "type": "number", "min": 5, "max": 3600, "default": "60" }
+  ],
+  "apiVersion": 12,
+  "hashes": {
+    "README.md": "3e71d2ef9e656f9c5784f9c8cc3f3be64d3ce91d44f51111dde1524b44c10a61",
+    "plugin.dylib": "c71edddcd7e8f8b73d22dd32fb003b0d10163298e45791e04450ba609e8a2831"
+  }
+}
