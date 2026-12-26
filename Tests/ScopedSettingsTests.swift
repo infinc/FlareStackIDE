@@ -150,6 +150,7 @@ func scopedSettingsTests() {
             let view = ScopedSettingsView(project: editor.project)
             let popups = subviews(of: NSPopUpButton.self, in: view)
             check(popups.count, 7)
+            check(popups[2].itemTitles, [L("指定しない"), "1", "2", "3", "4", "6", "8"], "字下げの幅の表示")
             defer { SettingImpact.answer = nil }
             SettingImpact.answer = { _ in false }
             popups[3].selectItem(at: 1)

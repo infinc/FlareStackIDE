@@ -76,7 +76,7 @@ enum Settings {
         ("自動", ""), ("ブラック", "#1D1D1F"), ("グレー", "#6E6E73"), ("ホワイト", "#F2F2F2"),
         ("グリーン", "#7FD28A"), ("アンバー", "#F0B35A"), ("シアン", "#6CC8E0"),
     ]
-    static let lineSpacings: [(name: String, value: CGFloat)] = [("標準", 0), ("やや広め", 3), ("広め", 6), ("とても広め", 10)]
+    static let lineSpacingRange: ClosedRange<Double> = 0...20
     static let autosaveIntervals: [TimeInterval] = [0, 3, 10, 30, 60]
 
     static func intervalTitle(_ value: TimeInterval) -> String { value == 0 ? "即時" : "\(Int(value)) 秒ごと" }
@@ -142,7 +142,13 @@ enum Settings {
         set { set(newValue, wallpaperKey) }
     }
 
+    static var wallpaperImage: String {
+        get { value(wallpaperImageKey, "") }
+        set { set(newValue, wallpaperImageKey) }
+    }
+
     private static let wallpaperKey = "Surface.FullScreenWallpaper"
+    private static let wallpaperImageKey = "Surface.WallpaperImage"
 
     static func surfaceFill(_ surface: Surface) -> NSColor? {
         let alpha = surfaceAlpha(surface)
@@ -286,7 +292,7 @@ enum Settings {
 
     static var lineSpacing: CGFloat {
         get { lineSpacingOverride?() ?? editorLineSpacing }
-        set { set(Double(newValue), "Editor.LineSpacing") }
+        set { set(min(max(Double(newValue), lineSpacingRange.lowerBound), lineSpacingRange.upperBound), "Editor.LineSpacing") }
     }
 
     static var wrapLines: Bool {
@@ -377,7 +383,7 @@ enum Settings {
 
     private static let editorKeys: [String] = ["Editor.Foreground", "Editor.Font", "Editor.FontSize", "Editor.LineSpacing", "Editor.Wrap",
                                                "Toast.Duration", "Toast.Size", "Terminal.CursorBlink", "Terminal.CursorBar", "BigTab.Height",
-                                               "BigTab.Width", "Accent.Enabled", "Accent.Color", wallpaperKey] + Surface.selectable.map(\.key)
+                                               "BigTab.Width", "Accent.Enabled", "Accent.Color", wallpaperKey, wallpaperImageKey] + Surface.selectable.map(\.key)
         + Surface.selectable.flatMap { [$0.transparencyOnKey, $0.transparencyKey] }
 
     static func resetEditor() {

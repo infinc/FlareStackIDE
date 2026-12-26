@@ -61,6 +61,32 @@ func uiTests() {
             check(SettingsIndex.find(entry.anchor, in: view) != nil, "\(entry.title) の項目がある")
         }
     }
+    suite("UI: 行間のスライダー") {
+        let defaults = UserDefaults.standard, saved = defaults.object(forKey: "Editor.LineSpacing")
+        defer { defaults.set(saved, forKey: "Editor.LineSpacing") }
+        defaults.set(3.0, forKey: "Editor.LineSpacing")
+        let view = PreferencesView()
+        firstSubview(of: NSTabView.self, in: view)?.selectTabViewItem(withIdentifier: "フォント")
+        func find(_ root: NSView) -> NSSlider? {
+            if let slider = root as? NSSlider, slider.maxValue == Settings.lineSpacingRange.upperBound { return slider }
+            return root.subviews.lazy.compactMap(find).first
+        }
+        guard let slider = find(view) else { return check(false, "スライダーがない") }
+        check(slider.doubleValue, 3, "以前の選択式の値を引き継ぐ")
+        var changes = 0
+        let token = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: nil) { _ in changes += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+        for value in [4.4, 4.45, 4.6] {
+            slider.doubleValue = value
+            _ = slider.target?.perform(slider.action, with: slider)
+        }
+        check(Settings.editorLineSpacing, 4.5, "0.5pt 刻みで保存する")
+        check(changes, 1, "同じ値では知らせない")
+        Settings.lineSpacing = 99
+        check(Settings.editorLineSpacing, 20, "上限")
+        Settings.lineSpacing = -1
+        check(Settings.editorLineSpacing, 0, "下限")
+    }
     suite("UI: 大タブの幅のスライダー") {
         let defaults = UserDefaults.standard
         let saved = (defaults.object(forKey: "BigTab.Width"), defaults.object(forKey: "BigTab.Height"))

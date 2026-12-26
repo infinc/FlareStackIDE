@@ -507,9 +507,14 @@ final class ProcessCenter {
 
     var needsQuitWait: Bool { sync { !remaining([.stop, .wait]).isEmpty } }
 
+    private static func onMain(_ body: @escaping () -> Void) {
+        RunLoop.main.perform(inModes: [.common, .default, .modalPanel], block: body)
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
     func whenIdle(_ quits: [ProcessQuit], _ done: @escaping () -> Void) {
         queue.async { [self] in
-            if remaining(quits).isEmpty { return DispatchQueue.main.async(execute: done) }
+            if remaining(quits).isEmpty { return Self.onMain(done) }
             queue.asyncAfter(deadline: .now() + 0.1) { [self] in whenIdle(quits, done) }
         }
     }
@@ -523,7 +528,7 @@ final class ProcessCenter {
     }
 
     private func waitForQuit(until limit: Date, _ done: @escaping () -> Void) {
-        if remaining([.stop, .wait]).isEmpty || Date() >= limit { return DispatchQueue.main.async(execute: done) }
+        if remaining([.stop, .wait]).isEmpty || Date() >= limit { return Self.onMain(done) }
         queue.asyncAfter(deadline: .now() + 0.05) { [self] in waitForQuit(until: limit, done) }
     }
 }

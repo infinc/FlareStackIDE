@@ -42,7 +42,7 @@ enum PluginLint {
     static let generated: Set<String> = ["plugin.dylib", "worker.dylib", "plugin.sig"]
     static let permissions: Set<String> = ["network", "files", "process", "clipboard"]
     static let extensions: Set<String> = ["swift", "js", "json", "md", "txt", "css", "html"]
-    static let releases: [(version: String, hostAPI: Int)] = [("1.4.0", 1), ("1.4.2", 2), ("1.4.3", 3), ("1.4.4", 4)]
+    static let releases: [(version: String, hostAPI: Int)] = [("1.4.0", 1), ("1.4.2", 2), ("1.4.3", 3), ("1.4.4", 4), ("1.5.0", 6)]
 
     static let symbols: [String: Int] = [
         "symbol": 1, "api_version": 1, "free": 1, "toast": 1, "register_command": 1, "current_file": 1, "current_text": 1, "selected_text": 1,

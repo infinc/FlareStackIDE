@@ -381,7 +381,8 @@ func pluginDevTests(root: URL) {
         try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("a.md").path, withDestinationPath: "README.md")
         check(PluginLint.collect(folder).issues.count, 1, "シンボリックリンクを検出")
         check(PluginLint.availability(4), "v1.4.4 以降で使えます", "使える本体")
-        check(PluginLint.availability(6), "未公開の本体が必要です", "未公開")
+        check(PluginLint.availability(6), "v1.5.0 以降で使えます", "v1.5.0 の hostAPI")
+        check(PluginLint.availability(7), "未公開の本体が必要です", "未公開")
         check(PluginLint.digest(files(["plugin.json": "{\"id\": \"a\", \"hashes\": {}}"])), PluginLint.digest(files(["plugin.json": "{\"id\":\"a\"}"])), "hashes は数えない")
         check(PluginLint.settingHostAPI("{\n  \"abi\": \"c\",\n  \"id\": \"a\"\n}", 3).contains("\"hostAPI\": 3,"), "hostAPI を足す")
     }

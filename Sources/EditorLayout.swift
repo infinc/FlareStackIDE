@@ -252,7 +252,10 @@ final class PaneSplitView: BorderSplitView, NSSplitViewDelegate {
         }
     }
 
-    func splitView(_ splitView: NSSplitView, resizeSubviewsWithOldSize oldSize: NSSize) { layoutPanes() }
+    func splitView(_ splitView: NSSplitView, resizeSubviewsWithOldSize oldSize: NSSize) {
+        guard bounds.width <= 0 || bounds.height <= 0 else { return layoutPanes() }
+        for view in arrangedSubviews { view.frame = NSRect(origin: .zero, size: NSSize(width: max(bounds.width, 0), height: max(bounds.height, 0))) }
+    }
 
     private func edges(_ index: Int) -> (start: CGFloat, end: CGFloat) {
         let frame = arrangedSubviews[index].frame

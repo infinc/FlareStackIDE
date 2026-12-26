@@ -22,7 +22,7 @@
   {
     "id": "runner",
     "name": "Runner",
-    "version": "1.13",
+    "version": "1.14",
     "author": "FlareStackIDE",
     "symbol": "play.circle",
     "summary": "起動構成を作ってプログラムを実行",
@@ -94,7 +94,7 @@
   {
     "id": "web-feed",
     "name": "Web Feed",
-    "version": "1.9",
+    "version": "1.10",
     "author": "FlareStackIDE",
     "symbol": "globe",
     "summary": "下のフィードで Google などの Web ページを開く",
@@ -106,7 +106,7 @@
   {
     "id": "interpolate-code",
     "name": "Interpolate Code",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "カッコ・引用符・リスト記号・インデントを自動で補完",
@@ -117,7 +117,7 @@
   {
     "id": "interpolate-variable",
     "name": "Interpolate Variable",
-    "version": "1.10",
+    "version": "1.11",
     "author": "FlareStackIDE",
     "symbol": "text.badge.plus",
     "summary": "入力中の変数名・モジュール名の候補を表示して補完",
@@ -128,7 +128,7 @@
   {
     "id": "file-tab-cleaner",
     "name": "File Tab Cleaner",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "xmark.circle",
     "summary": "タブを長押しで固定し、固定していないタブをボタン1つで閉じる",
@@ -139,7 +139,7 @@
   {
     "id": "shortcut",
     "name": "Shortcut",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "command",
     "summary": "好きなキーで実行・テーマ切り替え・拡大縮小・保存して終了・コマンドパレット",
@@ -163,7 +163,7 @@
   {
     "id": "copy-manager",
     "name": "Copy Manager",
-    "version": "1.8",
+    "version": "1.9",
     "author": "FlareStackIDE",
     "symbol": "paperclip",
     "summary": "コピーした履歴を保存して、選んでもう一度コピー",
@@ -175,7 +175,7 @@
   {
     "id": "scroll-assistant",
     "name": "Scroll Assistant",
-    "version": "1.11",
+    "version": "1.12",
     "author": "FlareStackIDE",
     "symbol": "sidebar.right",
     "summary": "編集画面の右にコード全体を小さく表示してスクロール",
@@ -291,7 +291,7 @@
   {
     "id": "sticky-scroll",
     "name": "Sticky Scroll",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "pin",
     "summary": "今いる関数やクラスの行を上端に固定",
@@ -302,7 +302,7 @@
   {
     "id": "color-preview",
     "name": "Color Preview",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "paintbrush.pointed",
     "summary": "色の図・RGB・16進数で色を作り、値をコピー",
@@ -325,7 +325,7 @@
   {
     "id": "emmet",
     "name": "Emmet",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "chevron.left.forwardslash.chevron.right",
     "summary": "ul>li*3 のような短い記法を Tab で HTML や CSS に展開",
@@ -348,7 +348,7 @@
   {
     "id": "bracket-colorizer",
     "name": "Bracket Colorizer",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "curlybraces",
     "summary": "括弧を深さごとに色分けし、対応する括弧を強調",
@@ -381,7 +381,7 @@
   {
     "id": "merge-resolver",
     "name": "Merge Resolver",
-    "version": "1.7",
+    "version": "1.8",
     "author": "FlareStackIDE",
     "symbol": "arrow.triangle.merge",
     "summary": "マージ競合を「自分の変更」「相手の変更」「両方」のボタンで解決",
@@ -405,7 +405,7 @@
   {
     "id": "http-client",
     "name": "HTTP Client",
-    "version": "1.6",
+    "version": "1.7",
     "author": "FlareStackIDE",
     "symbol": "network",
     "summary": ".http ファイルに書いたリクエストを送信して応答を表示",
@@ -534,7 +534,7 @@
   {
     "id": "outline",
     "name": "Outline",
-    "version": "1.4",
+    "version": "1.5",
     "author": "FlareStackIDE",
     "symbol": "list.bullet.indent",
     "summary": "開いているファイルのクラス・関数・見出しの一覧をフィードに表示",
@@ -545,7 +545,7 @@
   {
     "id": "diagram-preview",
     "name": "Diagram Preview",
-    "version": "1.5",
+    "version": "1.6",
     "author": "FlareStackIDE",
     "symbol": "point.3.connected.trianglepath.dotted",
     "summary": "Mermaid（.mmd / .mermaid）の図をコードの横にリアルタイムで表示",

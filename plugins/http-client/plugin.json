@@ -1,7 +1,7 @@
 {
   "id": "http-client",
   "name": "HTTP Client",
-  "version": "1.6",
+  "version": "1.7",
   "author": "FlareStackIDE",
   "symbol": "network",
   "summary": ".http ファイルに書いたリクエストを送信して応答を表示",
@@ -16,7 +16,7 @@
   ],
   "apiVersion": 12,
   "hashes": {
-    "README.md": "f1e4b467086f167e609b7292ffc7b40ef84ff86f5a126cdfde91812bde91b17b",
+    "README.md": "ba46515b59c34f6e09da2007262c8eae2fece3c8fc3e14e5cdbd2ff646576eb1",
     "plugin.dylib": "5b5deea779138bf547dc2afc6cb62f2b13da4fb118360aa88c2d815e9016f935"
   }
 }

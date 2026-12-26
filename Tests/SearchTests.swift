@@ -40,6 +40,31 @@ func searchTests() {
         check(batches.count > 1, "複数の段階で届く")
         check(ProjectSearch.run("needle", in: base, limit: 10, cancelled: { false }).count, 10, "limit で打ち切れる")
     }
+    suite("検索: 行の高さ") {
+        let panel = SearchPanel(base: URL(fileURLWithPath: "/tmp"))
+        func hit(_ text: String, line: Int?, relative: String) -> SearchHit {
+            SearchHit(url: URL(fileURLWithPath: "/tmp/" + relative), relative: relative, line: line, text: text, match: NSRange(location: 0, length: 1))
+        }
+        let size = NSSize(width: 576, height: CGFloat.greatestFiniteMagnitude)
+        func exact(_ hit: SearchHit) -> CGFloat {
+            let (title, detail) = SearchPanel.labels(hit, preview: nil)
+            return max(ceil(title.sizeThatFits(size).height + detail.sizeThatFits(size).height) + 8, 40)
+        }
+        let paths = ["a.swift", String(repeating: "folder/", count: 20) + "b.swift", "日本語/ファイル.txt"]
+        for path in paths {
+            for text in ["x", "日本語の行", "a\tb"] + [70, 76, 77, 78, 79, 80, 81, 90, 160, 400].map({ String(repeating: "w", count: $0) }) {
+                for line in [nil, 1, 12_345] as [Int?] {
+                    let item = hit(text, line: line, relative: path)
+                    check(panel.height(item), exact(item), "\(text.count) 文字 \(path.count) \(line ?? 0)")
+                }
+            }
+        }
+        let start = Date()
+        let many = (0..<20_000).map { panel.height(hit("let value\($0) = compute(input, scale: 2)", line: $0 + 1, relative: "Sources/File\($0 % 300).swift")) }
+        let took = Date().timeIntervalSince(start)
+        print("  検索結果 2万件の高さ: \(Int(took * 1000)) ms")
+        check(many.count == 20_000 && took < 1.5, "2万件の高さをすぐに計算する")
+    }
     suite("ProjectSearch") {
         let base = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: base) }

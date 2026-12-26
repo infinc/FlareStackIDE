@@ -36,6 +36,7 @@ English 英語 日本語 language
 アクセント テーマ accent theme
 アクセント 強調 色 ボタン accent highlight color
 フルスクリーン 透明化 デスクトップ 背景 full screen wallpaper transparency
+壁紙 写真 全画面 フルスクリーン wallpaper image picture photo full screen
 [伏せ字:
 大タブ アイコン 並び 移動 リセット button layout reset
 "category": 

@@ -95,6 +95,9 @@ final class PreferencesView: NSView {
     private let systemButton = NSButton(title: "システム既定に戻す", target: nil, action: nil)
     private let transparencyToggle = NSButton(checkboxWithTitle: "透明化を使う", target: nil, action: nil)
     private let wallpaperToggle = NSButton(checkboxWithTitle: "全画面のとき壁紙を背景に表示する", target: nil, action: nil)
+    private let wallpaperChoose = NSButton(title: "画像を選ぶ…", target: nil, action: nil)
+    private let wallpaperReset = NSButton(title: "macOS の壁紙に戻す", target: nil, action: nil)
+    private let wallpaperName = NSTextField(labelWithString: "")
     private let transparencySlider = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     private let transparencyValue = NSTextField(labelWithString: "50%")
     private let accentToggle = NSButton(checkboxWithTitle: "アクセント色を使う", target: nil, action: nil)
@@ -105,7 +108,8 @@ final class PreferencesView: NSView {
     private let sizeField = NSTextField()
     private let sizeStepper = NSStepper()
     private let foregroundPopup = NSPopUpButton()
-    private let spacingPopup = NSPopUpButton()
+    private let spacingSlider = NSSlider(value: 0, minValue: Settings.lineSpacingRange.lowerBound, maxValue: Settings.lineSpacingRange.upperBound, target: nil, action: nil)
+    private let spacingLabel = NSTextField(labelWithString: "")
     private let wrap = NSButton(checkboxWithTitle: "行を折り返す", target: nil, action: nil)
     private let durationSlider = NSSlider(value: 5, minValue: 2, maxValue: 30, target: nil, action: nil)
     private let durationLabel = NSTextField(labelWithString: "")
@@ -273,6 +277,20 @@ final class PreferencesView: NSView {
         wallpaperToggle.target = self
         wallpaperToggle.action = #selector(wallpaperToggled)
         rows.append([Self.label("全画面"), wallpaperToggle])
+        wallpaperChoose.identifier = SettingsIndex.identifier("画像を選ぶ…")
+        wallpaperChoose.toolTip = "壁紙に「写真」アプリの画像を使っていると、macOS の標準の画像が表示されます。ここで選んだ画像はアプリの中にコピーします。"
+        for (button, action) in [(wallpaperChoose, #selector(wallpaperChooseClicked)), (wallpaperReset, #selector(wallpaperResetClicked))] {
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.target = self
+            button.action = action
+        }
+        wallpaperName.font = .systemFont(ofSize: 11)
+        wallpaperName.textColor = .secondaryLabelColor
+        wallpaperName.lineBreakMode = .byTruncatingMiddle
+        wallpaperName.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
+        rows.append([NSGridCell.emptyContentView, NSStackView(views: [wallpaperChoose, wallpaperReset])])
+        rows.append([NSGridCell.emptyContentView, wallpaperName])
         rows.append([NSGridCell.emptyContentView, systemButton])
         let grid = Self.grid(rows)
         let hint = NSTextField(wrappingLabelWithString: "プレビューの場所をクリックして選べます")
@@ -357,9 +375,11 @@ final class PreferencesView: NSView {
         }
         foregroundPopup.target = self
         foregroundPopup.action = #selector(foregroundChanged)
-        spacingPopup.addItems(withTitles: Settings.lineSpacings.map(\.name))
-        spacingPopup.target = self
-        spacingPopup.action = #selector(spacingChanged)
+        spacingSlider.target = self
+        spacingSlider.action = #selector(spacingChanged)
+        spacingSlider.isContinuous = true
+        spacingSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        spacingLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         wrap.identifier = SettingsIndex.identifier("行を折り返す")
         wrap.target = self
         wrap.action = #selector(wrapChanged)
@@ -367,7 +387,7 @@ final class PreferencesView: NSView {
             [Self.label("フォント"), fontPopup],
             [Self.label("フォントサイズ"), NSStackView(views: [sizeField, sizeStepper, NSTextField(labelWithString: "pt")])],
             [Self.label("文字色"), foregroundPopup],
-            [Self.label("行間"), spacingPopup],
+            [Self.label("行間"), NSStackView(views: [spacingSlider, spacingLabel])],
             [NSGridCell.emptyContentView, wrap],
         ]))
     }
@@ -462,7 +482,8 @@ final class PreferencesView: NSView {
         sizeField.integerValue = Int(Settings.fontSize)
         sizeStepper.integerValue = Int(Settings.fontSize)
         foregroundPopup.selectItem(at: Settings.foregrounds.firstIndex { $0.hex == Settings.foregroundHex } ?? 0)
-        spacingPopup.selectItem(at: Settings.lineSpacings.firstIndex { $0.value == Settings.editorLineSpacing } ?? 0)
+        spacingSlider.doubleValue = Double(Settings.editorLineSpacing)
+        spacingLabel.stringValue = String(format: "%.1f pt", Double(Settings.editorLineSpacing))
         wrap.state = Settings.wrapLines ? .on : .off
         durationSlider.doubleValue = Settings.toastDuration
         durationLabel.stringValue = "\(Int(Settings.toastDuration)) 秒"
@@ -500,6 +521,11 @@ final class PreferencesView: NSView {
         transparencyValue.stringValue = "\(Settings.transparency(surface))%"
         wallpaperToggle.state = Settings.fullScreenWallpaper ? .on : .off
         wallpaperToggle.isEnabled = Settings.anyTranslucent
+        let chosen = Wallpaper.chosenTitle
+        wallpaperChoose.isEnabled = Settings.anyTranslucent && Settings.fullScreenWallpaper
+        wallpaperReset.isEnabled = wallpaperChoose.isEnabled && !Settings.wallpaperImage.isEmpty
+        wallpaperName.stringValue = chosen ?? L(Settings.wallpaperImage.isEmpty ? "macOS の壁紙を使用中" : "選んだ画像がないため、macOS の壁紙を使用中")
+        wallpaperName.toolTip = chosen
         let accent = NSColor(hex: Settings.accentHex)
         accentToggle.state = Settings.accentEnabled ? .on : .off
         accentWell.color = accent ?? Settings.themeAccent
@@ -523,6 +549,24 @@ final class PreferencesView: NSView {
         guard !loading else { return }
         Settings.fullScreenWallpaper = wallpaperToggle.state == .on
     }
+
+    @objc private func wallpaperChooseClicked() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        let window = window
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            do {
+                try Wallpaper.choose(url, keeping: Set([self.baseline["Surface.WallpaperImage"] as? String].compactMap { $0 }))
+            } catch {
+                Toasts.post("画像を設定できませんでした", message: error.localizedDescription, in: window)
+            }
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: handle) } else { handle(panel.runModal()) }
+    }
+
+    @objc private func wallpaperResetClicked() { Settings.wallpaperImage = "" }
 
     @objc private func accentToggled() {
         guard !loading else { return }
@@ -573,7 +617,12 @@ final class PreferencesView: NSView {
     @objc private func sizeFieldChanged() { Settings.fontSize = CGFloat(sizeField.integerValue) }
     @objc private func stepperChanged() { Settings.fontSize = CGFloat(sizeStepper.integerValue) }
     @objc private func foregroundChanged() { Settings.foregroundHex = Settings.foregrounds[max(foregroundPopup.indexOfSelectedItem, 0)].hex }
-    @objc private func spacingChanged() { Settings.lineSpacing = Settings.lineSpacings[max(spacingPopup.indexOfSelectedItem, 0)].value }
+    @objc private func spacingChanged() {
+        let value = CGFloat((spacingSlider.doubleValue * 2).rounded() / 2)
+        guard !loading, value != Settings.editorLineSpacing else { return }
+        Settings.lineSpacing = value
+    }
+
     @objc private func wrapChanged() { Settings.wrapLines = wrap.state == .on }
     @objc private func durationChanged() { Settings.toastDuration = durationSlider.doubleValue.rounded() }
     @objc private func toastSizeChanged() { Settings.toastSize = ToastSize.allCases[max(sizeControl.selectedSegment, 0)] }
@@ -722,7 +771,7 @@ final class BaseSettingsView: NSView {
     }
 
     private func loadAccount() {
-        let saved = GitHub.savedToken != nil
+        let saved = GitHub.hasSavedToken
         unlink.isHidden = !saved
         account.stringValue = saved ? "GitHub: トークンで連携中" : "GitHub: 確認中…"
         guard !saved else { return }

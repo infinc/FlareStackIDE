@@ -243,6 +243,18 @@ func processTests() {
         held.quit { done = true }
         check(until { done } && Date().timeIntervalSince(second) < 3.5, "残っていても3秒で終える")
         held.snapshots.first?.pid.map { _ = kill($0, SIGKILL) }
+        let nested = ProcessCenter()
+        nested.start(shell("sleep 60") { $0.quit = .stop }) { _ in }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        var inside: Bool?
+        DispatchQueue.main.async {
+            var finished = false
+            nested.quit { finished = true }
+            let limit = Date().addingTimeInterval(5)
+            while !finished, Date() < limit { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+            inside = finished
+        }
+        check(until { inside != nil } && inside == true, "メインキューの処理の中から終了しても完了を受け取る")
         quitting.snapshots.filter { $0.ended == nil }.forEach { quitting.stop($0.id) }
         let update = ProcessCenter()
         update.start(shell("sleep 0.3") { $0.title = "ditto"; $0.quit = .critical }) { _ in }

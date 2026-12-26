@@ -44,7 +44,7 @@ final class ScopedSettingsView: NSView {
         let yesNo: [(String, Any?)] = [(L("指定しない"), nil), (L("する"), true), (L("しない"), false)]
         let items: [(String, String, [(String, Any?)])] = [
             (ScopedSettings.indentStyle.id, L("字下げの種類"), [(L("指定しない"), nil), (L("タブ"), "tab"), (L("空白"), "space")]),
-            (ScopedSettings.indentSize.id, L("字下げの幅"), [(L("指定しない"), nil)] + [1, 2, 3, 4, 6, 8].map { ("\($0)", $0) }),
+            (ScopedSettings.indentSize.id, L("字下げの幅"), [(L("指定しない"), nil)] + [1, 2, 3, 4, 6, 8].map { (size: Int) -> (String, Any?) in ("\(size)", size) }),
             (ScopedSettings.trim.id, L("⌘S で行末の空白を消す"), yesNo),
             (ScopedSettings.finalNewline.id, L("⌘S で最終行に改行を足す"), yesNo),
             (ScopedSettings.wrap.id, L("行の折り返し"), yesNo),

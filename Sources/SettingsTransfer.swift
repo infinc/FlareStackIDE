@@ -11,7 +11,7 @@ final class SettingsTransfer: NSObject {
         "Surface.", "Terminal.", "Toast.", "Theme.", "Themes.", "Plugins.AutoUpdate", "Plugins.Category",
         "App.Language", "RefactorOnRename", "CrashReport.Auto", "Plugin.",
     ]
-    private static let excluded = ["Plugin.copy-manager.History", "Plugin.session-restore."]
+    private static let excluded = ["Plugin.copy-manager.History", "Plugin.session-restore.", "Surface.WallpaperImage"]
 
     static func isTransferable(_ key: String) -> Bool {
         prefixes.contains { key.hasPrefix($0) } && !excluded.contains { key.hasPrefix($0) }

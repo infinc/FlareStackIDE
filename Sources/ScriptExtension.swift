@@ -166,6 +166,23 @@ enum PluginFault {
     }
 }
 
+final class PreviewBackdrop: NSView {
+    init(_ content: NSView) {
+        super.init(frame: content.frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() { layer?.backgroundColor = Settings.editorFill.cgColor }
+}
+
 final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     private enum Mode: Int { case code, split, preview }
 
@@ -202,6 +219,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     private let split = NSSplitView()
     private let code: NSView
     private let preview: WKWebView
+    private let backdrop: PreviewBackdrop
     private let modes: NSSegmentedControl
     private var pending: DispatchWorkItem?
     private var latest = ""
@@ -238,6 +256,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.setURLSchemeHandler(LocalFileScheme(root: Self.projectRoot(of: file.deletingLastPathComponent())), forURLScheme: LocalFileScheme.scheme)
         preview = WKWebView(frame: .zero, configuration: config)
+        backdrop = PreviewBackdrop(preview)
         images = ["doc.plaintext", "rectangle.split.2x1", "eye"].map { PluginStore.symbol($0, size: 12) }
         modes = NSSegmentedControl(images: images, trackingMode: .selectOne, target: nil, action: nil)
         single = NSSegmentedControl(images: [images[0]], trackingMode: .selectOne, target: nil, action: nil)
@@ -286,7 +305,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         split.isVertical = true
         split.dividerStyle = .thin
         split.addArrangedSubview(code)
-        split.addArrangedSubview(preview)
+        split.addArrangedSubview(backdrop)
         applySettings()
         apply(mode)
         askHiddenFolder(file.deletingLastPathComponent())
@@ -316,6 +335,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         let translucent = Settings.isTranslucent(.editor)
         preview.setValue(!translucent, forKey: "drawsBackground")
         preview.underPageBackgroundColor = translucent ? .clear : Settings.background
+        backdrop.needsDisplay = true
         floating = PluginStore.setting(id, "barTransparent") == "true"
         minimize = PluginStore.setting(id, "barMinimize") == "true"
         corner = PluginStore.setting(id, "barPosition").flatMap(FloatCorner.init) ?? .bottomRight
@@ -363,7 +383,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
     private func render() {
         guard mode != .code else { return }
         let settings: [String: Any] = [
-            "background": Self.css(Settings.background),
+            "background": Self.css(Settings.isTranslucent(.editor) ? Settings.background.withAlphaComponent(0) : Settings.background),
             "foreground": Self.css(Settings.foreground),
             "fontSize": Double(max(Settings.fontSize, 12)),
             "fontName": Settings.font.familyName ?? "",
@@ -420,7 +440,7 @@ final class ScriptExtension: NSObject, EditorExtension, WKNavigationDelegate {
         mode = next
         modes.selectedSegment = next.rawValue
         updateCollapsed()
-        let shown: [NSView] = next == .code ? [code] : next == .preview ? [preview] : [code, preview]
+        let shown: [NSView] = next == .code ? [code] : next == .preview ? [backdrop] : [code, backdrop]
         if split.arrangedSubviews != shown {
             split.arrangedSubviews.forEach { split.removeArrangedSubview($0); $0.removeFromSuperview() }
             shown.forEach { $0.isHidden = false; split.addArrangedSubview($0) }

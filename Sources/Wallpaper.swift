@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 
 enum Wallpaper {
     struct Source: Equatable {
@@ -12,9 +13,44 @@ enum Wallpaper {
 
     private static let queue = DispatchQueue(label: "\(appName).wallpaper", qos: .userInitiated)
 
+    static var directoryOverride: URL?
+
+    static var directory: URL {
+        directoryOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("\(appName)/Wallpapers")
+    }
+
+    static var chosen: URL? {
+        let name = Settings.wallpaperImage
+        guard !name.isEmpty, name == (name as NSString).lastPathComponent, !name.hasPrefix(".") else { return nil }
+        let url = directory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    static var chosenTitle: String? { chosen.map { String($0.lastPathComponent.dropFirst(13)) } }
+
+    static func choose(_ url: URL, keeping kept: Set<String> = []) throws {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let file = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceCreateThumbnailAtIndex(file, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 16] as CFDictionary) != nil else {
+            throw NSError(domain: appName, code: 1, userInfo: [NSLocalizedDescriptionKey: L("画像として読めないファイルです")])
+        }
+        let hash = SHA256.hash(data: data).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let name = "\(hash)-\(url.lastPathComponent.suffix(80))"
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appendingPathComponent(name), options: .atomic)
+        let keep = kept.union([name, Settings.wallpaperImage])
+        for old in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] where !keep.contains(old.lastPathComponent) { try? fm.removeItem(at: old) }
+        Settings.wallpaperImage = name
+    }
+
     static func source(for screen: NSScreen) -> Source? {
+        if let chosen { return source(chosen, options: [:], screen: screen) }
         guard let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
-        let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+        return source(url, options: NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:], screen: screen)
+    }
+
+    private static func source(_ url: URL, options: [NSWorkspace.DesktopImageOptionKey: Any], screen: NSScreen) -> Source {
         let scaling = (options[.imageScaling] as? NSNumber).flatMap { NSImageScaling(rawValue: $0.uintValue) } ?? .scaleProportionallyUpOrDown
         let clips = (options[.allowClipping] as? NSNumber)?.boolValue ?? true
         let side = max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor

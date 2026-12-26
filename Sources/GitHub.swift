@@ -32,6 +32,10 @@ enum GitHub {
         return String(data: data, encoding: .utf8)
     }
 
+    static var hasSavedToken: Bool {
+        SecItemCopyMatching([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary, nil) == errSecSuccess
+    }
+
     static func save(token: String) {
         forget()
         let attrs: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
